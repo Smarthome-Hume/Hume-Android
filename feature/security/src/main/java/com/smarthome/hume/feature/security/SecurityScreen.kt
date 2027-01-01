@@ -142,6 +142,7 @@ fun SecurityScreen(
                             "outdoor" -> "home"
                             "server" -> "sparkles"
                             "bedroom" -> "bed"
+                            "spareroom" -> "archive"
                             else -> "home"
                         })
                     },

@@ -79,6 +79,7 @@ object M3EIcons {
         "kitchen" -> Ms.soup_kitchen
         "washer" -> Ms.local_laundry_service
         "hallway" -> Ms.stairs
+        "archive" -> Ms.archive
         else -> Ms.home
     }
     // ---- Custom icons tu file SVG (Font Awesome fill) ----

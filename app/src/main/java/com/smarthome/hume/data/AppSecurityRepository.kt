@@ -190,6 +190,8 @@ class AppSecurityRepository(
             SecurityCamera("outdoor", "Ngoài trời"),
             SecurityCamera("server", "Phòng thờ"),
             SecurityCamera("bedroom", "Phòng ngủ"),
+            // A10 (iOS v107): spareroom cuoi danh sach, giu thu tu 5 cam cu.
+            SecurityCamera("spareroom", "Phòng trống"),
         )
 
         private val DOOR_SENSORS = listOf(

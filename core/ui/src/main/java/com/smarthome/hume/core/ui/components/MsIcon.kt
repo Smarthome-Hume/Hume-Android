@@ -169,6 +169,7 @@ object Ms {
     val battery_alert = "\uE19C"
     val battery_charging_full = "\uE1A3"
     val battery_full = "\uE1A4"
+    val archive = "\uE149"
     val bed = "\uEFDF"
     val bedtime = "\uE1F9"
     val bolt = "\uEA0B"
