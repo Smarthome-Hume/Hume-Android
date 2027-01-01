@@ -6,6 +6,15 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -614,15 +623,6 @@ private fun Modifier.briefEdgeSwipe(
  */
 private val NavbarSwipeThreshold = 80.dp
 
-/**
- * Navbar M3E theo demo v4 (.nav/.navit): FLOATING — cach 2 canh 16dp,
- * cach day 20dp, bo 34dp, nen surfaceLowest 98% + shadow (gan nhu dac,
- * M3E khong co thiet ke trong suot);
- * item chon: pill 64x32 primaryContainer CHI OM ICON (no spring),
- * icon outlined (27dp khi chon), label onSurface dam khi chon;
- * neighbor-press: item dang nhan no rong (spring), 2 item ke co lai;
- * :active nen surfaceContainer. Backdrop blur bo qua (ghi nhan gioi han).
- */
 @Composable
 private fun M3ENavBar(
     selected: Int,
@@ -632,31 +632,38 @@ private fun M3ENavBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    // (navbar 21:24) Bo nen ngoai 30dp = bo nen active 20dp + khe 10dp
-    // (nguyen tac dong tam: R_ngoai - R_active = khe giua 2 nen).
-    // Android cu 34dp (= 20 + 14, khop khe tren/duoi cu 14dp nhung
-    // lech khe canh 10dp). Sau khi giam chieu cao, khe tren/duoi =
-    // khe canh = 10dp nen R_ngoai = 30dp.
-    // (Q2 chot 10:47 18/11) Pill active GIU 20dp — giua 16/20/24 user
-    // chon giu 20dp (Navbar.ActiveCorner); comment cu noi "user bao
-    // R16" la sai so voi quyet nay, da sua cho khop.
-    val pill = RoundedCornerShape(M3ETokens.Navbar.OuterCorner)
-    val np = rememberNeighborPress(navItems.size, 1.18f, 0.93f)
+    val dark = isSystemInDarkTheme()
     val haptic = rememberHaptic()
-    // Vuot ngang sang phai tren navbar -> mo trang Brief (2026-09-30, user
-    // chon thay cho vuot canh trai). Nguong 80dp de tap lech tay khong mo
-    // nham. Chi nhan vuot sang phai (cung huong truot vao cua Brief).
-    // Luu y: vuot bat dau tren mot item van kich hoat onPress cua item truoc
-    // (haptic + press spring), nhung tryAwaitRelease tra ve false khi drag
-    // vuot slop ngang -> np.release() tu huy, khong ket dinh trang thai.
+    // Vuot ngang sang phai tren navbar -> mo trang Brief (giu nguyen).
     val openBriefState = rememberUpdatedState(onSwipeOpenBrief)
     val swipeThresholdPx = with(LocalDensity.current) { NavbarSwipeThreshold.toPx() }
+    val density = LocalDensity.current
+    // (15:43 user) Navbar vien thuoc nhu iOS: bar capsule, pill active
+    // kinh TRUOT giua cac o (1 lop duy nhat, snappy), chu manh hon
+    // (chon Medium / thuong Normal), icon+chu chon mau primary nhu iOS.
+    val capsule = RoundedCornerShape(percent = 50)
+    var itemBounds by remember { mutableStateOf<List<Triple<Float, Float, Float>>>(emptyList()) }
+    val pillX = remember { Animatable(0f) }
+    val pillW = remember { Animatable(0f) }
+    val pillH = remember { Animatable(0f) }
+    var pillPlaced by remember { mutableStateOf(false) }
+    LaunchedEffect(selected, itemBounds) {
+        val b = itemBounds.getOrNull(selected) ?: return@LaunchedEffect
+        if (!pillPlaced) {
+            pillX.snapTo(b.first); pillW.snapTo(b.second); pillH.snapTo(b.third)
+            pillPlaced = true
+        } else {
+            coroutineScope {
+                launch { pillX.animateTo(b.first, M3EMotion.snappy()) }
+                launch { pillW.animateTo(b.second, M3EMotion.snappy()) }
+                launch { pillH.animateTo(b.third, M3EMotion.snappy()) }
+            }
+        }
+    }
     Box(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            // (2026-10-01, user: bo 20dp gap duoi navbar — "2 padding"
-            // o sat bottom): navbar sat xuong, chi giu inset he thong.
             .padding(start = M3ETokens.Spacing.Lg, end = M3ETokens.Spacing.Lg)
             .pointerInput(Unit) {
                 var acc = 0f
@@ -677,15 +684,12 @@ private fun M3ENavBar(
             },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                // Liquid Glass (Kyant0 Backdrop): blur 8 + lens khuc xa 24
-                // + vibrancy, mat kinh surfaceContainer mo 55% — thay nen
-                // dac 0.98 truoc day (user lenh 15:21 ket hop liquid navbar).
+        Box(
+            Modifier
+                // Liquid Glass bar: blur + khuc xa + vibrancy, mat kinh mo.
                 .drawBackdrop(
                     backdrop = backdrop,
-                    shape = { pill },
+                    shape = { capsule },
                     effects = {
                         vibrancy()
                         blur(8.dp.toPx())
@@ -695,122 +699,83 @@ private fun M3ENavBar(
                         drawRect(cs.surfaceContainer.copy(alpha = 0.55f))
                     },
                 )
-                // Navbar dac 0.98 (user 2026-10-02).
-                // Navbar = surfaceContainer (user 18/11 09:47: nen nam GIUA
-                // nen the va nen trang — KHOP quyet iOS "dam hon 1 nac"):
-                // midpoint 50/50 surfaceContainerHighest<->surface tren
-                // seed Indigo (tinh tu generator colorSchemeForCustom,
-                // float32 nhu Compose): light #FAFBFD vs the #FFFFFF =
-                // 1,04:1 — gan nhu khong thay (duoi nguong 1,05:1, giong
-                // iOS); dark #111527 vs the #1A203B = 1,13:1 (thay duoc
-                // nhung phai 1 quy tac chung 2 mode). surfaceContainer
-                // (light #F2F3F9 / dark #0F1222, token san co) vs the:
-                // 1,11:1 light / 1,16:1 dark — thay ro ca 2 mode.
-                // CHI DOI TOKEN, khong hardcode hex (M3EColorSchemes.kt
-                // la file generate, cam sua), khong dung hinh hoc navbar.
-                // LUU Y: nen pressed cua pill active cung la
-                // surfaceContainer (xem duoi) nen sau doi nay pill nhan
-                // se trung nen navbar — chi con scale/fade lam feedback;
-                // chua doi o vong nay, cho user phan.
-                // (navbar 21:24) Padding doc 10 -> 6dp: khe tren/duoi
-                // (nen active -> mep nen ngoai) cu = 10 (Row) + 4 (item)
-                // = 14dp, lon hon khe canh = 10dp (Row ngang). Giam de
-                // khe tren/duoi = 6 + 4 = 10dp = khe canh. Chieu cao
-                // navbar 86 -> 78dp. Padding ngang giu 10dp.
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(6.dp),
         ) {
-            navItems.forEachIndexed { i, item ->
-                val isSel = i == selected
-                val pressed = np.pressedIndex == i
-                // Selected flex-grow + neighbor shrink, mo phong .navit flex-grow transition
-                val weight by animateFloatAsState(
-                    targetValue = np.weightFor(i),
-                    animationSpec = tween(500, easing = M3EMotion.spring),
-                    label = "navW$i",
+            // Pill active kinh truot (duoi icon/chu, tren mat bar).
+            if (pillPlaced) {
+                Box(
+                    Modifier
+                        .offset { IntOffset(pillX.value.roundToInt(), 0) }
+                        .width(with(density) { pillW.value.toDp() })
+                        .height(with(density) { pillH.value.toDp() })
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { capsule },
+                            effects = {
+                                vibrancy()
+                                blur(4.dp.toPx())
+                                lens(12.dp.toPx(), 12.dp.toPx())
+                            },
+                            onDrawSurface = {
+                                // Kinh sang hon mat bar + nhuom primary nhe,
+                                // nhu pill chon navbar iOS.
+                                drawRect(
+                                    if (dark) Color.White.copy(alpha = 0.16f)
+                                    else Color.White.copy(alpha = 0.55f),
+                                )
+                                drawRect(cs.primary.copy(alpha = 0.14f))
+                            },
+                        ),
                 )
-                val iconSize by animateDpAsState(
-                    targetValue = if (isSel) M3ETokens.Navbar.IconSelected else M3ETokens.Icon.Standard,
-                    animationSpec = tween(300, easing = M3EMotion.spring),
-                    label = "navI$i",
-                )
-                // Pill active chi om icon: hien/spring theo chon, an khi khong chon
-                val pillOn = isSel || pressed
-                val pillScale by animateFloatAsState(
-                    targetValue = if (pillOn) 1f else 0.45f,
-                    animationSpec = tween(450, easing = M3EMotion.spring),
-                    label = "navP$i",
-                )
-                val pillAlpha by animateFloatAsState(
-                    targetValue = if (pillOn) 1f else 0f,
-                    animationSpec = tween(250),
-                    label = "navPA$i",
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(weight)
-                        .pointerInput(i) {
-                            detectTapGestures(
-                                onPress = {
-                                    haptic()
-                                    np.press(i)
-                                    tryAwaitRelease()
-                                    np.release()
-                                },
-                                onTap = { onSelect(i) },
-                            )
-                        }
-                        .padding(vertical = M3ETokens.Spacing.Xs),
-                ) {
-                    // Nen active bao ca icon lan chu (dang ban dau: highlight full-item).
-                    // Icon luon hien; active -> fill dac.
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        // Pill nen: scale/fade spring theo chon
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    scaleX = pillScale
-                                    scaleY = pillScale
-                                    alpha = pillAlpha
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                navItems.forEachIndexed { i, item ->
+                    val isSel = i == selected
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { coords ->
+                                val x = coords.positionInParent().x
+                                val w = coords.size.width.toFloat()
+                                val h = coords.size.height.toFloat()
+                                val cur = itemBounds
+                                if (cur.size != navItems.size || cur.getOrNull(i) != Triple(x, w, h)) {
+                                    val next = MutableList(navItems.size) {
+                                        cur.getOrNull(it) ?: Triple(0f, 0f, 0f)
+                                    }
+                                    next[i] = Triple(x, w, h)
+                                    itemBounds = next
                                 }
-                                .matchParentSize()
-                                .clip(RoundedCornerShape(M3ETokens.Navbar.ActiveCorner))
-                                .background(
-                                    when {
-                                        isSel -> cs.primaryContainer
-                                        pressed -> cs.surfaceContainer
-                                        else -> Color.Transparent
+                            }
+                            .pointerInput(i) {
+                                detectTapGestures(
+                                    onPress = {
+                                        haptic()
+                                        tryAwaitRelease()
                                     },
-                                ),
+                                    onTap = { onSelect(i) },
+                                )
+                            }
+                            .padding(top = M3ETokens.Spacing.Sm, bottom = 6.dp),
+                    ) {
+                        MsIcon(
+                            item.icon, item.tab.label,
+                            tint = if (isSel) cs.primary else cs.onSurfaceVariant,
+                            filled = isSel,
+                            modifier = Modifier.size(M3ETokens.Icon.Standard),
                         )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = M3ETokens.Spacing.Sm, bottom = 6.dp),
-                        ) {
-                            MsIcon(
-                                item.icon, item.tab.label,
-                                tint = if (isSel) cs.onPrimaryContainer
-                                else cs.onSurfaceVariant,
-                                filled = isSel,
-                                modifier = Modifier.size(iconSize),
-                            )
-                            Spacer(Modifier.height(M3ETokens.Spacing.Xs))
-                            Text(
-                                item.tab.label,
-                                // (Q1a) Label 11sp: noi ve Text.ChipText 11/13,4 —
-                                // LH 13 -> 13,4sp (+0,4sp, theo 1,219x).
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = M3ETokens.Text.ChipText.fontSize,
-                                    lineHeight = M3ETokens.Text.ChipText.lineHeight,
-                                ),
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isSel) cs.onSurface
-                                else cs.onSurfaceVariant,
-                            )
-                        }
+                        Spacer(Modifier.height(M3ETokens.Spacing.Xs))
+                        Text(
+                            item.tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = M3ETokens.Text.ChipText.fontSize,
+                                lineHeight = M3ETokens.Text.ChipText.lineHeight,
+                            ),
+                            // Chu manh hon (user 15:43): chon Medium, thuong Normal.
+                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal,
+                            color = if (isSel) cs.primary else cs.onSurfaceVariant,
+                        )
                     }
                 }
             }

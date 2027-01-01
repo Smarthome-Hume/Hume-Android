@@ -59,6 +59,7 @@ import com.smarthome.hume.core.model.EnergyFlowState
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
+import com.smarthome.hume.core.ui.components.glassCard
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3EMotion
@@ -652,8 +653,12 @@ private fun FlowNode(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(M3ETokens.Corner.SmallBox))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            // Liquid glass-look node (A13): fill mo + vien + highlight.
+            .glassCard(
+                shape = RoundedCornerShape(M3ETokens.Corner.SmallBox),
+                tint = MaterialTheme.colorScheme.surfaceContainer,
+                alpha = 0.85f,
+            )
             .pressMorph(pressedScale = 0.93f, onClick = onClick)
             // iOS: .padding(.vertical, 10) — gon hon de chua them dong kWh.
             // 2026-11-18: padding doc 10 -> 8dp (Spacing.Sm) de ha chieu

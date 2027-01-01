@@ -80,6 +80,7 @@ import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.components.DeviceIcon
+import com.smarthome.hume.core.ui.components.glassCard
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -181,8 +182,10 @@ private fun RoomCard(
                     }
                 },
             )
-            .background(
-                if (room.lightOn) cs.primaryContainer
+            // Liquid glass-look (A13): fill mo + vien + highlight mep tren.
+            .glassCard(
+                shape = RoundedCornerShape(M3ETokens.Corner.Card),
+                tint = if (room.lightOn) cs.primaryContainer
                 else cs.surfaceContainerHighest,
             )
             // (A8, iOS v87-v89) Padding ngang 16 / doc 20.
