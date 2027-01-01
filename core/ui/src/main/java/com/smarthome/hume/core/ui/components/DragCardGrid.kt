@@ -201,8 +201,13 @@ fun <T> DragCardGrid(
                                             return@detectDragGesturesAfterLongPress
                                         }
                                         // Hang dich theo dai doc chua tam the keo.
+                                        // Loai the dang keo khoi dai hang:
+                                        // frame cua no mang translation
+                                        // bam ngon tay, keo dai hang chua
+                                        // no truot theo ngon -> dich sai.
                                         val rowBands = rows.map { r ->
-                                            val rects = r.mapNotNull { frames[it] }
+                                            val rects = r.filter { it != key }
+                                                .mapNotNull { frames[it] }
                                             if (rects.isEmpty()) null
                                             else rects.minOf { it.top } to rects.maxOf { it.bottom }
                                         }
