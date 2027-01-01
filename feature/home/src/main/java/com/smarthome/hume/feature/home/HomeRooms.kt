@@ -2402,6 +2402,11 @@ private fun ClimateCard(
     val target = c.targetTemp ?: 26.0
     val dim = if (c.isOn) 1f else 0.35f
     val haptic = rememberHaptic()
+    // Hai khoi dieu hoa (stepper + segment che do) PHAI xep doc trong
+    // Column rieng: ClimateCard phat nhieu node anh em, caller boc Box
+    // de gan menu an giu (audit 02/01) thi Box xep chong stepper len
+    // segment (anh user Phong tre em/Phong ngu chinh 03:28 02/01).
+    Column(Modifier.fillMaxWidth()) {
     // .ac-top: surfaceHighest, bo 24px, padding 14px 16px
     Box(
         modifier = Modifier
@@ -2475,7 +2480,7 @@ private fun ClimateCard(
             }
         }
     }
-    if (templateId.isCompactTemplate()) return
+    if (!templateId.isCompactTemplate()) {
     // (2026-11-18) Khoi phuc: khe 2 hop dieu hoa 6->10dp (iOS 10pt).
     Spacer(Modifier.height(M3ETokens.RoomSheet.ClimateGap))
     // .ac-modes: surfaceHighest, bo 24px. Padding ngang 14dp nhu iOS;
@@ -2491,6 +2496,8 @@ private fun ClimateCard(
             .padding(horizontal = M3ETokens.RoomSheet.ClimatePaddingV, vertical = 9.dp),
     ) {
         ClimateModeGroup(c = c, enabled = c.isOn, onMode = onMode)
+    }
+    }
     }
 }
 
