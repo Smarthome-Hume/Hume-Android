@@ -70,9 +70,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.model.HomeUiState
 import com.smarthome.hume.core.model.cameraKeyForSensor

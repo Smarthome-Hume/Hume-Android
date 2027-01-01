@@ -50,7 +50,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.io.File

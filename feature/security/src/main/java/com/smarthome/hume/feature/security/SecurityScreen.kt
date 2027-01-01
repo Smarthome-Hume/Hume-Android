@@ -65,7 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.smarthome.hume.core.model.RecordingUi
 import com.smarthome.hume.core.model.SecurityUiState
 import com.smarthome.hume.core.model.SensorKind

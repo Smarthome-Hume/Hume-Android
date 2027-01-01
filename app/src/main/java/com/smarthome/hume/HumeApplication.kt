@@ -2,8 +2,10 @@ package com.smarthome.hume
 
 import android.app.Application
 import android.net.Uri
-import coil.ImageLoader
-import coil.ImageLoaderFactory
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.smarthome.hume.brief.BriefWorker
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.frigate.FrigateStore
@@ -21,7 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-class HumeApplication : Application(), ImageLoaderFactory {
+class HumeApplication : Application(), SingletonImageLoader.Factory {
     lateinit var settingsStore: SettingsStore
         private set
     lateinit var sensorDatabase: SensorDatabase
@@ -44,24 +46,32 @@ class HumeApplication : Application(), ImageLoaderFactory {
      * tu hostname Frigate tren tunnel. Nho vay CameraFeedCard khong can
      * truyen headers thu cong.
      */
-    override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
-            .okHttpClient {
-                OkHttpClient.Builder()
-                    .addInterceptor { chain ->
-                        val req = chain.request()
-                        val cfg = frigateCf
-                        val remoteHost = runCatching {
-                            Uri.parse(cfg.remoteUrl).host
-                        }.getOrNull()
-                        val builder = req.newBuilder()
-                        if (cfg.hasAccess && remoteHost != null && req.url.host == remoteHost) {
-                            builder.header("CF-Access-Client-Id", cfg.cfClientId)
-                            builder.header("CF-Access-Client-Secret", cfg.cfClientSecret)
-                        }
-                        chain.proceed(builder.build())
-                    }
-                    .build()
+    // Coil 3: ImageLoaderFactory -> SingletonImageLoader.Factory; client tuy
+    // chinh gan qua OkHttpNetworkFetcherFactory (artifact coil-network-okhttp).
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = {
+                            OkHttpClient.Builder()
+                                .addInterceptor { chain ->
+                                    val req = chain.request()
+                                    val cfg = frigateCf
+                                    val remoteHost = runCatching {
+                                        Uri.parse(cfg.remoteUrl).host
+                                    }.getOrNull()
+                                    val builder = req.newBuilder()
+                                    if (cfg.hasAccess && remoteHost != null && req.url.host == remoteHost) {
+                                        builder.header("CF-Access-Client-Id", cfg.cfClientId)
+                                        builder.header("CF-Access-Client-Secret", cfg.cfClientSecret)
+                                    }
+                                    chain.proceed(builder.build())
+                                }
+                                .build()
+                        },
+                    ),
+                )
             }
             .build()
 
