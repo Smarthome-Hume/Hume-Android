@@ -86,6 +86,7 @@ import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.components.AddCardTile
+import com.smarthome.hume.core.ui.components.cardLongPressMenu
 import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.AddedCard
 import com.smarthome.hume.core.ui.components.AddedCardTile
@@ -848,59 +849,7 @@ private fun RoomCard(
             val templateCompact = templateId.isCompactTemplate()
             val templateMinimal = templateId.isMinimalTemplate()
             val narrow = templateMinimal || maxWidth < 150.dp
-            // NGUYEN TAC TU RESIZE (user 18:31): moi thanh phan trong
-            // the scale theo ti le be rong the so voi the chuan 176dp
-            // (2/dong), san 0,55. The hep thi icon/chu/khoang cach
-            // cung thu theo ti le, khong thanh phan nao giu nguyen
-            // kich thuoc chuan gay tran/che noi dung.
-            // Mau gon/toi gian ep ti le thanh phan xuong cap trung/hep
-            // bat ke mat do hang (iOS tier: compact=.medium disc 36,
-            // minimal=.narrow disc 32 so voi chuan 48).
-            // Mau cau truc v120/v121 (light row/ring/column, device
-            // row/meter/sentence, climate dial/stepper/compare/
-            // sentence, camera viewfinder/row/badge, sensor hero/
-            // row/timeline, minimal moi chung): render qua
-            // AddedCardTile — cung duong voi preview thu vien va the
-            // them, preview = ap that. standard giu DeviceRow cu;
-            // the mo rong (expandedContent) giu duong cu de khong
-            // mat noi dung mo rong.
-            val deviceLayout = templateId.templateLayout()
-            if (deviceLayout != null && deviceLayout != "standard" &&
-                expandedContent == null
-            ) {
-                val powerText = d.powerW?.takeIf { d.isOn && it > 0 }
-                    ?.let { w ->
-                        if (w >= 1000) "%.1f kW".format(w / 1000)
-                        else "%.0f W".format(w)
-                    }
-                AddedCardTile(
-                    card = AddedCard(
-                        id = d.entityId,
-                        templateId = templateId ?: "",
-                        name = d.label,
-                        iconKey = d.iconKey,
-                        entityId = d.entityId,
-                    ),
-                    stateText = buildString {
-                        append(
-                            when {
-                                contactOpen == true -> "Đang mở"
-                                contactOpen == false -> "Đang đóng"
-                                d.isOn -> "Đang bật"
-                                else -> "Đang tắt"
-                            },
-                        )
-                        if (powerText != null) append(" · $powerText")
-                        if (!roomLabel.isNullOrBlank()) {
-                            append(" · $roomLabel")
-                        }
-                    },
-                    isOn = d.isOn,
-                    onToggle = if (contactOpen == null) onToggle else null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                return@BoxWithConstraints
-            }
+            val cardMaxWidth = maxWidth
             val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
                 .let {
                     when {
@@ -1007,11 +956,11 @@ private fun RoomCard(
                         ),
                     ) {
                         roomDisc(
-                            if (maxWidth < 110.dp) 34f else 42f * s,
-                            if (maxWidth < 110.dp) 18f else 21f * s,
+                            if (cardMaxWidth < 110.dp) 34f else 42f * s,
+                            if (cardMaxWidth < 110.dp) 18f else 21f * s,
                         )
                         Column(Modifier.weight(1f)) {
-                            roomName(if (maxWidth < 110.dp) 12f else 14f * s)
+                            roomName(if (cardMaxWidth < 110.dp) 12f else 14f * s)
                             roomMeta(11f)
                         }
                         room.tempC?.let { t ->
@@ -1020,7 +969,7 @@ private fun RoomCard(
                                 format = { "%.0f°".format(Locale.US, it) },
                                 style = MaterialTheme.typography
                                     .headlineMedium.copy(
-                                        fontSize = (if (maxWidth < 110.dp) {
+                                        fontSize = (if (cardMaxWidth < 110.dp) {
                                             19f
                                         } else {
                                             24f * s
@@ -1067,7 +1016,7 @@ private fun RoomCard(
                                 format = { "%.1f°".format(Locale.US, it) },
                                 style = MaterialTheme.typography
                                     .displaySmall.copy(
-                                        fontSize = (if (maxWidth < 110.dp) {
+                                        fontSize = (if (cardMaxWidth < 110.dp) {
                                             34f
                                         } else {
                                             46f * s
@@ -1160,11 +1109,11 @@ private fun RoomCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         roomDisc(
-                            if (maxWidth < 110.dp) 46f else 58f * s,
-                            if (maxWidth < 110.dp) 24f else 29f * s,
+                            if (cardMaxWidth < 110.dp) 46f else 58f * s,
+                            if (cardMaxWidth < 110.dp) 24f else 29f * s,
                         )
                         roomName(
-                            if (maxWidth < 110.dp) 12f else 14f * s,
+                            if (cardMaxWidth < 110.dp) 12f else 14f * s,
                             center = true,
                         )
                         Box(
@@ -1741,7 +1690,7 @@ fun RoomSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
                         Box(
                             Modifier.weight(1f)
-                                .com.smarthome.hume.core.ui.components
+
                                     .cardLongPressMenu { rect ->
                                         envMenuAnchor = rect
                                     },
@@ -1759,7 +1708,7 @@ fun RoomSheet(
                         }
                         Box(
                             Modifier.weight(1f)
-                                .com.smarthome.hume.core.ui.components
+
                                     .cardLongPressMenu { rect ->
                                         envMenuAnchor = rect
                                     },
@@ -1782,8 +1731,8 @@ fun RoomSheet(
                 }?.let { c ->
                     item {
                         Box(
-                            Modifier.com.smarthome.hume.core.ui
-                                .components.cardLongPressMenu { rect ->
+                            Modifier
+                                .cardLongPressMenu { rect ->
                                     climateMenuAnchor = rect
                                 },
                         ) {
@@ -1838,8 +1787,7 @@ fun RoomSheet(
                             }
                             if (expandedDev != null) {
                                 Box(
-                                    Modifier.com.smarthome.hume.core
-                                        .ui.components
+                                    Modifier
                                         .cardLongPressMenu { rect ->
                                             menuDeviceKey =
                                                 expandedDev.entityId
@@ -2688,6 +2636,43 @@ fun DeviceRow(
         // da ep chieu cao hang = the cao nhat). Be rong that lay bang
         // BoxWithConstraints, khong doi API DragCardGrid.
         BoxWithConstraints(modifier.fillMaxWidth().fillMaxHeight()) {
+            val deviceLayout = templateId.templateLayout()
+            if (deviceLayout != null && deviceLayout != "standard" &&
+                expandedContent == null
+            ) {
+                val powerText = d.powerW?.takeIf { d.isOn && it > 0 }
+                    ?.let { w ->
+                        if (w >= 1000) "%.1f kW".format(w / 1000)
+                        else "%.0f W".format(w)
+                    }
+                AddedCardTile(
+                    card = AddedCard(
+                        id = d.entityId,
+                        templateId = templateId ?: "",
+                        name = d.label,
+                        iconKey = d.iconKey,
+                        entityId = d.entityId,
+                    ),
+                    stateText = buildString {
+                        append(
+                            when {
+                                contactOpen == true -> "Đang mở"
+                                contactOpen == false -> "Đang đóng"
+                                d.isOn -> "Đang bật"
+                                else -> "Đang tắt"
+                            },
+                        )
+                        if (powerText != null) append(" · $powerText")
+                        if (!roomLabel.isNullOrBlank()) {
+                            append(" · $roomLabel")
+                        }
+                    },
+                    isOn = d.isOn,
+                    onToggle = if (contactOpen == null) onToggle else null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                return@BoxWithConstraints
+            }
             if (maxWidth >= 260.dp) {
                 // Dong le tron dong / mat do 1 (iOS density==1 ->
                 // HomeDeviceRow): bo cuc hang goc thay vi cell doc

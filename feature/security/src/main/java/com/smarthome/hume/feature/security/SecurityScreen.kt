@@ -2,6 +2,7 @@ package com.smarthome.hume.feature.security
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.components.borderBeam
+import com.smarthome.hume.core.ui.components.cardLongPressMenu
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -371,7 +372,7 @@ private fun CameraCard(vm: SecurityViewModel, camKey: String, camName: String) {
                     Modifier
                 },
             )
-            .com.smarthome.hume.core.ui.components
+
                 .cardLongPressMenu { rect -> menuAnchor = rect },
     ) {
         CameraFeedCard(

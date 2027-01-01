@@ -84,6 +84,7 @@ import com.smarthome.hume.core.model.SecurityCamera
 import com.smarthome.hume.core.model.SolarDay
 import com.smarthome.hume.core.ui.camera.CameraFeedCard
 import com.smarthome.hume.core.ui.components.blink
+import com.smarthome.hume.core.ui.components.cardLongPressMenu
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.M3ECard
@@ -535,7 +536,7 @@ fun SuggestCard(
                 scaleY = cardScale.value
                 alpha = cardAlpha.value
             }
-            .com.smarthome.hume.core.ui.components.cardLongPressMenu { rect ->
+            .cardLongPressMenu { rect ->
                 suggestMenuAnchor = rect
             }
             .pointerInput(tips) {
