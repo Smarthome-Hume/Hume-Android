@@ -96,12 +96,21 @@ fun EnergyScreen(
     // (BringIntoViewRequester tu dong cuon LazyColumn ke ca khi the nam long trong item).
     val energyBivr = remember { BringIntoViewRequester() }
 
+    // (A6, port iOS v93/v106) Pill truot NGAY khi bam (state optimistic
+    // rieng), pane nang doi sau 180ms — truoc day pill cho theo delay
+    // 180ms + rebuild pane cung luc nen tre va giat.
+    var pillTab by remember { mutableStateOf(ui.tab) }
+    var selectJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    LaunchedEffect(ui.tab) { pillTab = ui.tab }
+
     // Doi subtab: fade/slide 180ms + vibrate 6ms (demo .etab/.pre)
     fun selectTab(i: Int) {
         val t = EnergySubTab.entries[i]
-        if (t == ui.tab) return
+        if (t == pillTab) return
         haptic()
-        scope.launch {
+        pillTab = t
+        selectJob?.cancel()
+        selectJob = scope.launch {
             paneVisible = false
             delay(180)
             vm.setTab(t)
@@ -166,7 +175,9 @@ fun EnergyScreen(
             EsubGroup(
                 // Thu tu + ten theo iOS (solar -> electric -> water, batch C them "Nước RO").
                 items = listOf("Điện mặt trời", "Điện lưới", "Nước RO"),
-                selectedIndex = ui.tab.ordinal,
+                selectedIndex = pillTab.ordinal,
+                // A6: chu segment 15sp nhu iOS v106/v108.
+                fontSize = 15.sp,
                 onSelect = ::selectTab,
                 modifier = Modifier
                     .fillMaxWidth()

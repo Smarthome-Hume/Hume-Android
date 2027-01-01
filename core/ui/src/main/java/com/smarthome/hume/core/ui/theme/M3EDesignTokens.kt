@@ -395,7 +395,7 @@ object M3ETokens {
         val ButtonLarge: Dp = 56.dp
 
         /** Cao toi thieu tab chuyen EsubGroup (audit B-07). */
-        val EsubGroup: Dp = 46.dp
+        val EsubGroup: Dp = 48.dp
     }
 
     // ---------- CostCard ("Chi phi dien") — ap dung mau dau tien ----------
