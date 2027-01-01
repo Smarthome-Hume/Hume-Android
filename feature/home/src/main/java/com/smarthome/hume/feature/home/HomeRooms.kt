@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1064,6 +1066,33 @@ private fun needsConfirmOff(d: DeviceUi): Boolean {
 }
 
 /**
+ * Switch M3 thu theo ti le the (cell compact): khung layout co lai
+ * dung ti le (52x32 chuan M3 x scale) de khong tran o hep, hinh ve
+ * scale bang graphicsLayer tren kich thuoc chuan requiredSize.
+ */
+@Composable
+private fun CompactScaledSwitch(
+    checked: Boolean,
+    enabled: Boolean,
+    scale: Float,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size((52f * scale).dp, (32f * scale).dp),
+    ) {
+        M3ESwitch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier
+                .requiredSize(52.dp, 32.dp)
+                .graphicsLayer(scaleX = scale, scaleY = scale),
+        )
+    }
+}
+
+/**
  * 1 hang thiet bi theo demo rev12 (.dev): gap 13px, surfaceHighest,
  * bo 28px -> 18px khi nhan, padding 14px 16px;
  * icon 48px: tat = surfaceHigh, bat = primaryContainer;
@@ -1104,55 +1133,191 @@ fun DeviceRow(
         label = "confirmSwitchScale",
     )
     if (compact) {
-        // A9 cell doc trong luoi 2 cot (iOS v107): icon+switch / ten /
-        // trang thai, ten 1 dong ellipsis (ban ngang bi ep chu doc).
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .pressMorphCard(
-                    pressedScale = 1f,
-                    corner = M3ETokens.Corner.Card,
-                    pressedCorner = 18.dp,
-                    onClick = null,
+        // Cell luoi thiet bi/den (sheet phong + sheet den): tu resize
+        // theo nguyen tac user 18:31 01/01 — moi thanh phan (disc,
+        // glyph, chu, padding, khoang cach, switch) scale theo ti le
+        // be rong the so voi the chuan 176dp (2/dong), co san doc
+        // duoc; the cung hang cao bang nhau (fillMaxHeight, DragCardGrid
+        // da ep chieu cao hang = the cao nhat). Be rong that lay bang
+        // BoxWithConstraints, khong doi API DragCardGrid.
+        BoxWithConstraints(modifier.fillMaxWidth().fillMaxHeight()) {
+            if (maxWidth >= 260.dp) {
+                // Dong le tron dong / mat do 1 (iOS density==1 ->
+                // HomeDeviceRow): bo cuc hang goc thay vi cell doc
+                // keo dai het be rong.
+                DeviceRow(
+                    d,
+                    onToggle = onToggle,
+                    contactOpen = contactOpen,
+                    roomLabel = roomLabel,
+                    expanded = expanded,
+                    onToggleExpand = onToggleExpand,
+                    expandedContent = expandedContent,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                .background(cs.surfaceContainerHighest)
-                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.RoomSheet.DeviceRowPaddingV),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                return@BoxWithConstraints
+            }
+            val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
+            // Hep <110dp (4/dong): switch xuong duoi ten nhu iOS cap
+            // narrow, khong chen canh disc gay tran.
+            val narrow = maxWidth < 110.dp
+            val disc = (38f * s).coerceAtLeast(28f).dp
+            val glyph = (22f * s).coerceAtLeast(16f).dp
+            val padH = (16f * s).coerceAtLeast(10f).dp
+            val padV = (13f * s).coerceAtLeast(8f).dp
+            val nameSize = (14f * s).coerceAtLeast(11f)
+            val statusSize = (12f * s).coerceAtLeast(10f)
+            val switchScale = s.coerceIn(0.8f, 1f)
+            val powerText = d.powerW?.takeIf { d.isOn && it > 0 }?.let { w ->
+                if (w >= 1000) "%.1f kW".format(w / 1000)
+                else "%.0f W".format(w)
+            }
+            val statusText = buildString {
+                append(
+                    when {
+                        isConfirming -> "Tắt thiết bị này?"
+                        contactOpen == true -> "Đang mở"
+                        contactOpen == false -> "Đang đóng"
+                        narrow -> if (d.isOn) "Bật" else "Tắt"
+                        d.isOn -> "Đang bật"
+                        else -> "Đang tắt"
+                    },
+                )
+                if (!isConfirming && contactOpen == null && powerText != null) {
+                    append(" · ").append(powerText)
+                }
+                if (!narrow && !roomLabel.isNullOrBlank()) {
+                    append(" · ").append(roomLabel)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pressMorphCard(
+                        pressedScale = 1f,
+                        corner = M3ETokens.Corner.Card,
+                        pressedCorner = 18.dp,
+                        onClick = null,
+                    )
+                    .background(cs.surfaceContainerHighest)
+                    .padding(horizontal = padH, vertical = padV),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (d.isOn) cs.primaryContainer else cs.surfaceContainer,
-                        )
-                        .clickable { onToggleExpand?.invoke() },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    DeviceIcon(
-                        d.iconKey, null,
-                        tint = if (d.isOn) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.size(M3ETokens.RoomSheet.DeviceRowIcon),
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(disc)
+                            .clip(CircleShape)
+                            .background(
+                                if (d.isOn) cs.primaryContainer else cs.surfaceContainer,
+                            )
+                            .clickable(enabled = onToggleExpand != null) {
+                                onToggleExpand?.invoke()
+                            },
+                    ) {
+                        DeviceIcon(
+                            d.iconKey, null,
+                            tint = if (d.isOn) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.size(glyph),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (narrow) {
+                        // Cham trang thai canh disc (iOS cap narrow).
+                        Box(
+                            Modifier
+                                .size((8f * s).coerceAtLeast(7f).dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (d.isOn) cs.primary else cs.outlineVariant,
+                                ),
+                        )
+                    } else if (contactOpen != null) {
+                        Text(
+                            if (contactOpen) "MỞ" else "ĐÓNG",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = (11f * s).coerceAtLeast(10f).sp,
+                                lineHeight = ((11f * s).coerceAtLeast(10f) * 1.219f).sp,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (contactOpen) cs.onErrorContainer else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    } else {
+                        CompactScaledSwitch(
+                            checked = d.isOn,
+                            enabled = !isConfirming,
+                            scale = switchScale,
+                            onCheckedChange = {
+                                if (!isConfirming) {
+                                    haptic()
+                                    if (needsConfirmOff(d) && d.isOn) {
+                                        isConfirming = true
+                                    } else {
+                                        onToggle()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+                Text(
+                    d.label,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = nameSize.sp,
+                        lineHeight = (nameSize * 1.219f).sp,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = (10f * s).coerceAtLeast(6f).dp)
+                        .clickable(enabled = onToggleExpand != null) {
+                            onToggleExpand?.invoke()
+                        },
+                )
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = statusSize.sp,
+                        lineHeight = (statusSize * 1.219f).sp,
+                    ),
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = (3f * s).coerceAtLeast(2f).dp),
+                )
+                if (narrow && !roomLabel.isNullOrBlank()) {
+                    // Cap narrow: ten phong xuong dong rieng (iOS),
+                    // khong chen vao dong trang thai ngan.
+                    Text(
+                        roomLabel,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = statusSize.sp,
+                            lineHeight = (statusSize * 1.219f).sp,
+                        ),
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = (3f * s).coerceAtLeast(2f).dp),
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                if (contactOpen != null) {
-                    Text(
-                        if (contactOpen) "MỞ" else "ĐÓNG",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = M3ETokens.Text.ChipText.fontSize,
-                            lineHeight = M3ETokens.Text.ChipText.lineHeight,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (contactOpen) cs.onErrorContainer else cs.onSurfaceVariant,
-                    )
-                } else {
-                    M3ESwitch(
+                if (narrow && contactOpen == null) {
+                    Spacer(Modifier.height((8f * s).coerceAtLeast(6f).dp))
+                    CompactScaledSwitch(
                         checked = d.isOn,
                         enabled = !isConfirming,
+                        scale = switchScale,
                         onCheckedChange = {
                             if (!isConfirming) {
                                 haptic()
@@ -1165,58 +1330,41 @@ fun DeviceRow(
                         },
                     )
                 }
-            }
-            Text(
-                d.label,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = M3ETokens.Text.Body.fontSize,
-                    lineHeight = M3ETokens.Text.Body.lineHeight,
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Text(
-                when {
-                    isConfirming -> "Tắt thiết bị này?"
-                    contactOpen == true -> "Đang mở"
-                    contactOpen == false -> "Đang đóng"
-                    d.isOn -> "Đang bật"
-                    else -> "Đang tắt"
-                },
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.BodySmall.fontSize,
-                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                ),
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-            if (isConfirming) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Sm),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    Text(
-                        "Hủy",
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.clickable { isConfirming = false },
-                    )
-                    Text(
-                        "Tắt",
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.error,
-                        modifier = Modifier.clickable {
-                            isConfirming = false
-                            onToggle()
-                        },
-                    )
+                if (isConfirming) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(
+                            (8f * s).coerceAtLeast(6f).dp,
+                        ),
+                        modifier = Modifier.padding(top = (8f * s).coerceAtLeast(6f).dp),
+                    ) {
+                        Text(
+                            "Hủy",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = (12f * s).coerceAtLeast(10.5f).sp,
+                                lineHeight = ((12f * s).coerceAtLeast(10.5f) * 1.219f).sp,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.clickable { isConfirming = false },
+                        )
+                        Text(
+                            "Tắt",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = (12f * s).coerceAtLeast(10.5f).sp,
+                                lineHeight = ((12f * s).coerceAtLeast(10.5f) * 1.219f).sp,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.error,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.clickable {
+                                isConfirming = false
+                                onToggle()
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -45,6 +45,14 @@ data class BatteryUi(
         }
     val reservePct: Int get() = minOf(soc, effectiveLimit)
     val usagePct: Int get() = maxOf(0, soc - effectiveLimit)
+    /**
+     * SOC thap that: soc duoi limit hieu dung (backupSoc khi co dien,
+     * overdischargeSoc khi mat dien) va khong dang sac — port iOS
+     * HomeBatteryCard.swift:137 (beamWarning). KHONG so voi reservePct:
+     * reservePct = min(soc, limit) nen soc < reservePct khong bao gio
+     * dung, beam canh bao SOC thap chet (audit 01/01/2027 dot 1 muc 1).
+     */
+    val isLowSoc: Boolean get() = !isCharging && soc < effectiveLimit
 }
 
 /** Trang thai bao dong. */

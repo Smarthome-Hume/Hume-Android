@@ -1,10 +1,13 @@
 package com.smarthome.hume.feature.energy
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -456,6 +460,16 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
     // Legend entrance: tu phai sang, stagger (demo .dli)
     var legendShown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { legendShown = true }
+    // Lat dang chon qua legend (null = xem tong) — port iOS
+    // EnergyConsumeTab+Cards.swift:188,313-348: bam dong legend chon/
+    // bo chon, bam hang title/tong reset. LUU Y: EnergyDonut.kt giu
+    // `selected` noi bo, khong co param hoist nen cung donut chua
+    // dong bo theo legend/title (va nguoc lai bam cung chua sang
+    // legend) — can them selected/onSelectedChange o EnergyDonut.
+    var selectedSlice by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.donut.size) {
+        if ((selectedSlice ?: -1) >= state.donut.size) selectedSlice = null
+    }
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.Donut),
         contentPadding = M3ETokens.Spacing.Xl,
@@ -485,8 +499,15 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             )
             return@M3ECard
         }
+        // Bam hang title/tong -> bo chon (iOS :266-273,303-307; ban
+        // Android title + tong chung 1 hang nen ca hang la vung bam).
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { if (selectedSlice != null) selectedSlice = null },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -545,6 +566,8 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                 total = state.donutTotalKwh,
                 slices = state.donut,
                 sliceColors = sliceColors,
+                selectedSlice = selectedSlice,
+                onSelectedChange = { selectedSlice = it },
                 // Cat duoi iOS theo lenh user 22:03: 140 -> 120dp (token Height.Donut).
                 modifier = Modifier.size(M3ETokens.Height.Donut),
             )
@@ -554,20 +577,41 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                 verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap),
             ) {
                 state.donut.forEachIndexed { i, s ->
+                    // Dong duoc chon dam + cham to 14, dong con lai mo
+                    // 0,45 (iOS :316-339); bam dong chon, bam lai bo
+                    // chon (iOS :342-347).
+                    val isSel = selectedSlice == i
+                    val dimmed = selectedSlice != null && !isSel
+                    val rowAlpha by animateFloatAsState(
+                        targetValue = if (dimmed) 0.45f else 1f,
+                        animationSpec = tween(300),
+                        label = "donutLegendAlpha$i",
+                    )
+                    val dotSize by animateDpAsState(
+                        targetValue = if (isSel) 14.dp else M3ETokens.Spacing.Md,
+                        animationSpec = tween(300),
+                        label = "donutLegendDot$i",
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.staggerEnter(
-                            index = i,
-                            visible = legendShown,
-                            baseDelayMs = 0,
-                            staggerMs = 200,
-                            fromX = 12f,
-                            fromY = 0f,
-                        ),
+                        modifier = Modifier
+                            .staggerEnter(
+                                index = i,
+                                visible = legendShown,
+                                baseDelayMs = 0,
+                                staggerMs = 200,
+                                fromX = 12f,
+                                fromY = 0f,
+                            )
+                            .alpha(rowAlpha)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { selectedSlice = if (selectedSlice == i) null else i },
                     ) {
                         Box(
                             Modifier
-                                .size(M3ETokens.Spacing.Md)
+                                .size(dotSize)
                                 .clip(CircleShape)
                                 .background(sliceColors[i % sliceColors.size]),
                         )
@@ -582,7 +626,10 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                         // iOS dung MarqueeText y het (DonutCard legend).
                         MarqueeText(
                             text = s.name,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSel) FontWeight.SemiBold
+                                    else FontWeight.Normal,
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                             startPadding = M3ETokens.Spacing.CardGap,
@@ -591,7 +638,8 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                         Text(
                             "${(s.fraction * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (isSel) FontWeight.SemiBold
+                                    else FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                             ).tnum(),

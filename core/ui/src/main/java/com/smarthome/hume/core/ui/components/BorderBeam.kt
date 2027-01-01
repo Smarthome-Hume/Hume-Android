@@ -21,18 +21,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * (A5, port iOS v107) Border beam bao trang thai: vet sang chay quanh
- * vien the. Pin sac primary 85 do/s; SOC duoi du tru / bao dong khoi-ro
- * tertiary 170 do/s. Tat han khi binh thuong (khong ton frame).
- * Ve bang drawWithContent + sweep gradient xoay, chi invalidate lop ve.
+ * (A5, port iOS v107 + BorderBeam.swift e90c38c) Border beam bao trang
+ * thai: vet sang chay quanh vien the. Pin sac primary 85 do/s; SOC duoi
+ * du tru / bao dong khoi-ro tertiary 170 do/s. Tat han khi binh thuong
+ * (khong ton frame sau khi fade xong).
+ * Thong so iOS: net 1,5pt, conic trong suot 0-262 do, dinh mau 332 do,
+ * trong suot lai 360 do, fade opacity 0,35s khi bat/tat; [showDot] =
+ * cham canh bao 8pt goc tren-phai (padding 10) pulse chu ky 1,1s
+ * (opacity 0,35 + 0,65 x sin). Ve bang drawWithContent + sweep
+ * gradient xoay, chi invalidate lop ve.
  */
 @Composable
 fun Modifier.borderBeam(
@@ -40,25 +48,45 @@ fun Modifier.borderBeam(
     color: Color,
     cornerRadius: Dp,
     degreesPerSecond: Float = 85f,
-    strokeWidth: Dp = 2.dp,
+    strokeWidth: Dp = 1.5.dp,
+    showDot: Boolean = false,
 ): Modifier {
-    if (!active) return this
     val angle = remember { Animatable(0f) }
-    LaunchedEffect(degreesPerSecond) {
+    // Thoi gian tich luy (giay) cho pulse cua cham — cung vong frame
+    // voi goc quay de khong them animation rieng.
+    val elapsed = remember { Animatable(0f) }
+    // Fade bat/tat 0,35s nhu iOS (.transition(.opacity) + easeOut 0.35).
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        alpha.animateTo(
+            if (active) 1f else 0f,
+            tween(durationMillis = 350, easing = LinearEasing),
+        )
+    }
+    LaunchedEffect(active, degreesPerSecond) {
+        // Chi chay vong frame khi dang bat hoac dang fade ra.
+        if (!active && alpha.value <= 0.01f) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val dt = (now - last) / 1_000_000_000f
             last = now
             angle.snapTo((angle.value + degreesPerSecond * dt) % 360f)
+            elapsed.snapTo(elapsed.value + dt)
+            if (!active && alpha.value <= 0.01f) break
         }
     }
     return this.drawWithContent {
         drawContent()
+        val a = alpha.value
+        if (a <= 0.01f) return@drawWithContent
+        val beamColor = color.copy(alpha = color.alpha * a)
+        // Stop conic theo iOS: clear 0 -> clear 262/360 -> mau 332/360
+        // -> clear 1 (vet sang rong ~98 do, dinh lech cuoi vet).
         val sweep = Brush.sweepGradient(
             0f to Color.Transparent,
-            0.08f to color,
-            0.16f to Color.Transparent,
+            262f / 360f to Color.Transparent,
+            332f / 360f to beamColor,
             1f to Color.Transparent,
         )
         val inset = strokeWidth.toPx() / 2f
@@ -69,7 +97,7 @@ fun Modifier.borderBeam(
             translate(-size.width / 2f, -size.height / 2f)
             drawRoundRect(
                 brush = sweep,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                topLeft = Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(
                     size.width - strokeWidth.toPx(),
                     size.height - strokeWidth.toPx(),
@@ -78,6 +106,18 @@ fun Modifier.borderBeam(
                 style = Stroke(width = strokeWidth.toPx()),
             )
             restore()
+        }
+        if (showDot) {
+            // Cham pulse 1,1s ease-in-out (sin) nhu iOS BorderBeam.swift:56.
+            val pulse = 0.35f + 0.65f *
+                (0.5f + 0.5f * sin(2f * PI.toFloat() * elapsed.value / 1.1f))
+            val dotR = 4.dp.toPx() // cham 8dp
+            val pad = 10.dp.toPx()
+            drawCircle(
+                color = color.copy(alpha = color.alpha * a * pulse),
+                radius = dotR,
+                center = Offset(size.width - pad - dotR, pad + dotR),
+            )
         }
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +30,10 @@ import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.BatteryUi
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
 import com.smarthome.hume.core.ui.components.M3ECard
-import com.smarthome.hume.core.ui.components.M3EIcons
-import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.components.borderBeam
+import com.smarthome.hume.core.ui.components.toSmartPower
 import com.smarthome.hume.core.ui.components.WavyBatteryBar
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
@@ -71,9 +70,12 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
     // tu chon so. Tong chieu cao sau fix (tinh tu code): NGHI 173.3dp,
     // SAC/XA 230.1dp = iOS (20 pad + 48 + 10 + 26.6 pill + [2 + 54.9 gio
     // lon] + 10 + 14 bar + 10 + 14.6 legend + 20 pad).
-    // A5 border beam: SOC duoi du tru tertiary 170 do/s (uu tien), dang
-    // sac primary 85 do/s, binh thuong tat.
-    val lowSoc = soc < reserve
+    // A5 border beam (iOS HomeBatteryCard.swift:131-139,245-249): SOC
+    // duoi limit hieu dung (backupSoc khi co dien, overdischarge khi
+    // mat dien) ma khong sac -> tertiary 170 do/s + cham pulse; dang
+    // sac primary 85 do/s; binh thuong tat. KHONG so voi reserve
+    // (= min(soc, limit)) — dieu kien do khong bao gio dung.
+    val lowSoc = battery.isLowSoc
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
         contentPadding = M3ETokens.Spacing.Xl,
@@ -82,6 +84,7 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
             color = if (lowSoc) cs.tertiary else cs.primary,
             cornerRadius = M3ETokens.Corner.CardLarge,
             degreesPerSecond = if (lowSoc) 170f else 85f,
+            showDot = lowSoc,
         ),
         onClick = onClick,
     ) {
@@ -128,23 +131,44 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
             battery.isDischarging -> cs.secondaryContainer to cs.onSecondaryContainer
             else -> cs.surfaceContainerHigh to cs.onSurfaceVariant // nghi: trung tinh
         }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(pillBg)
-                .padding(
-                    horizontal = M3ETokens.Spacing.Md,
-                    vertical = 6.dp,
-                ),
+        // Pill trang thai + cong suat sac/xa W/kW (iOS
+        // HomeBatteryCard.swift:160-182): dang sac/xa luon co chi so
+        // that |flowW| NumberFlow smartPower canh pill (spacing 10),
+        // ke ca khi gio lon khong uoc luong duoc; nghi thi an.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                battery.statusText,
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = TextUnit.Unspecified),
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.5.sp,
-                color = pillFg,
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(pillBg)
+                    .padding(
+                        horizontal = M3ETokens.Spacing.Md,
+                        vertical = 6.dp,
+                    ),
+            ) {
+                Text(
+                    battery.statusText,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = TextUnit.Unspecified),
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.5.sp,
+                    color = pillFg,
+                )
+            }
+            if (!battery.isResting) {
+                NumberFlowText(
+                    value = kotlin.math.abs(battery.powerW),
+                    format = { it.toSmartPower() },
+                    // iOS M3EType.titleMedium = 16 semibold.
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        lineHeight = TextUnit.Unspecified,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+            }
         }
         // Hume goc: chi hien thoi gian lon + ket thuc luc khi KHONG nghi
         // VA chi khi parse duoc duration that (null = template tra text trang thai).

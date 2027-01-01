@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,13 +27,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.model.DeviceUi
+import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.theme.M3ETokens
@@ -44,6 +48,11 @@ fun LightsSheet(
     lights: List<DeviceUi>,
     onDismiss: () -> Unit,
     onToggle: (String) -> Unit,
+    // Phong de gan ten phong + cong suat vao trang thai tung den
+    // (iOS roomLabel(for:) + powerEntity, HomeSheets.swift:20-25).
+    // lightsOn o repository khong mang 2 truong nay nen tra cuu tu
+    // rooms theo entityId; mac dinh rong = khong hien ten phong.
+    rooms: List<RoomUi> = emptyList(),
 ) {
     val cs = MaterialTheme.colorScheme
     // The noi giong RoomSheet (fix 3d): top gap 183dp, the cao = screenH - 183 - 8, cach deu 3 canh 8dp.
@@ -77,61 +86,110 @@ fun LightsSheet(
                     .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                     .background(LocalHumeExtraColors.current.pageBackground),
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        SheetGrabHandle()
-                    }
+                // Title co dinh + fade v116 (iOS HomeSheets.swift
+                // :35-125): luoi cuon duoi lop fade, GrabHandle +
+                // title o dai co dinh tren fade; fade dac peak het
+                // dai title (60dp) roi gradient 40dp mo dan xuong
+                // duoi, khong nen dac sau title.
+                Box(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp)
-                            .weight(1f),
+                        modifier = Modifier.fillMaxSize(),
+                        // Inset tren 88dp = dai header co dinh (iOS
+                        // Header.Height.lightsSheet), the dau bat dau
+                        // duoi title; ngang 20 nhu iOS.
+                        contentPadding = PaddingValues(
+                            start = 20.dp, end = 20.dp, top = 88.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MsIcon(
-                                    Ms.lightbulb, null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
+                        if (lights.isEmpty()) {
+                            item {
                                 Text(
-                                    "${lights.size} đèn đang sáng",
-                                    // Chuan hoa 18/11: title sheet (LightsSheet)
-                                    // -> SheetTitle 24/29,3 (giu 24sp, chi
-                                    // LH 32 -> 29,3).
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontSize = M3ETokens.Text.SheetTitle.fontSize,
-                                        lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
+                                    "Không có đèn nào đang sáng.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = M3ETokens.Text.Body.fontSize,
+                                        lineHeight = M3ETokens.Text.Body.lineHeight,
                                     ),
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.onSurface,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 24.dp),
+                                    textAlign = TextAlign.Center,
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
-                        }
-                        item {
-                            // v111 iOS home.lights: 2 den/dong, keo-tha
-                            // doi thu tu + mat do hang tu do.
-                            com.smarthome.hume.core.ui.components.DragCardGrid(
-                                items = lights.distinctBy { it.entityId },
-                                surfaceKey = "home_lights",
-                                keyOf = { it.entityId },
-                                defaultColumns = 2,
-                                spacing = 10.dp,
-                            ) { d ->
-                                DeviceRow(
-                                    d,
-                                    compact = true,
-                                    onToggle = { onToggle(d.entityId) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                        } else {
+                            item {
+                                // v111 iOS home.lights: 2 den/dong,
+                                // keo-tha doi thu tu + mat do hang tu
+                                // do; dong le 1 den tron dong (cell
+                                // rong >=260dp tu chuyen bo cuc hang
+                                // goc trong DeviceRow compact).
+                                com.smarthome.hume.core.ui.components.DragCardGrid(
+                                    items = lights.distinctBy { it.entityId },
+                                    surfaceKey = "home_lights",
+                                    keyOf = { it.entityId },
+                                    defaultColumns = 2,
+                                    spacing = 10.dp,
+                                ) { d ->
+                                    val room = rooms.firstOrNull { r ->
+                                        r.devices.any { it.entityId == d.entityId }
+                                    }
+                                    val roomDevice = room?.devices
+                                        ?.firstOrNull { it.entityId == d.entityId }
+                                    DeviceRow(
+                                        // Bo sung cong suat tu thiet bi
+                                        // trong phong neu lightsOn thieu.
+                                        if (d.powerW == null && roomDevice?.powerW != null) {
+                                            d.copy(powerW = roomDevice.powerW)
+                                        } else {
+                                            d
+                                        },
+                                        compact = true,
+                                        roomLabel = room?.name,
+                                        onToggle = { onToggle(d.entityId) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                         item { Spacer(Modifier.height(24.dp)) }
+                    }
+                    LightsHeaderFade(
+                        color = LocalHumeExtraColors.current.pageBackground,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    Column(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        SheetGrabHandle()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // iOS v114: title ha 10 duoi tay cam,
+                                // doi phai 8 khoi mep cong sheet.
+                                .padding(top = 10.dp, start = 8.dp)
+                                .padding(horizontal = 20.dp),
+                        ) {
+                            MsIcon(
+                                Ms.lightbulb, null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${lights.size} đèn đang sáng",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = M3ETokens.Text.SheetTitle.fontSize,
+                                    lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
+                                ),
+                                fontWeight = FontWeight.Medium,
+                                color = cs.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -157,3 +215,33 @@ private fun SheetGrabHandle() {
 }
 
 
+/**
+ * Fade dai title sheet den theo iOS v116 (M3EHeaderFade
+ * gradientLength=40, height=100): dac peak 0,95 phu het dai title
+ * (60dp dau) roi gradient smoothstep 40dp mo dan xuong duoi.
+ * Ban core M3EHeaderFade co dinh gradient 72dp nen ve rieng o day;
+ * khong chan cham (chi la Box nen, khong clickable).
+ */
+@Composable
+private fun LightsHeaderFade(color: Color, modifier: Modifier = Modifier) {
+    val peak = 0.95f
+    val stops = (0..<24).map { i ->
+        val t = i / 23f
+        val s = t * t * (3 - 2 * t)
+        t to color.copy(alpha = peak * (1 - s))
+    }
+    Column(modifier.fillMaxWidth().height(100.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .background(color.copy(alpha = peak)),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .background(Brush.verticalGradient(*stops.toTypedArray())),
+        )
+    }
+}

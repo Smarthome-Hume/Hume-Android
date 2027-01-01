@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import com.smarthome.hume.core.ui.components.M3ECard
@@ -84,9 +85,34 @@ fun BriefScreen(
     val monthly = cache?.monthly
     val monthlyLive = cache?.monthlyLive
     var tab by remember { mutableStateOf(0) }
+    // Snackbar loi refresh (iOS M3EBriefView doRefresh/showSnack:
+    // "Khong lay duoc du lieu..." hien 2s). Android refresh() khong
+    // tra ket qua; suy tu cache: refresh thanh cong luon luu cache
+    // moi voi generatedAtMs = now (BriefRepository.refreshAll),
+    // that bai (daily null / exception) thi generatedAtMs giu nguyen.
+    var snack by remember { mutableStateOf<String?>(null) }
+    var refreshStartGen by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            refreshStartGen = cache?.generatedAtMs ?: 0L
+        } else if (refreshStartGen != null) {
+            val failed = (cache?.generatedAtMs ?: 0L) == refreshStartGen
+            refreshStartGen = null
+            if (failed) {
+                snack = "Không lấy được dữ liệu. Kiểm tra kết nối Home Assistant."
+            }
+        }
+    }
+    LaunchedEffect(snack) {
+        if (snack != null) {
+            delay(2000)
+            snack = null
+        }
+    }
 
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(LocalHumeExtraColors.current.pageBackground),
     ) {
@@ -210,6 +236,34 @@ fun BriefScreen(
                 )
             }
         }
+    }
+    // Snackbar loi: noi o day, cach day 28 + ngang 24 (iOS
+    // HomeSnackbar padding), tu an sau 2s o LaunchedEffect tren.
+    AnimatedVisibility(
+        visible = snack != null,
+        enter = fadeIn(tween(300, easing = M3EMotion.emphasized)) +
+            slideInVertically(tween(300, easing = M3EMotion.emphasized)) { it / 2 },
+        exit = fadeOut(tween(250, easing = M3EMotion.emphasizedAcc)),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(M3ETokens.Snackbar.Corner))
+                .background(cs.surfaceContainerHigh)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        ) {
+            Text(
+                snack ?: "",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    lineHeight = M3ETokens.Text.Body.lineHeight,
+                ),
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+            )
+        }
+    }
     }
 }
 

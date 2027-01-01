@@ -434,6 +434,7 @@ fun HomeScreen(
                 if (ui.lightsOpen) {
                     LightsSheet(
                         lights = state.lightsOn,
+                        rooms = state.rooms,
                         onDismiss = { viewModel.openLights(false) },
                         onToggle = { viewModel.toggle(it) },
                     )

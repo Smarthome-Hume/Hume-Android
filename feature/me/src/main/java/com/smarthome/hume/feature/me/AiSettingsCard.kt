@@ -1,8 +1,5 @@
 package com.smarthome.hume.feature.me
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -130,171 +127,169 @@ fun AiSettingsCard(vm: MeViewModel) {
             )
         }
 
-        AnimatedVisibility(
-            visible = enabled,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
-        ) {
-            Column(Modifier.padding(top = 12.dp)) {
-                // Hang 1: provider + model canh nhau, moi cai weight 1f
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiDropdown(
-                        label = "Nhà cung cấp",
-                        value = provider.label,
-                        options = AiProvider.values().map { it.label },
-                        onSelect = { label ->
-                            val p = AiProvider.values().first { it.label == label }
-                            haptic(); provider = p; model = ""; dirty = true
-                        },
-                    )
-                    if (provider == AiProvider.Custom) {
-                        // Custom: model tu do (endpoint OpenAI-compatible bat ky)
-                        M3ETextField(
-                            value = model,
-                            onValueChange = { model = it; dirty = true },
-                            label = "Model",
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        AiDropdown(
-                            label = "Model",
-                            value = if (model.isBlank()) "Mặc định (${defaultModelFor(provider)})"
-                            else model,
-                            options = listOf("Mặc định") + modelPresetsFor(provider),
-                            onSelect = { opt ->
-                                haptic()
-                                model = if (opt == "Mặc định") "" else opt
-                                dirty = true
-                            },
-                        )
-                    }
-                }
-
-                // Base URL chi hien cho Custom
+        // O nhap luon hien ke ca khi tat AI (iOS AISettingsView:
+        // tat chi ngung dung AI, khong an duong sua provider/model/
+        // key). Truoc day AnimatedVisibility(visible = enabled) an
+        // toan bo khi tat.
+        Column(Modifier.padding(top = 12.dp)) {
+            // Hang 1: provider + model canh nhau, moi cai weight 1f
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AiDropdown(
+                    label = "Nhà cung cấp",
+                    value = provider.label,
+                    options = AiProvider.values().map { it.label },
+                    onSelect = { label ->
+                        val p = AiProvider.values().first { it.label == label }
+                        haptic(); provider = p; model = ""; dirty = true
+                    },
+                )
                 if (provider == AiProvider.Custom) {
-                    Spacer(Modifier.height(12.dp))
+                    // Custom: model tu do (endpoint OpenAI-compatible bat ky)
                     M3ETextField(
-                        value = baseUrl,
-                        onValueChange = { baseUrl = it; dirty = true },
-                        label = "Base URL (OpenAI-compatible)",
-                        placeholder = "https://example.com/v1",
-                        leadingIcon = { MsIcon(Ms.link, null) },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        // Hien URL mac dinh de user biet diem den
-                        "Endpoint: ${providerDefaultUrl(provider)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                // Hang 2: API key 1 dong + nut Luu nho ben canh (width co dinh).
-                // Can day de nut thang hang voi o nhap (nhan M3E nam ngoai phia tren).
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    M3ETextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it; dirty = true },
-                        label = "API key",
-                        placeholder = if (settings.hasApiKey) "Trống = giữ key cũ" else "",
-                        leadingIcon = { MsIcon(Ms.key, null, modifier = Modifier.size(20.dp)) },
-                        trailingIcon = {
-                            IconButton(onClick = { keyVisible = !keyVisible }) {
-                                MsIcon(
-                                    if (keyVisible) Ms.visibility_off else Ms.visibility, null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        },
-                        outputTransformation = if (keyVisible) null
-                        else PasswordOutputTransformation,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
+                        value = model,
+                        onValueChange = { model = it; dirty = true },
+                        label = "Model",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
-                    Box(
-                        Modifier
-                            .width(88.dp)
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .background(cs.primary)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = ::doSave,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Lưu",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onPrimary,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Nut kiem tra ket noi (giu nguyen)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .background(cs.primaryContainer)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                enabled = !testing,
-                            ) {
-                                doSave()
-                                vm.testAiConnection()
-                            }
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                    ) {
-                        if (testing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = cs.onPrimaryContainer,
-                            )
-                        } else {
-                            MsIcon(Ms.check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (testing) "Đang kiểm tra…" else "Kiểm tra kết nối",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onPrimaryContainer,
-                        )
-                    }
-                }
-
-                // Ket qua test
-                testResult?.let { msg ->
-                    Text(
-                        msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (msg.startsWith("Kết nối thành công")) cs.primary else cs.error,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                } else {
+                    AiDropdown(
+                        label = "Model",
+                        value = if (model.isBlank()) "Mặc định (${defaultModelFor(provider)})"
+                        else model,
+                        options = listOf("Mặc định") + modelPresetsFor(provider),
+                        onSelect = { opt ->
+                            haptic()
+                            model = if (opt == "Mặc định") "" else opt
+                            dirty = true
+                        },
                     )
                 }
+            }
+
+            // Base URL chi hien cho Custom
+            if (provider == AiProvider.Custom) {
+                Spacer(Modifier.height(12.dp))
+                M3ETextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it; dirty = true },
+                    label = "Base URL (OpenAI-compatible)",
+                    placeholder = "https://example.com/v1",
+                    leadingIcon = { MsIcon(Ms.link, null) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    // Hien URL mac dinh de user biet diem den
+                    "Endpoint: ${providerDefaultUrl(provider)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // Hang 2: API key 1 dong + nut Luu nho ben canh (width co dinh).
+            // Can day de nut thang hang voi o nhap (nhan M3E nam ngoai phia tren).
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                M3ETextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it; dirty = true },
+                    label = "API key",
+                    placeholder = if (settings.hasApiKey) "Trống = giữ key cũ" else "",
+                    leadingIcon = { MsIcon(Ms.key, null, modifier = Modifier.size(20.dp)) },
+                    trailingIcon = {
+                        IconButton(onClick = { keyVisible = !keyVisible }) {
+                            MsIcon(
+                                if (keyVisible) Ms.visibility_off else Ms.visibility, null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                    outputTransformation = if (keyVisible) null
+                    else PasswordOutputTransformation,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .width(88.dp)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                        .background(cs.primary)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = ::doSave,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Lưu",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onPrimary,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Nut kiem tra ket noi (giu nguyen)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                        .background(cs.primaryContainer)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = !testing,
+                        ) {
+                            doSave()
+                            vm.testAiConnection()
+                        }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                ) {
+                    if (testing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = cs.onPrimaryContainer,
+                        )
+                    } else {
+                        MsIcon(Ms.check, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (testing) "Đang kiểm tra…" else "Kiểm tra kết nối",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onPrimaryContainer,
+                    )
+                }
+            }
+
+            // Ket qua test
+            testResult?.let { msg ->
+                Text(
+                    msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (msg.startsWith("Kết nối thành công")) cs.primary else cs.error,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                )
             }
         }
     }

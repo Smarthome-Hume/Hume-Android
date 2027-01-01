@@ -312,6 +312,8 @@ fun EnergyDonut(
     slices: List<EnergyDonutSlice>,
     sliceColors: List<Color>,
     modifier: Modifier = Modifier,
+    selectedSlice: Int? = null,
+    onSelectedChange: ((Int?) -> Unit)? = null,
 ) {
     val grey = MaterialTheme.colorScheme.outlineVariant
     // (A7, port iOS v95) Entrance donut chi chay 1 lan/session: lan dau
@@ -380,6 +382,10 @@ fun EnergyDonut(
             }
         }
         selected = newSel
+        onSelectedChange?.invoke(newSel)
+    }
+    LaunchedEffect(selectedSlice) {
+        if (selectedSlice != selected) applySelection(selectedSlice)
     }
     Box(
         modifier = modifier.pointerInput(slices) {

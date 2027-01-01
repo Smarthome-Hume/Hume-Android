@@ -2,8 +2,9 @@ package com.smarthome.hume.feature.energy
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -30,15 +32,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
+import com.smarthome.hume.core.ui.components.Ms
+import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.coroutines.delay
@@ -123,6 +128,59 @@ fun EnergyScreen(
     // popup nay nua, mo trang Powerwall (N-05, port iOS v69).
     var insightPopup by remember { mutableStateOf<InsightPopup?>(null) }
 
+    // Banner canh bao (port iOS M3EEnergyView.swift:72-176 +
+    // GridAlertMonitor/PumpAlertMonitor): chi bao khi CHUYEN trang thai
+    // trong luc man hinh dang mo, mau dau tien chi dong bo im lang.
+    // Du lieu Android da co san: state.flow.gridOn tu
+    // sensor.solis_s6_eh1p_status_string_3 (AppEnergyRepository,
+    // watched o EnergyWatchedIds/HomeBatteryWatchedIds) va
+    // state.water.pumpOn tu binary_sensor.r_ro_m_01 (watched o
+    // WaterWatchedIds) — khong entity nao chua watch.
+    // Luu y: iOS monitor chay cap app (HumeApp) + gui notification he
+    // thong; ban port nay chi banner + rung trong man hinh Nang luong
+    // (ngoai pham vi file duoc sua de lam monitor cap app/notification).
+    var gridAlert by remember { mutableStateOf<Boolean?>(null) }
+    var lastGridOn by remember { mutableStateOf<Boolean?>(null) }
+    val gridRawValid = state.flow.inverterStatus.trim().lowercase()
+        .let { it.isNotEmpty() && it != "unavailable" && it != "unknown" && it != "none" }
+    LaunchedEffect(state.flow.gridOn, gridRawValid) {
+        // State khong hop le bo qua, khong tinh chuyen doi (iOS
+        // GridAlertMonitor.isValidState) — tranh bao gia luc khoi tao.
+        if (!gridRawValid) return@LaunchedEffect
+        val on = state.flow.gridOn
+        val last = lastGridOn
+        lastGridOn = on
+        if (last == null || last == on) return@LaunchedEffect
+        // Debounce 3s chong sensor chap chon: doi lai trong 3s thi
+        // LaunchedEffect huy task cu, chi bao khi state giu on dinh.
+        delay(3_000)
+        if (lastGridOn == on) {
+            gridAlert = on
+            // Mat dien: rung 1 lan nhu iOS startAlarm (warning).
+            if (!on) haptic()
+        }
+    }
+    var pumpAlert by remember { mutableStateOf(false) }
+    var pumpAlertedRun by remember { mutableStateOf(false) }
+    LaunchedEffect(state.water.pumpOn) {
+        if (state.water.pumpOn) {
+            // Bom chay lien tuc 7 phut -> bao 1 lan cho lan chay nay
+            // (iOS PumpAlertMonitor.alertAfterSeconds = 7*60); bam
+            // "Da biet" chi an banner, khong bao lai toi khi bom tat.
+            if (!pumpAlertedRun) {
+                delay(7 * 60_000L)
+                pumpAlert = true
+                pumpAlertedRun = true
+                haptic()
+            }
+        } else {
+            // Bom tat: huy dem (effect bi huy khi key doi), reset co
+            // + an banner (iOS pumpAlertCleared).
+            pumpAlert = false
+            pumpAlertedRun = false
+        }
+    }
+
     // Deep-link "Xem pin": chuyen sang sub-tab Dien mat troi roi cuon toi the nang luong.
     LaunchedEffect(deepLink) {
         if (deepLink != "battery") return@LaunchedEffect
@@ -185,6 +243,39 @@ fun EnergyScreen(
                     .fillMaxWidth()
                     .riseOnce("esub", 400, risePlayed),
             )
+        }
+        // Banner mat/co dien luoi (iOS M3EEnergyView.swift:101-142):
+        // mat dien nen error + nut "Tat bao dong", co lai nen success
+        // + nut "Da biet". Bo glassEffect (khong Liquid Glass).
+        gridAlert?.let { alertOn ->
+            item(key = "grid-alert") {
+                EnergyAlertBanner(
+                    icon = if (alertOn) Ms.bolt else Ms.error,
+                    title = if (alertOn) "Đã có điện lưới trở lại" else "MẤT ĐIỆN LƯỚI!",
+                    subtitle = if (alertOn) null
+                        else "Đang chạy bằng pin • Chạm để tắt báo động",
+                    background = if (alertOn) LocalHumeExtraColors.current.success
+                        else MaterialTheme.colorScheme.error,
+                    buttonText = if (alertOn) "Đã biết" else "Tắt báo động",
+                    buttonColor = if (alertOn) LocalHumeExtraColors.current.success
+                        else MaterialTheme.colorScheme.error,
+                    onDismiss = { gridAlert = null },
+                )
+            }
+        }
+        // Banner may bom chay lien tuc 7 phut (iOS :144-176).
+        if (pumpAlert) {
+            item(key = "pump-alert") {
+                EnergyAlertBanner(
+                    icon = Ms.error,
+                    title = "MÁY BƠM CHẠY LIÊN TỤC!",
+                    subtitle = "Máy bơm máy lọc đã chạy liên tục 7 phút • Chạm để tắt báo động",
+                    background = MaterialTheme.colorScheme.error,
+                    buttonText = "Đã biết",
+                    buttonColor = MaterialTheme.colorScheme.error,
+                    onDismiss = { pumpAlert = false },
+                )
+            }
         }
         item {
             Box(Modifier.paneFade(paneVisible)) {
@@ -251,5 +342,79 @@ fun EnergyScreen(
             onDismiss = { insightPopup = null },
             cost = state.cost,
         )
+    }
+}
+
+/**
+ * Banner canh bao tab Nang luong (port iOS M3EEnergyView.swift:101-176):
+ * icon 20 trang + title bodyMedium bold trang + sub labelSmall trang
+ * 0,85 + nut trang chu mau nen, padding ngang 16/doc 14, bo 16
+ * (M3EShape.small), nut bo 12 (extraSmall) padding 12x8, thut them
+ * 16dp hai ben trong le trang. Icon tam giac canh bao iOS
+ * (exclamationmark.triangle.fill) khong co glyph tuong duong trong
+ * font Ms -> dung Ms.error (tron cham than) filled.
+ */
+@Composable
+private fun EnergyAlertBanner(
+    icon: String,
+    title: String,
+    subtitle: String?,
+    background: Color,
+    buttonText: String,
+    buttonColor: Color,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable { onDismiss() }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        MsIcon(
+            icon, null,
+            tint = Color.White,
+            filled = true,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    // iOS M3EType.labelSmall = 12 semibold.
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White)
+                .clickable { onDismiss() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                buttonText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = buttonColor,
+                maxLines = 1,
+            )
+        }
     }
 }

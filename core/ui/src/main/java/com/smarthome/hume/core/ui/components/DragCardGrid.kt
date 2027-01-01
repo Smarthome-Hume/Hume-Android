@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * Khoa drag toan cuc cho be mat long nhau (iOS DragGridCoordinator
@@ -91,9 +94,28 @@ fun <T> DragCardGrid(
     // khong thi the dap vuot 1 hang (emulator 18:01).
     var dragGridOriginStart by remember { mutableStateOf(Offset.Zero) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
-    // Chieu cao tung hang = the cao nhat hang (do that, khong dung
-    // IntrinsicSize - crash voi BoxWithConstraints/marquee).
-    var rowHeights by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    // Chieu cao tu nhien tung the theo key (do that, khong dung
+    // IntrinsicSize - crash voi BoxWithConstraints/marquee). Cao hang
+    // = the cao nhat hang suy ra tu map nay. Truoc day rowHeights theo
+    // chi so hang va CHI TANG: hang mat the cao / mat do tang thi hang
+    // giu chieu cao cu. Nay rows doi (sap xep lai/mat do) thi xoa map
+    // do lai tu dau -> hang co lai duoc; chi ghi o frame hang chua bi
+    // ep cao, tranh the da gian theo hang ghi de chieu cao gian thanh
+    // "tu nhien".
+    var naturalHeights by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // Keo that (lech >10dp, iOS DragCardGrid maxDistance > 10) thi
+    // khoa tap the vua tha 400ms (iOS tapLocked/settleDrag): nha tay
+    // khong kich click/toggle trong the.
+    var dragMovedFar by remember { mutableStateOf(false) }
+    var tapLockKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(tapLockKey) {
+        if (tapLockKey != null) {
+            delay(400)
+            tapLockKey = null
+        }
+    }
+    // Tap the item doi (them/bot the) thi do lai chieu cao tu nhien.
+    LaunchedEffect(items.map(keyOf)) { naturalHeights = emptyMap() }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
@@ -111,14 +133,40 @@ fun <T> DragCardGrid(
     }
 
     Column(
-        modifier.onGloballyPositioned {
-            gridOrigin = it.positionInRoot()
-            gridWidthPx = it.size.width.toFloat()
-        },
+        modifier
+            .onGloballyPositioned {
+                gridOrigin = it.positionInRoot()
+                gridWidthPx = it.size.width.toFloat()
+            }
+            // Scroll-lock khi keo (iOS scrollLock/scrollDisabled):
+            // nestedScroll connection gan tren luoi KHONG nhan delta
+            // cua scrollable to tien (connection chi nhan dispatch tu
+            // scrollable con chau), nen khoa bang cach tieu thu moi
+            // pointer change o Initial pass trong luc dang keo: Initial
+            // chay truoc Main pass cua scrollable cha -> awaitTouchSlop
+            // cua cha thay change da consumed va huy cuon; detector
+            // keo cua o con (Main, khong kiem consumed trong vong keo)
+            // van nhan duoc. Khong keo thi khong tieu thu gi: cuon/tap
+            // thuong nhu cu.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (dragKey != null) {
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            },
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        rows.forEachIndexed { rowIndex, row ->
+        rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                // Cao hang = the cao nhat hang; chi ep khi da do du
+                // moi the trong hang (thieu mot the chua do ma ep theo
+                // the thap hon se cat the cao).
+                val rowHeightPx = row.mapNotNull { naturalHeights[it] }
+                    .takeIf { it.size == row.size }?.maxOrNull()
                 row.forEach { key ->
                     val item = byKey[key] ?: return@forEach
                     val isDrag = dragKey == key
@@ -126,7 +174,7 @@ fun <T> DragCardGrid(
                         Modifier
                             .weight(1f)
                             .then(
-                                rowHeights[rowIndex]?.let { h ->
+                                rowHeightPx?.let { h ->
                                     Modifier.height(with(density) { h.toDp() })
                                 } ?: Modifier,
                             )
@@ -139,11 +187,6 @@ fun <T> DragCardGrid(
                                 )
                                 if (frames[key] != rect) {
                                     frames = frames + (key to rect)
-                                }
-                                val cur = rowHeights[rowIndex] ?: 0
-                                if (coords.size.height > cur) {
-                                    rowHeights = rowHeights +
-                                        (rowIndex to coords.size.height)
                                 }
                             }
                             .graphicsLayer {
@@ -170,6 +213,8 @@ fun <T> DragCardGrid(
                                         } else {
                                             DragGridCoordinator.activeSurface = surfaceKey
                                             dragKey = key
+                                            dragMovedFar = false
+                                            tapLockKey = null
                                             dragOffset = Offset.Zero
                                             dragStartCenter = frames[key]?.center
                                                 ?: Offset.Zero
@@ -181,6 +226,9 @@ fun <T> DragCardGrid(
                                     onDragEnd = {
                                         if (dragKey == key) {
                                             persist()
+                                            // Keo that thi khoa tap 400ms
+                                            // (LaunchedEffect tu mo).
+                                            if (dragMovedFar) tapLockKey = key
                                             dragKey = null
                                             dragOffset = Offset.Zero
                                             if (DragGridCoordinator.activeSurface == surfaceKey) {
@@ -190,6 +238,7 @@ fun <T> DragCardGrid(
                                     },
                                     onDragCancel = {
                                         if (dragKey == key) {
+                                            if (dragMovedFar) tapLockKey = key
                                             dragKey = null
                                             dragOffset = Offset.Zero
                                             if (DragGridCoordinator.activeSurface == surfaceKey) {
@@ -201,6 +250,9 @@ fun <T> DragCardGrid(
                                         if (dragKey != key) return@detectDragGesturesAfterLongPress
                                         change.consume()
                                         dragOffset += amount
+                                        if (dragOffset.getDistance() > 10.dp.toPx()) {
+                                            dragMovedFar = true
+                                        }
                                         // Chua keo du xa thi khong doi vi tri
                                         // (an giu da nhay lung tung - 16:39).
                                         if (dragOffset.getDistance() < 14.dp.toPx()) {
@@ -277,6 +329,10 @@ fun <T> DragCardGrid(
                                         }
                                         if (newRows.map { it.toList() } != rows) {
                                             rows = newRows.map { it.toList() }
+                                            // Cau truc hang doi: do lai cao
+                                            // tu nhien de hang co/gian theo
+                                            // the moi (khong giu cao cu).
+                                            naturalHeights = emptyMap()
                                             lastReorderCenter = center
                                             persist()
                                             haptic()
@@ -285,7 +341,48 @@ fun <T> DragCardGrid(
                                 )
                             },
                     ) {
-                        cellContent(item)
+                        // Do chieu cao tu nhien cua NOI DUNG (khong do o
+                        // ngoai da ep cao hang). Chi ghi o frame hang
+                        // CHUA ep cao (do lai sau khi rows doi/xoa map):
+                        // khi da ep, the thap gian theo hang se do ra
+                        // dung cao hang, ghi vao la hong ban ghi tu
+                        // nhien va hang khong bao gio co lai. Noi dung
+                        // gian trong cung cau truc hang (expand tron
+                        // dong) di qua doi rows nen duoc do lai o frame
+                        // chua ep.
+                        Box(
+                            Modifier.onGloballyPositioned { coords ->
+                                val h = coords.size.height
+                                if (h > 0 && rowHeightPx == null &&
+                                    naturalHeights[key] != h
+                                ) {
+                                    naturalHeights =
+                                        naturalHeights + (key to h)
+                                }
+                            },
+                        ) {
+                            cellContent(item)
+                        }
+                        // Tap-lock 400ms sau keo that: lop chan tren the
+                        // vua tha, nuot moi pointer change (click/toggle
+                        // trong the khong kich). Chi the vua tha, cac the
+                        // khac bam thuong.
+                        if (tapLockKey == key && dragKey == null) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .pointerInput(key) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent()
+                                                    .changes.forEach {
+                                                        it.consume()
+                                                    }
+                                            }
+                                        }
+                                    },
+                            )
+                        }
                     }
                 }
             }

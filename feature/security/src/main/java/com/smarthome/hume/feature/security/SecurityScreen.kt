@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -208,11 +209,11 @@ fun SecurityScreen(
 
             // Sensor grids
             M3ESectionHeader(title = "Cửa", delayMs = 500)
-            SensorGrid(sensors = state.doorSensors)
+            SensorGrid(sensors = state.doorSensors, surfaceKey = "security_door")
             M3ESectionHeader(title = "Chuyển động", delayMs = 520)
-            SensorGrid(sensors = motionSensors)
+            SensorGrid(sensors = motionSensors, surfaceKey = "security_motion")
             M3ESectionHeader(title = "Môi trường", delayMs = 540)
-            SensorGrid(sensors = state.envSensors)
+            SensorGrid(sensors = state.envSensors, surfaceKey = "security_env")
         }
 
         // (N-06) Fade gradient + pill title co dinh (port iOS
@@ -407,11 +408,13 @@ private fun RecCard(
 // ---------- sensors ----------
 
 @Composable
-private fun SensorGrid(sensors: List<SensorUi>) {
-    // v111: keo-tha + mat do 2/3/4 nhu the phong.
+private fun SensorGrid(sensors: List<SensorUi>, surfaceKey: String) {
+    // v111: keo-tha + mat do 2/3/4 nhu the phong. Persist RIENG tung
+    // luoi (iOS security.door/motion/env): truoc day 3 luoi chung
+    // "security_sensors" ghi de thu tu/mat do cua nhau.
     com.smarthome.hume.core.ui.components.DragCardGrid(
         items = sensors,
-        surfaceKey = "security_sensors",
+        surfaceKey = surfaceKey,
         keyOf = { it.entityId },
     ) { s ->
         SensorCard(s, Modifier.fillMaxWidth())
@@ -476,82 +479,162 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
         else -> M3EIcons.Leak
     }
 
-    Box(
-        modifier
-            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-            .background(cardBg)
-            // A5: bao dong khoi/ro nuoc beam tertiary 170 do/s.
-            .borderBeam(
-                active = on && s.warn,
-                color = cs.tertiary,
-                cornerRadius = M3ETokens.Corner.Card,
-                degreesPerSecond = 170f,
-            ),
-    ) {
-        // Layout 2 hang:
-        // - Hang 1: [icon tron 44.dp | ten ellipsis] — ten dai thi an
-        //   bang dau "…" ngay khi cham mep (theo demo, khong chay marquee).
-        // - Hang 2: status pill doc lap mot dong (nen rieng, doi mau khi active)
-        Column(
-            modifier = Modifier
+    // Tu resize theo be rong the that (nguyen tac user 18:31 01/01):
+    // moi thanh phan (disc/icon/chu/pill/padding/khoang cach/bo) scale
+    // theo ti le be rong the so voi the chuan 176dp, co san doc duoc
+    // lay tu tier iOS M3ESensorCard (wide >=160 / medium 110-160 /
+    // narrow <110 xep doc). BoxWithConstraints lay be rong o that tu
+    // DragCardGrid (khong doi API builder dot nay).
+    BoxWithConstraints(modifier) {
+        val cardWidth = maxWidth
+        val sc = (cardWidth / 176.dp).coerceIn(0.44f, 1f)
+        val narrow = cardWidth < 110.dp
+        val disc = (44f * sc).coerceAtLeast(32f).dp
+        val glyph = (24f * sc).coerceAtLeast(18f).dp
+        val pad = (14f * sc).coerceAtLeast(10f).dp
+        val corner = (28f * sc).coerceAtLeast(18f).dp
+        val rowGap = (10f * sc).coerceAtLeast(6f).dp
+        val nameGap = (12f * sc).coerceAtLeast(6f).dp
+        val nameStyle = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = (14f * sc).coerceAtLeast(12f).sp,
+            lineHeight = (17.1f * sc).coerceAtLeast(14.6f).sp,
+        )
+        val agoStyle = MaterialTheme.typography.labelSmall.copy(
+            fontSize = (11f * sc).coerceAtLeast(10f).sp,
+            lineHeight = (13.4f * sc).coerceAtLeast(12.5f).sp,
+        )
+        // Ago rut gon o tier medium/narrow (iOS agoString short):
+        // "5 phut truoc" -> "5 phut", tranh min-width vuot o hep.
+        val agoText = if (cardWidth < 160.dp) {
+            s.lastChange.removeSuffix(" trước")
+        } else {
+            s.lastChange
+        }
+        // Pill 120 o the chuan, hep thi om het long the (khong vuot
+        // long the o 3-4/dong): pillWidth = min(120, cardWidth-2*pad)
+        // nhu iOS.
+        val pillWidth = minOf(120.dp, (cardWidth - pad * 2).coerceAtLeast(0.dp))
+
+        Box(
+            Modifier
                 .fillMaxWidth()
-                .padding(M3ETokens.Spacing.Md),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                // The cung hang cao bang nhau: DragCardGrid ep o cao
+                // theo the cao nhat hang (maxHeight huu han) thi the
+                // gian theo; frame dau chua ep (maxHeight vo han trong
+                // trang cuon) thi cao tu nhien de do.
+                .then(
+                    if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) {
+                        Modifier.height(maxHeight)
+                    } else {
+                        Modifier
+                    },
+                )
+                .clip(RoundedCornerShape(corner))
+                .background(cardBg)
+                // A5: bao dong khoi/ro nuoc beam tertiary 170 do/s.
+                .borderBeam(
+                    active = on && s.warn,
+                    color = cs.tertiary,
+                    cornerRadius = corner,
+                    degreesPerSecond = 170f,
+                    showDot = true,
+                ),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(pad),
+                verticalArrangement = Arrangement.spacedBy(rowGap),
             ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    // Ten sensor dai: chay marquee (theo yeu cau user 29/09)
+                if (narrow) {
+                    // Hep (<110, 4/dong): disc tren, ten marquee tron
+                    // long the, ago rut gon, pill tron long the — khong
+                    // hang ngang disc+chu ep min-width vuot o (iOS tier
+                    // narrow).
+                    Box(
+                        Modifier
+                            .size(disc)
+                            .clip(CircleShape)
+                            .background(iconBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(glyph))
+                    }
                     MarqueeText(
                         text = s.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = nameStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = nameColor,
-                        modifier = Modifier.padding(start = 12.dp),
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        s.lastChange,
-                        modifier = Modifier.padding(start = 12.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        agoText,
+                        style = agoStyle,
                         fontWeight = FontWeight.Medium,
                         color = timeColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(disc)
+                                .clip(CircleShape)
+                                .background(iconBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(glyph))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            // Ten sensor dai: chay marquee (theo yeu cau user 29/09)
+                            MarqueeText(
+                                text = s.name,
+                                style = nameStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = nameColor,
+                                modifier = Modifier.padding(start = nameGap),
+                            )
+                            Spacer(Modifier.height((2f * sc).coerceAtLeast(1f).dp))
+                            Text(
+                                agoText,
+                                modifier = Modifier.padding(start = nameGap),
+                                style = agoStyle,
+                                fontWeight = FontWeight.Medium,
+                                color = timeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
+                // demo .sst: 10.5px/800/ls .8px, padding 6px 12px, radius
+                // 999px; chu/padding/letter-spacing scale theo sc, rong
+                // pill co theo long the khi mat do cao.
+                Text(
+                    chipLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = (11f * sc).coerceAtLeast(10f).sp,
+                        lineHeight = (13.4f * sc).coerceAtLeast(12.5f).sp,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (0.8f * sc).coerceAtLeast(0.4f).sp,
+                    textAlign = TextAlign.Center,
+                    color = pillText,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(pillWidth)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .padding(vertical = (6f * sc).coerceAtLeast(4f).dp),
+                )
             }
-            // demo .sst: 10.5px/800/ls .8px, padding 6px 12px, radius 999px
-            // (GAP-33, port iOS M3ESecurityView.swift:177-185: pill rong 120
-            // co dinh, can giua the — thay 96dp cu theo text dai nhat).
-            Text(
-                chipLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
-                textAlign = TextAlign.Center,
-                color = pillText,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(120.dp)
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .padding(vertical = 6.dp),
-            )
         }
     }
 }
@@ -655,7 +738,13 @@ private fun ClipOverlay(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (onDownload != null && clip.clipPath != null) {
+                    // Nut Tai xuong hien ca khi clip chua co file
+                    // (iOS player: chua co file van co Tai xuong/
+                    // Chia se/Dong) — bam la tai clip ve may qua
+                    // onDownloadClip. Truoc day chi hien khi da co
+                    // clipPath nen clip thieu file khong co duong tai
+                    // ngay trong player.
+                    if (onDownload != null) {
                         Text(
                             "Tải xuống",
                             color = Color.White,
