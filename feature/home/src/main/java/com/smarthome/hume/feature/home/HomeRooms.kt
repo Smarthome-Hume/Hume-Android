@@ -237,7 +237,7 @@ private fun RoomCard(
                                 maxWidth.roundToPx()
                             }
                             // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
-                            val temperatureFontSize = listOf(32, 30, 28, 26, 24, 22, 20, 18, 16, 14, 12)
+                            val temperatureFontSize = listOf(26, 24, 22, 20, 18, 16, 14, 12) // 16:31 user: so nhiet do be lai
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,

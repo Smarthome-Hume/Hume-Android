@@ -72,39 +72,6 @@ fun <T> DragCardGrid(
     val cs = MaterialTheme.colorScheme
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (showDensityControl) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(2, 3, 4).forEach { n ->
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (columns == n) cs.primaryContainer
-                                else cs.surfaceContainer,
-                            )
-                            .clickable {
-                                columns = n
-                                prefs.edit().putInt("columns", n).apply()
-                                haptic()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            "$n",
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (columns == n) cs.onPrimaryContainer
-                            else cs.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.padding(horizontal = 3.dp))
-                }
-            }
-        }
         order.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { item ->
@@ -179,6 +146,54 @@ fun <T> DragCardGrid(
                     }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (showDensityControl) {
+            // Mat do bang KEO resize nhu iOS v111 (khong nut toggle):
+            // keo tay nam sang trai = them cot (the nho lai), sang
+            // phai = bot cot. Moi 56dp keo doi 1 cot, luu prefs.
+            var resizeAcc by remember { mutableStateOf(0f) }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(cs.surfaceContainer)
+                        .pointerInput(Unit) {
+                            androidx.compose.foundation.gestures.detectDragGestures(
+                                onDragEnd = { resizeAcc = 0f },
+                                onDragCancel = { resizeAcc = 0f },
+                            ) { change, amount ->
+                                change.consume()
+                                resizeAcc += amount.x
+                                val step = 56.dp.toPx()
+                                when {
+                                    resizeAcc < -step && columns < 4 -> {
+                                        columns += 1
+                                        prefs.edit().putInt("columns", columns).apply()
+                                        resizeAcc = 0f
+                                        haptic()
+                                    }
+                                    resizeAcc > step && columns > 2 -> {
+                                        columns -= 1
+                                        prefs.edit().putInt("columns", columns).apply()
+                                        resizeAcc = 0f
+                                        haptic()
+                                    }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        "⇔ $columns",
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
