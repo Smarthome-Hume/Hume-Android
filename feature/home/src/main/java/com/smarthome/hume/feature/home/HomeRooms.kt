@@ -166,7 +166,6 @@ private fun RoomCard(
     var lastLightTapMs by remember { mutableLongStateOf(0L) }
     Box(
         modifier = modifier
-            .fillMaxHeight()
             .pressMorphCard(
                 pressedScale = 0.95f,
                 corner = M3ETokens.Corner.Card,

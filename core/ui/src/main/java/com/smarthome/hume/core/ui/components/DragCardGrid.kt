@@ -117,17 +117,13 @@ fun <T> DragCardGrid(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         rows.forEach { row ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                modifier = Modifier.height(IntrinsicSize.Max),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 row.forEach { key ->
                     val item = byKey[key] ?: return@forEach
                     val isDrag = dragKey == key
                     Box(
                         Modifier
                             .weight(1f)
-                            .fillMaxHeight()
                             .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot() - gridOrigin
                                 val rect = Rect(
