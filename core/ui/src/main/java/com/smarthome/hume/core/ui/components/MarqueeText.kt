@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -94,8 +96,8 @@ fun MarqueeText(
     Box(
         modifier = modifier
             // v111: fade mem 2 mep viewport thay cat cung.
-            .androidx.compose.ui.graphics.graphicsLayer { alpha = 0.99f }
-            .androidx.compose.ui.draw.drawWithContent {
+            .graphicsLayer { alpha = 0.99f }
+            .drawWithContent {
                 drawContent()
                 val fade = 18.dp.toPx()
                 drawRect(
