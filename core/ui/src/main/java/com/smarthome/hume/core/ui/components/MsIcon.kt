@@ -194,6 +194,9 @@ object Ms {
     // dung cho cac nut Sua/Xoa/sap xep trong Quan ly phong.
     val edit = "\uE3C9"
     val delete = "\uE872"
+    val grid_view = "\uE9B0"
+    val add_box = "\uE146"
+    val edit_note = "\uE745"
     val keyboard_arrow_up = "\uE316"
     val keyboard_arrow_down = "\uE313"
     val fiber_manual_record = "\uE061"

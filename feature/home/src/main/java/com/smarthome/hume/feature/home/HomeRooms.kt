@@ -330,7 +330,7 @@ fun RoomGrid(
                             }
                             version++
                         },
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
             }
@@ -1546,7 +1546,7 @@ fun RoomSheet(
                                             customVersion++
                                         },
                                         modifier = Modifier.align(
-                                            Alignment.TopStart,
+                                            Alignment.TopEnd,
                                         ),
                                     )
                                 }

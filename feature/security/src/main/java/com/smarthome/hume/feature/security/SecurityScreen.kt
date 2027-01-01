@@ -488,8 +488,7 @@ private fun SensorGrid(
     // vao sua tu title muc cua minh.
     val pageEditing = PageEditState.isEditing(surfaceKey)
     val editMode = editLocal || pageEditing
-    val showControls = editLocal ||
-        PageEditState.headerSurface == surfaceKey
+    val showControls = editLocal
     val v = version
     val overrides = remember(v, sensors) {
         sensors.associate {
@@ -591,7 +590,7 @@ private fun SensorGrid(
                         }
                         version++
                     },
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
           }

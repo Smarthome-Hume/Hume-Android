@@ -383,7 +383,7 @@ fun HomeScreen(
                                         ) {
                                             M3ESectionTitle(roomsTitle)
                                         }
-                                        if (roomsEditMode) {
+                                        if (roomsEditLocal) {
                                             Spacer(Modifier.weight(1f))
                                             com.smarthome.hume.core.ui.components
                                                 .PageEditControls(

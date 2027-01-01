@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,13 +41,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -357,7 +361,7 @@ fun TemplateLibraryHost(
 // ---------- thanh phan che do sua / them the ----------
 
 /**
- * Badge tru do goc tren trai the trong che do sua trang (iOS v118
+ * Badge tru do goc tren phai the trong che do sua trang (iOS v118
  * muc 4: chi badge rung +-9 do trong 1,5s roi dung, the dung yen).
  */
 @Composable
@@ -386,7 +390,7 @@ fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val rot = rotAnim.value
     Box(
         modifier = modifier
-            .offset(x = (-6).dp, y = (-6).dp)
+            .offset(x = 6.dp, y = (-6).dp)
             .size(26.dp)
             .graphicsLayer { rotationZ = rot }
             .clip(CircleShape)
@@ -429,7 +433,7 @@ fun AddCardTile(
         ) {
             MsIcon(
                 Ms.add, contentDescription = null,
-                tint = cs.onPrimaryContainer,
+                tint = cs.onSurface,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -585,17 +589,18 @@ fun PageEditControls(
         if (onRestore != null) {
             Box(
                 Modifier
-                    .height(36.dp)
+                    .height(38.dp)
                     .clip(CircleShape)
+                    .background(cs.surfaceContainerHigh)
                     .clickable(onClick = onRestore)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "Khôi phục",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = cs.onSurface,
                 )
             }
             Spacer(Modifier.size(8.dp))
@@ -628,8 +633,8 @@ fun PageEditControls(
             Text(
                 "Xong",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = cs.onPrimary,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
             )
         }
     }
@@ -901,24 +906,36 @@ fun PageTitleOptions(
     var titleAnchor by remember {
         mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     }
-    Box(
-        modifier
-            .onGloballyPositioned { coords ->
-                val pos = coords.positionInRoot()
-                titleAnchor = androidx.compose.ui.geometry.Rect(
-                    pos.x, pos.y,
-                    pos.x + coords.size.width,
-                    pos.y + coords.size.height,
-                )
-            }
-            .pointerInput(target.pageKey) {
-                detectTapGestures(
-                    onTap = { showMenu = true },
-                    onLongPress = { showMenu = true },
-                )
-            },
-    ) {
-        title(shown)
+    // Anh iOS 22:43: che do sua trang, nut + va Xong pill cung hang
+    // title trang, goc phai. + mo thu vien the lon cua trang.
+    val pageEditing = target.surfaces.any { PageEditState.isEditing(it) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    titleAnchor = androidx.compose.ui.geometry.Rect(
+                        pos.x, pos.y,
+                        pos.x + coords.size.width,
+                        pos.y + coords.size.height,
+                    )
+                }
+                .pointerInput(target.pageKey) {
+                    detectTapGestures(
+                        onTap = { showMenu = true },
+                        onLongPress = { showMenu = true },
+                    )
+                },
+        ) {
+            title(shown)
+        }
+        if (pageEditing) {
+            Spacer(Modifier.weight(1f))
+            PageEditControls(
+                onAdd = { showLibrary = true },
+                onDone = { PageEditState.exit(target.headerSurface) },
+            )
+        }
     }
     if (showMenu) {
         // Menu title trang neo title (iOS v119 SwiftUI Menu native):
@@ -927,10 +944,10 @@ fun PageTitleOptions(
             anchor = titleAnchor,
             groups = listOf(
                 listOf(
-                    Triple("Sửa trang", Ms.graphic_eq) {
+                    Triple("Sửa trang", Ms.edit_note) {
                         PageEditState.enterPage(target)
                     },
-                    Triple("Thêm thẻ lớn", Ms.add) { showLibrary = true },
+                    Triple("Thêm thẻ lớn", Ms.add_box) { showLibrary = true },
                 ),
                 listOf(
                     Triple("Đổi tên trang", Ms.edit) { renaming = true },
@@ -1063,12 +1080,6 @@ fun AddedSectionCards(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (editing && PageEditState.headerSurface == surface) {
-            PageEditHeader(
-                onAdd = { showLibrary = true },
-                onDone = { PageEditState.exit(surface) },
-            )
-        }
         added.forEach { card ->
             Box {
                 AddedCardTile(
@@ -1084,7 +1095,7 @@ fun AddedSectionCards(
                             removeAddedCard(context, surface, card.id)
                             PageEditState.bumpAdded()
                         },
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
             }
@@ -1129,7 +1140,7 @@ fun AddedSectionCards(
 // ---------- menu an giu the (iOS v119 NativeMenuView) ----------
 
 /**
- * Menu chinh sua tung the neo dung the (iOS v119: popover 260dp,
+ * Menu chinh sua tung the neo dung the (iOS v119: popover 240dp,
  * nhom cach nhau divider, Xoa do cuoi; bo Khoi phuc khoi menu —
  * nam trong form sua). [anchor] la khung the theo toa do cua so
  * (px, DragCardGrid cap): menu mo duoi the, the sat day thi mo len
@@ -1149,11 +1160,11 @@ fun CardEditMenu(
     val groups = listOf(
         listOfNotNull(
             onEdit?.let { Triple("Sửa thẻ", Ms.edit, it) },
-            onChangeTemplate?.let { Triple("Đổi mẫu thẻ", Ms.palette, it) },
+            onChangeTemplate?.let { Triple("Đổi mẫu thẻ", Ms.grid_view, it) },
         ),
         listOfNotNull(
-            onAdd?.let { Triple("Thêm thẻ mới", Ms.add, it) },
-            onPageEdit?.let { Triple("Sửa trang", Ms.graphic_eq, it) },
+            onAdd?.let { Triple("Thêm thẻ mới", Ms.add_box, it) },
+            onPageEdit?.let { Triple("Sửa trang", Ms.edit_note, it) },
         ),
         listOfNotNull(
             onDelete?.let { Triple("Xóa thẻ", Ms.delete, it) },
@@ -1163,9 +1174,12 @@ fun CardEditMenu(
 }
 
 /**
- * Popup menu neo [anchor] (khung the/title, toa do cua so px):
- * rong 260dp nhu iOS, hang 48dp icon+nhan, nhom cach divider,
- * muc "Xóa thẻ" do. Mo duoi anchor, sat day thi mo len tren.
+ * Popup menu neo [anchor] (khung the/title, toa do cua so px),
+ * khop anh iOS 22:43: rong 240dp, bo 24dp, hang 48dp nhan trai
+ * icon phai, nhom cach divider inset, "Xóa thẻ" do, mui ten chi
+ * vao the (menu duoi the mui ten len, menu tren the mui ten
+ * xuong, mui ten canh giua the). Mo duoi anchor, sat day thi mo
+ * len tren.
  */
 @Composable
 private fun AnchoredMenu(
@@ -1175,15 +1189,35 @@ private fun AnchoredMenu(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val menuWidthDp = 260.dp
+    val config = LocalConfiguration.current
     if (groups.isEmpty()) return
+    val menuWidthDp = 240.dp
+    val rowHeightDp = 48.dp
+    val arrowHeightDp = 10.dp
     val marginPx = with(density) { 12.dp.toPx() }
-    val gapPx = with(density) { 8.dp.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
+    val rowCount = groups.sumOf { it.size }
+    val menuHeightPx = with(density) {
+        (rowHeightDp * rowCount + arrowHeightDp + 16.dp +
+            (groups.size - 1).dp).toPx()
+    }
+    val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
+    val windowWidthPx = with(density) { config.screenWidthDp.dp.toPx() }
     // Provider toa do cua so tuyet doi: menu neo dung the ke ca khi
-    // composable long sau (LazyColumn item, sheet) — offset thuong
-    // cong theo parent se lech. The sat day thi mo len tren the,
-    // the sat top mo xuong duoi (iOS popover mui ten hai chieu).
-    val positionProvider = remember(anchor, marginPx, gapPx) {
+    // composable long sau (LazyColumn item, sheet). Cung cong thuc
+    // chon duoi/tren voi mui ten ben duoi de khong lech huong.
+    val below = anchor.bottom + gapPx + menuHeightPx <=
+        windowHeightPx - marginPx
+    val menuXPx = anchor.left.coerceIn(
+        marginPx,
+        (windowWidthPx - with(density) { menuWidthDp.toPx() } - marginPx)
+            .coerceAtLeast(marginPx),
+    )
+    val arrowXPx = (anchor.center.x - menuXPx).coerceIn(
+        with(density) { 28.dp.toPx() },
+        with(density) { (menuWidthDp - 28.dp).toPx() },
+    )
+    val positionProvider = remember(anchor, marginPx, gapPx, below) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: androidx.compose.ui.unit.IntRect,
@@ -1196,12 +1230,8 @@ private fun AnchoredMenu(
                     (windowSize.width - popupContentSize.width - marginPx)
                         .coerceAtLeast(marginPx),
                 )
-                val belowY = anchor.bottom + gapPx
-                val y = if (
-                    belowY + popupContentSize.height <=
-                    windowSize.height - marginPx
-                ) {
-                    belowY
+                val y = if (below) {
+                    anchor.bottom + gapPx
                 } else {
                     (anchor.top - gapPx - popupContentSize.height)
                         .coerceAtLeast(marginPx)
@@ -1221,55 +1251,100 @@ private fun AnchoredMenu(
             dismissOnClickOutside = true,
         ),
     ) {
-        Column(
-            modifier = Modifier
-                .width(menuWidthDp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-                .background(cs.surfaceContainerHigh)
-                .padding(vertical = 8.dp),
-        ) {
-            groups.forEachIndexed { groupIndex, group ->
-                if (groupIndex > 0) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 0.dp)
-                            .height(1.dp)
-                            .background(cs.outlineVariant),
-                    )
-                }
-                group.forEach { (label, glyph, action) ->
-                    val destructive = label == "Xóa thẻ"
-                    val tint = if (destructive) cs.error else cs.onSurface
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clickable {
-                                onDismiss()
-                                action()
-                            }
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MsIcon(
-                            glyph, null,
-                            modifier = Modifier.size(22.dp),
-                            tint = tint,
+        Column(modifier = Modifier.width(menuWidthDp)) {
+            if (below) {
+                MenuArrow(
+                    pointingUp = true,
+                    color = cs.surfaceContainerHigh,
+                    centerXPx = arrowXPx,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surfaceContainerHigh)
+                    .padding(vertical = 8.dp),
+            ) {
+                groups.forEachIndexed { groupIndex, group ->
+                    if (groupIndex > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
+                                .height(1.dp)
+                                .background(cs.outlineVariant),
                         )
-                        Spacer(Modifier.size(12.dp))
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = M3ETokens.Text.Body.fontSize,
-                                lineHeight = M3ETokens.Text.Body.lineHeight,
-                            ),
-                            fontWeight = FontWeight.Medium,
-                            color = tint,
-                        )
+                    }
+                    group.forEach { (label, glyph, action) ->
+                        val destructive = label == "Xóa thẻ"
+                        val tint = if (destructive) cs.error else cs.onSurface
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeightDp)
+                                .clickable {
+                                    onDismiss()
+                                    action()
+                                }
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyMedium
+                                    .copy(fontSize = 16.sp, lineHeight = 20.sp),
+                                fontWeight = FontWeight.Medium,
+                                color = tint,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MsIcon(
+                                glyph, null,
+                                modifier = Modifier.size(22.dp),
+                                tint = tint,
+                            )
+                        }
                     }
                 }
             }
+            if (!below) {
+                MenuArrow(
+                    pointingUp = false,
+                    color = cs.surfaceContainerHigh,
+                    centerXPx = arrowXPx,
+                )
+            }
+        }
+    }
+}
+
+/** Mui ten tam giac cua menu popover chi vao the (anh iOS). */
+@Composable
+private fun MenuArrow(
+    pointingUp: Boolean,
+    color: androidx.compose.ui.graphics.Color,
+    centerXPx: Float,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxWidth().height(10.dp)) {
+        Canvas(
+            Modifier
+                .offset(x = with(density) { (centerXPx).toDp() } - 10.dp)
+                .size(width = 20.dp, height = 10.dp),
+        ) {
+            val path = Path().apply {
+                if (pointingUp) {
+                    moveTo(size.width / 2f, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                } else {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width / 2f, size.height)
+                }
+                close()
+            }
+            drawPath(path, color)
         }
     }
 }

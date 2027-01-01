@@ -322,7 +322,7 @@ fun LightsSheet(
                                                     customVersion++
                                                 },
                                                 modifier = Modifier.align(
-                                                    Alignment.TopStart,
+                                                    Alignment.TopEnd,
                                                 ),
                                             )
                                         }
