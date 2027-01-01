@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -114,8 +113,23 @@ fun LightsSheet(
                             }
                             Spacer(Modifier.height(6.dp))
                         }
-                        itemsIndexed(lights, key = { _, d -> d.entityId }) { _, d ->
-                            DeviceRow(d, onToggle = { onToggle(d.entityId) })
+                        item {
+                            // v111 iOS home.lights: 2 den/dong, keo-tha
+                            // doi thu tu + mat do hang tu do.
+                            com.smarthome.hume.core.ui.components.DragCardGrid(
+                                items = lights.distinctBy { it.entityId },
+                                surfaceKey = "home_lights",
+                                keyOf = { it.entityId },
+                                defaultColumns = 2,
+                                spacing = 10.dp,
+                            ) { d ->
+                                DeviceRow(
+                                    d,
+                                    compact = true,
+                                    onToggle = { onToggle(d.entityId) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                         item { Spacer(Modifier.height(24.dp)) }
                     }

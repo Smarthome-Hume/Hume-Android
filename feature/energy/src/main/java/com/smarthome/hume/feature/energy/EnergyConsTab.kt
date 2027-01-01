@@ -89,19 +89,24 @@ fun EnergyConsTab(
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    // v111 iOS energy.electric: the keo sap xep doc, khoa 1/dong.
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = listOf("week", "cost", "power", "donut", "devices", "lowBattery"),
+        surfaceKey = "energy_electric",
+        keyOf = { it },
         modifier = modifier.fillMaxWidth(),
-        // (2026-11-18) Ve token CardGap 10dp theo lenh vong chuan hoa
-        // (truoc 14dp, ngoai le duy nhat giua cac tab — audit muc 5).
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap),
-    ) {
-        // (2026-10-05, user: xoa the goi y nang luong)
-        WeekCard(state, risePlayed)
-        CostCard(state, risePlayed)
-        PowerCard(state, risePlayed)
-        DonutCard(state, risePlayed)
-        DevicesCard(state = state, ui = ui, vm = vm, risePlayed = risePlayed)
-        LowBatteryCard(state, risePlayed)
+        defaultColumns = 1,
+        maxDensityCap = 1,
+        spacing = M3ETokens.Spacing.CardGap,
+    ) { card ->
+        when (card) {
+            "week" -> WeekCard(state, risePlayed)
+            "cost" -> CostCard(state, risePlayed)
+            "power" -> PowerCard(state, risePlayed)
+            "donut" -> DonutCard(state, risePlayed)
+            "devices" -> DevicesCard(state = state, ui = ui, vm = vm, risePlayed = risePlayed)
+            else -> LowBatteryCard(state, risePlayed)
+        }
     }
 }
 

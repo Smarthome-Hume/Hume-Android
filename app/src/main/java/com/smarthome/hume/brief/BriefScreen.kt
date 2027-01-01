@@ -304,148 +304,168 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
             // day: Brief la overlay khong co navbar -> cach day man hinh 14dp.
             .padding(horizontal = 16.dp).padding(top = topPad).m3eScreenBottomPadding(),
     ) {
-        // AI nhan dinh
-        StaggerCard(0, tabKey) {
-            M3ECard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = cs.primaryContainer,
-                contentPadding = M3ETokens.Spacing.PageMargin,
-            ) {
-                M3ESectionLabel("NHẬN ĐỊNH", light = true)
-                Spacer(Modifier.height(8.dp))
-                Text(d.aiInsight, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
-            }
-        }
-        // Thoi tiet
-        StaggerCard(1, tabKey) {
-            BriefCard {
-                M3ESectionLabel("THỜI TIẾT HÔM NAY")
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (icon, tint) = when (d.weather.kind) {
-                        "sunny" -> Ms.wb_sunny to M3ETokens.StatusColors.Weather.Sunny
-                        "rain" -> Ms.water_drop to M3ETokens.StatusColors.Weather.Rain
-                        else -> Ms.wb_sunny to cs.onSurfaceVariant
-                    }
-                    MsIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            d.weather.conditionVi,
-                            // Chuan hoa 18/11: ten hang -> SectionTitle
-                            // 16/19,5 (giu 16sp, chi LH 24 -> 19,5).
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = M3ETokens.Text.SectionTitle.fontSize,
-                                lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
-                            ),
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            "${d.weather.tempMin}° – ${d.weather.tempMax}°C · Độ ẩm ${d.weather.humidity}%",
-                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("PV dự kiến", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                        Text(
-                            "≈ ${countUpText(d.weather.pvEstimateKwh, 1, tabKey)} kWh",
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.primary,
-                        )
-                    }
+        // v111 iOS brief.yesterday: the keo sap xep doc, khoa 1/dong.
+        com.smarthome.hume.core.ui.components.DragCardGrid(
+            items = listOf("insight", "weather", "energy", "topDevices"),
+            surfaceKey = "brief_yesterday",
+            keyOf = { it },
+            defaultColumns = 1,
+            maxDensityCap = 1,
+            spacing = 0.dp,
+        ) { card ->
+            when (card) {
+                "insight" -> {
+            // AI nhan dinh
+            StaggerCard(0, tabKey) {
+                M3ECard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = cs.primaryContainer,
+                    contentPadding = M3ETokens.Spacing.PageMargin,
+                ) {
+                    M3ESectionLabel("NHẬN ĐỊNH", light = true)
+                    Spacer(Modifier.height(8.dp))
+                    Text(d.aiInsight, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
                 }
-                if (d.weather.hasLocation) {
+            }
+                }
+                "weather" -> {
+            // Thoi tiet
+            StaggerCard(1, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("THỜI TIẾT HÔM NAY")
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MsIcon(Ms.wb_sunny, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Theo vị trí của bạn · Met.no", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        val (icon, tint) = when (d.weather.kind) {
+                            "sunny" -> Ms.wb_sunny to M3ETokens.StatusColors.Weather.Sunny
+                            "rain" -> Ms.water_drop to M3ETokens.StatusColors.Weather.Rain
+                            else -> Ms.wb_sunny to cs.onSurfaceVariant
+                        }
+                        MsIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                d.weather.conditionVi,
+                                // Chuan hoa 18/11: ten hang -> SectionTitle
+                                // 16/19,5 (giu 16sp, chi LH 24 -> 19,5).
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = M3ETokens.Text.SectionTitle.fontSize,
+                                    lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                                ),
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                "${d.weather.tempMin}° – ${d.weather.tempMax}°C · Độ ẩm ${d.weather.humidity}%",
+                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("PV dự kiến", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            Text(
+                                "≈ ${countUpText(d.weather.pvEstimateKwh, 1, tabKey)} kWh",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.primary,
+                            )
+                        }
                     }
-                } else {
+                    if (d.weather.hasLocation) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MsIcon(Ms.wb_sunny, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Theo vị trí của bạn · Met.no", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        }
+                    } else {
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
+                                .background(cs.surfaceContainer)
+                                .clickable(enabled = !refreshing, onClick = onRequestLocation)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                if (refreshing) "Đang lấy thời tiết…" else "Cho phép vị trí để lấy thời tiết chính xác",
+                                style = MaterialTheme.typography.labelSmall, color = cs.primary,
+                            )
+                        }
+                    }
+                }
+            }
+                }
+                "energy" -> {
+            // Nang luong
+            StaggerCard(2, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("NĂNG LƯỢNG HÔM QUA")
                     Spacer(Modifier.height(10.dp))
-                    Box(
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatBox(
+                            icon = Ms.bolt, label = "MUA EVN",
+                            big = "${countUpText(d.gridImportKwh, 1, tabKey)}",
+                            unit = "kWh",
+                            sub = "≈ ${(d.gridCostVnd).toVnd()} gồm VAT",
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatBox(
+                            icon = Ms.solar_power, label = "PV SẢN XUẤT",
+                            big = "${countUpText(d.pvKwh, 1, tabKey)}",
+                            unit = "kWh",
+                            sub = "Tự chủ ${d.selfSufficiencyPct}%",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-                            .background(cs.surfaceContainer)
-                            .clickable(enabled = !refreshing, onClick = onRequestLocation)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                            .background(cs.primaryContainer)
+                            .padding(12.dp),
                     ) {
+                        MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
-                            if (refreshing) "Đang lấy thời tiết…" else "Cho phép vị trí để lấy thời tiết chính xác",
-                            style = MaterialTheme.typography.labelSmall, color = cs.primary,
+                            "Lũy kế kỳ này: ${(d.billingCostVnd).toVnd()} · ${countUpText(d.billingKwh, 1, tabKey)} kWh",
+                            style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                         )
                     }
                 }
             }
-        }
-        // Nang luong
-        StaggerCard(2, tabKey) {
-            BriefCard {
-                M3ESectionLabel("NĂNG LƯỢNG HÔM QUA")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatBox(
-                        icon = Ms.bolt, label = "MUA EVN",
-                        big = "${countUpText(d.gridImportKwh, 1, tabKey)}",
-                        unit = "kWh",
-                        sub = "≈ ${(d.gridCostVnd).toVnd()} gồm VAT",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatBox(
-                        icon = Ms.solar_power, label = "PV SẢN XUẤT",
-                        big = "${countUpText(d.pvKwh, 1, tabKey)}",
-                        unit = "kWh",
-                        sub = "Tự chủ ${d.selfSufficiencyPct}%",
-                        modifier = Modifier.weight(1f),
-                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                        .background(cs.primaryContainer)
-                        .padding(12.dp),
-                ) {
-                    MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Lũy kế kỳ này: ${(d.billingCostVnd).toVnd()} · ${countUpText(d.billingKwh, 1, tabKey)} kWh",
-                        style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                    )
+                "topDevices" -> {
+            // Top thiet bi
+            StaggerCard(3, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("TOP TIÊU THỤ HÔM QUA")
+                    Spacer(Modifier.height(10.dp))
+                    val max = d.topDevices.maxOfOrNull { it.kwh } ?: 1.0
+                    d.topDevices.forEachIndexed { i, dev ->
+                        DeviceRow(dev, max, i, tabKey)
+                        if (i < d.topDevices.lastIndex) Spacer(Modifier.height(10.dp))
+                    }
+                    // Phan tieu thu chua co sensor do: hien ro thay vi gia vo top 3 la day du.
+                    if (d.unmeasuredKwh > 0.5) {
+                        Spacer(Modifier.height(10.dp))
+                        UnmeasuredRow(d.unmeasuredKwh, max, tabKey)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                            .background(cs.surfaceContainer)
+                            .padding(12.dp),
+                    ) {
+                        MsIcon(Ms.lightbulb, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            d.aiTip, style = MaterialTheme.typography.bodySmall, lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                            color = cs.onSurface,
+                        )
+                    }
                 }
             }
-        }
-        // Top thiet bi
-        StaggerCard(3, tabKey) {
-            BriefCard {
-                M3ESectionLabel("TOP TIÊU THỤ HÔM QUA")
-                Spacer(Modifier.height(10.dp))
-                val max = d.topDevices.maxOfOrNull { it.kwh } ?: 1.0
-                d.topDevices.forEachIndexed { i, dev ->
-                    DeviceRow(dev, max, i, tabKey)
-                    if (i < d.topDevices.lastIndex) Spacer(Modifier.height(10.dp))
-                }
-                // Phan tieu thu chua co sensor do: hien ro thay vi gia vo top 3 la day du.
-                if (d.unmeasuredKwh > 0.5) {
-                    Spacer(Modifier.height(10.dp))
-                    UnmeasuredRow(d.unmeasuredKwh, max, tabKey)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                        .background(cs.surfaceContainer)
-                        .padding(12.dp),
-                ) {
-                    MsIcon(Ms.lightbulb, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        d.aiTip, style = MaterialTheme.typography.bodySmall, lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                        color = cs.onSurface,
-                    )
                 }
             }
         }
@@ -474,11 +494,11 @@ private fun MonthlyTab(
     ) {
         monthly?.let { m ->
             MonthlySectionHeader("Tháng ${m.monthLabel}", "Đã chốt")
-            MonthlyContent(m, tabKey = "${tabKey}_closed")
+            MonthlyContent(m, tabKey = "${tabKey}_closed", surfaceKey = "brief_month_closed")
         }
         monthlyLive?.let { m ->
             MonthlySectionHeader("Tháng ${m.monthLabel}", "Đang chạy")
-            MonthlyContent(m, tabKey = "${tabKey}_live")
+            MonthlyContent(m, tabKey = "${tabKey}_live", surfaceKey = "brief_month_live")
         }
         // Nut tao/cap nhat: cach khoi the 14dp chuan.
         Spacer(Modifier.height(14.dp))
@@ -524,100 +544,120 @@ private fun MonthlySectionHeader(month: String, status: String) {
 }
 
 @Composable
-private fun MonthlyContent(m: BriefMonthly, tabKey: Any) {
+private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
     val cs = MaterialTheme.colorScheme
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
-        StaggerCard(0, tabKey) {
-            M3ECard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = cs.primaryContainer,
-                contentPadding = M3ETokens.Spacing.PageMargin,
-            ) {
-                Text(m.aiSummary, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
-            }
-        }
-        StaggerCard(1, tabKey) {
-            BriefCard {
-                M3ESectionLabel("TỔNG QUAN THÁNG ${m.monthLabel}")
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.height(IntrinsicSize.Min),
+        // v111 iOS brief.month.*: the keo sap xep doc, khoa 1/dong.
+        com.smarthome.hume.core.ui.components.DragCardGrid(
+            items = listOf("summary", "overview", "floors", "topDevices"),
+            surfaceKey = surfaceKey,
+            keyOf = { it },
+            defaultColumns = 1,
+            maxDensityCap = 1,
+            spacing = 0.dp,
+        ) { card ->
+            when (card) {
+                "summary" -> {
+            StaggerCard(0, tabKey) {
+                M3ECard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = cs.primaryContainer,
+                    contentPadding = M3ETokens.Spacing.PageMargin,
                 ) {
-                    val (costBig, costUnit) = countUpDouble(m.costVnd.toDouble(), tabKey).toSmartVndParts()
-                    StatBox(
-                        icon = Ms.electric_meter, label = "TIỀN ĐIỆN DỰ KIẾN",
-                        big = costBig,
-                        unit = costUnit,
-                        sub = "${countUpText(m.gridKwh, 1, tabKey)} kWh",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatBox(
-                        icon = Ms.solar_power, label = "PV CẢ THÁNG",
-                        big = countUpText(m.pvKwh, 0, tabKey),
-                        unit = "kWh",
-                        sub = "≈ ${(m.savedVnd).toVnd()} tiết kiệm",
-                        modifier = Modifier.weight(1f),
-                    )
+                    Text(m.aiSummary, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
                 }
-                // Tien thuc te ca nha tieu thu trong ky (sensor.home_cost).
-                if (m.homeCostVnd > 0) {
+            }
+                }
+                "overview" -> {
+            StaggerCard(1, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("TỔNG QUAN THÁNG ${m.monthLabel}")
                     Spacer(Modifier.height(10.dp))
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .background(cs.primaryContainer)
-                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.height(IntrinsicSize.Min),
                     ) {
-                        MsIcon(Ms.home, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Thực tế cả nhà tiêu thụ: ≈ ${(m.homeCostVnd).toVnd()} · Tiết kiệm ${m.savingsPct}% nhờ PV",
-                            style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
-                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                        )
-                    }
-                }
-            }
-        }
-        StaggerCard(2, tabKey) {
-            BriefCard {
-                M3ESectionLabel("TẦNG TIÊU THỤ NHIỀU NHẤT")
-                Spacer(Modifier.height(10.dp))
-                val max = m.floors.maxOfOrNull { it.kwh } ?: 1.0
-                m.floors.forEachIndexed { i, f ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, modifier = Modifier.width(64.dp))
-                        AnimBar(
-                            fraction = (f.kwh / max).toFloat(), tabKey = tabKey, height = 10.dp,
-                            color = if (i == 0) M3ETokens.StatusColors.Weather.Rank0 else cs.primary,
+                        val (costBig, costUnit) = countUpDouble(m.costVnd.toDouble(), tabKey).toSmartVndParts()
+                        StatBox(
+                            icon = Ms.electric_meter, label = "TIỀN ĐIỆN DỰ KIẾN",
+                            big = costBig,
+                            unit = costUnit,
+                            sub = "${countUpText(m.gridKwh, 1, tabKey)} kWh",
                             modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text("${countUpText(f.kwh, 1, tabKey)} kWh", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.width(76.dp))
+                        StatBox(
+                            icon = Ms.solar_power, label = "PV CẢ THÁNG",
+                            big = countUpText(m.pvKwh, 0, tabKey),
+                            unit = "kWh",
+                            sub = "≈ ${(m.savedVnd).toVnd()} tiết kiệm",
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    if (i < m.floors.lastIndex) Spacer(Modifier.height(10.dp))
+                    // Tien thuc te ca nha tieu thu trong ky (sensor.home_cost).
+                    if (m.homeCostVnd > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                                .background(cs.primaryContainer)
+                                .padding(12.dp),
+                        ) {
+                            MsIcon(Ms.home, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Thực tế cả nhà tiêu thụ: ≈ ${(m.homeCostVnd).toVnd()} · Tiết kiệm ${m.savingsPct}% nhờ PV",
+                                style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
+                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                            )
+                        }
+                    }
                 }
             }
-        }
-        StaggerCard(3, tabKey) {
-            BriefCard {
-                M3ESectionLabel("TOP THIẾT BỊ THÁNG")
-                Spacer(Modifier.height(10.dp))
-                val max = m.topDevices.maxOfOrNull { it.kwh } ?: 1.0
-                m.topDevices.forEachIndexed { i, dev ->
-                    DeviceRow(dev, max, i, tabKey)
-                    if (i < m.topDevices.lastIndex) Spacer(Modifier.height(10.dp))
                 }
-                if (m.unmeasuredKwh > 1.0) {
+                "floors" -> {
+            StaggerCard(2, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("TẦNG TIÊU THỤ NHIỀU NHẤT")
                     Spacer(Modifier.height(10.dp))
-                    UnmeasuredRow(m.unmeasuredKwh, max, tabKey)
+                    val max = m.floors.maxOfOrNull { it.kwh } ?: 1.0
+                    m.floors.forEachIndexed { i, f ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, modifier = Modifier.width(64.dp))
+                            AnimBar(
+                                fraction = (f.kwh / max).toFloat(), tabKey = tabKey, height = 10.dp,
+                                color = if (i == 0) M3ETokens.StatusColors.Weather.Rank0 else cs.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("${countUpText(f.kwh, 1, tabKey)} kWh", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.width(76.dp))
+                        }
+                        if (i < m.floors.lastIndex) Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+                }
+                "topDevices" -> {
+            StaggerCard(3, tabKey) {
+                BriefCard {
+                    M3ESectionLabel("TOP THIẾT BỊ THÁNG")
+                    Spacer(Modifier.height(10.dp))
+                    val max = m.topDevices.maxOfOrNull { it.kwh } ?: 1.0
+                    m.topDevices.forEachIndexed { i, dev ->
+                        DeviceRow(dev, max, i, tabKey)
+                        if (i < m.topDevices.lastIndex) Spacer(Modifier.height(10.dp))
+                    }
+                    if (m.unmeasuredKwh > 1.0) {
+                        Spacer(Modifier.height(10.dp))
+                        UnmeasuredRow(m.unmeasuredKwh, max, tabKey)
+                    }
+                }
+            }
                 }
             }
         }

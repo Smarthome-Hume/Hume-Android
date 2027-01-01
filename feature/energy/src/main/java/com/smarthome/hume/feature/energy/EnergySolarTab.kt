@@ -74,72 +74,88 @@ fun EnergySolarTab(
     /** Bam node pin tren flow card -> mo popup pin tai cho (muc 14). */
     onBatteryClick: () -> Unit = {},
 ) {
-    Column(
+    // v111 iOS energy.solar: the keo sap xep doc, khoa 1/dong.
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = listOf("charge", "discharge", "flow", "sunsynk"),
+        surfaceKey = "energy_solar",
+        keyOf = { it },
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap), // cắt dưới iOS theo lệnh user 22:03 (14→10dp)
-    ) {
-        Expander(
-            icon = {
-                HorizontalBatteryIcon(
-                    soc = state.battery.soc.roundToInt(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
-                    // (ti le theo box icon 44->40dp).
-                    modifier = Modifier.size(width = 26.dp, height = 15.dp),
-                )
-            },
-            title = "Sạc pin",
-            subtitle = "${state.chargeControls.size} điều khiển",
-            open = ui.chargeOpen,
-            onToggle = vm::toggleCharge,
-            riseKey = "sol-chg",
-            riseDelay = 460,
-            risePlayed = risePlayed,
-        ) {
-            state.chargeControls.forEach { c ->
-                HorizontalDivider(
-                    thickness = M3ETokens.Divider.Thickness,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
-                ControlRow(c, vm)
+        defaultColumns = 1,
+        maxDensityCap = 1,
+        spacing = M3ETokens.Spacing.CardGap,
+    ) { card ->
+        when (card) {
+            "charge" -> {
+            Expander(
+                icon = {
+                    HorizontalBatteryIcon(
+                        soc = state.battery.soc.roundToInt(),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
+                        // (ti le theo box icon 44->40dp).
+                        modifier = Modifier.size(width = 26.dp, height = 15.dp),
+                    )
+                },
+                title = "Sạc pin",
+                subtitle = "${state.chargeControls.size} điều khiển",
+                open = ui.chargeOpen,
+                onToggle = vm::toggleCharge,
+                riseKey = "sol-chg",
+                riseDelay = 460,
+                risePlayed = risePlayed,
+            ) {
+                state.chargeControls.forEach { c ->
+                    HorizontalDivider(
+                        thickness = M3ETokens.Divider.Thickness,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                    ControlRow(c, vm)
+                }
+            }
+            }
+            "discharge" -> {
+            Expander(
+                icon = {
+                    HorizontalBatteryIcon(
+                        soc = state.battery.soc.roundToInt(),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
+                        // (ti le theo box icon 44->40dp).
+                        modifier = Modifier.size(width = 26.dp, height = 15.dp),
+                    )
+                },
+                title = "Xả pin",
+                subtitle = "${state.dischargeControls.size} điều khiển",
+                open = ui.dischargeOpen,
+                onToggle = vm::toggleDischarge,
+                riseKey = "sol-dis",
+                riseDelay = 480,
+                risePlayed = risePlayed,
+            ) {
+                state.dischargeControls.forEach { c ->
+                    HorizontalDivider(
+                        thickness = M3ETokens.Divider.Thickness,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                    ControlRow(c, vm)
+                }
+            }
+            }
+            "flow" -> {
+            // The nang luong (so do dong dien toan he thong): dich deep-link "Xem pin".
+            EnergyFlowCard(
+                flow = state.flow, risePlayed = risePlayed,
+                onBatteryClick = onBatteryClick,
+                modifier = Modifier.then(
+                    if (energyBivr != null) Modifier.bringIntoViewRequester(energyBivr) else Modifier,
+                ),
+            )
+            }
+            else -> {
+            // Tai tieu thu xuong cuoi cung
+            SunsynkCard(state, risePlayed)
             }
         }
-        Expander(
-            icon = {
-                HorizontalBatteryIcon(
-                    soc = state.battery.soc.roundToInt(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
-                    // (ti le theo box icon 44->40dp).
-                    modifier = Modifier.size(width = 26.dp, height = 15.dp),
-                )
-            },
-            title = "Xả pin",
-            subtitle = "${state.dischargeControls.size} điều khiển",
-            open = ui.dischargeOpen,
-            onToggle = vm::toggleDischarge,
-            riseKey = "sol-dis",
-            riseDelay = 480,
-            risePlayed = risePlayed,
-        ) {
-            state.dischargeControls.forEach { c ->
-                HorizontalDivider(
-                    thickness = M3ETokens.Divider.Thickness,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
-                ControlRow(c, vm)
-            }
-        }
-        // The nang luong (so do dong dien toan he thong): dich deep-link "Xem pin".
-        EnergyFlowCard(
-            flow = state.flow, risePlayed = risePlayed,
-            onBatteryClick = onBatteryClick,
-            modifier = Modifier.then(
-                if (energyBivr != null) Modifier.bringIntoViewRequester(energyBivr) else Modifier,
-            ),
-        )
-        // Tai tieu thu xuong cuoi cung
-        SunsynkCard(state, risePlayed)
     }
 }
 

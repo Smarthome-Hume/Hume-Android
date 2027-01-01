@@ -278,36 +278,44 @@ fun HomeScreen(
                             }
                         }
                     }
-                    // (The thong bao da xoa theo yeu cau user - khong co tac dung)
+                    // v111 iOS home.sections: section mat troi/pin/phong
+                    // keo sap xep doc, khoa 1/dong; the goi y nam NGOAI
+                    // luoi (long-press xoa noi tai xung dot lift).
+                    // Luoi phong long trong: DragGridCoordinator chan
+                    // cum ngoai khi phong da nhac.
                     item {
-                        Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
-                            SolarWeekCard(state)
+                        com.smarthome.hume.core.ui.components.DragCardGrid(
+                            items = listOf("solar", "battery", "rooms"),
+                            surfaceKey = "home_sections",
+                            keyOf = { it },
+                            defaultColumns = 1,
+                            maxDensityCap = 1,
+                            spacing = 14.dp,
+                        ) { section ->
+                            when (section) {
+                                "solar" -> SolarWeekCard(state)
+                                "battery" -> BatteryCard(
+                                    state.battery,
+                                    onClick = onOpenPowerwall,
+                                )
+                                else -> Column {
+                                    M3ESectionTitle(
+                                        "Phòng",
+                                        modifier = Modifier.padding(
+                                            top = 6.dp,
+                                            bottom = M3ETokens.Spacing.Md,
+                                        ),
+                                    )
+                                    RoomGrid(
+                                        rooms = state.rooms,
+                                        notifications = state.notifications,
+                                        onRoom = { viewModel.selectRoom(it) },
+                                        onToggleLight = { viewModel.toggle(it) },
+                                        onToggleLights = { viewModel.toggleRoomLights(it) },
+                                    )
+                                }
+                            }
                         }
-                    }
-                    // (The cong suat PV da xoa theo yeu cau user 2026-09-30)
-                    item {
-                        Column(Modifier.padding(bottom = M3ETokens.Spacing.Xl)) {
-                            BatteryCard(
-                                state.battery,
-                                onClick = onOpenPowerwall,
-                            )
-                        }
-                    }
-                    item {
-                        Column(Modifier.padding(bottom = M3ETokens.Spacing.Md)) {
-                            M3ESectionTitle("Phòng")
-                        }
-                    }
-                    item {
-                        RoomGrid(
-                            rooms = state.rooms,
-                            notifications = state.notifications,
-                            onRoom = { viewModel.selectRoom(it) },
-                            onToggleLight = { viewModel.toggle(it) },
-                            // (GAP-30) Nut den 1 lenh: gui TOAN BO light.* cua phong
-                            // trong 1 lenh batch (GAP-28: HomeViewModel.toggleRoomLights).
-                            onToggleLights = { viewModel.toggleRoomLights(it) },
-                        )
                     }
                 }
 

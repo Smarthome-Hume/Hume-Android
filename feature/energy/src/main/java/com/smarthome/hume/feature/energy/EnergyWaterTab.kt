@@ -70,13 +70,21 @@ fun EnergyWaterTab(
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    // v111 iOS energy.water: the keo sap xep doc, khoa 1/dong.
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = listOf("week", "tds", "sensors"),
+        surfaceKey = "energy_water",
+        keyOf = { it },
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap), // cắt dưới iOS theo lệnh user 22:03 (14→10dp)
-    ) {
-        WaterWeekCard(state, risePlayed)
-        WaterTdsCard(state.water, risePlayed)
-        WaterSensorsGrid(state.water, risePlayed)
+        defaultColumns = 1,
+        maxDensityCap = 1,
+        spacing = M3ETokens.Spacing.CardGap,
+    ) { card ->
+        when (card) {
+            "week" -> WaterWeekCard(state, risePlayed)
+            "tds" -> WaterTdsCard(state.water, risePlayed)
+            else -> WaterSensorsGrid(state.water, risePlayed)
+        }
     }
 }
 

@@ -234,110 +234,144 @@ fun MeScreen(
         // pill that nam o lop co dinh ben duoi.
         Spacer(Modifier.height(statusBarTop + 66.dp))
 
-        Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+        // v111 iOS me.sections: section keo sap xep doc, khoa 1/dong,
+        // chi nhan giu-keo o dai tieu de tren cung (handleHeight) de
+        // khong xung dot o nhap API key/token trong the AI/Camera.
+        // Android khong co section wallpaper nhu iOS.
+        com.smarthome.hume.core.ui.components.DragCardGrid(
+            items = listOfNotNull(
+                "avatar", "ai", "camera",
+                if (roomStore != null) "rooms" else null,
+                "theme", "seed", "custom", "font",
+            ),
+            surfaceKey = "me_sections",
+            keyOf = { it },
+            defaultColumns = 1,
+            maxDensityCap = 1,
+            spacing = 0.dp,
+            handleHeight = 72.dp,
+        ) { section ->
+            when (section) {
+                "avatar" -> {
+            Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
 
-        Box(Modifier.riseEntrance(420)) {
-            MeAvatarCard(
-                userKey = userKey,
-                avatar = userAvatar,
-                onChange = { showChooser = true },
-                onRemove = if (userAvatar != null && userKey.isNotBlank()) {
-                    { scope.launch { avatarStore.clearAvatar(userKey) } }
-                } else null,
-                onLogout = { showLogoutConfirm = true },
-            )
-        }
-
-        Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
-        Box(Modifier.riseEntrance(640)) { AiSettingsCard(vm = vm) }
-
-        Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
-        Box(Modifier.riseEntrance(680)) { FrigateRemoteCard(vm = vm) }
-
-        // (GAP-35) Quan ly phong & thiet bi — thu tu theo iOS
-        // M3EMeView.swift:194 (block 4b, sau Camera, truoc Che do hien thi).
-        // Delay 700/710 de stagger entrance don dieu theo thu tu moi
-        // (iOS block 4b khong co riseIn; Android giu riseEntrance).
-        if (roomStore != null) {
-            Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
-            Box(Modifier.riseEntrance(710)) {
-                RoomManagementCard(onOpen = { showRoomManagement = true })
+            Box(Modifier.riseEntrance(420)) {
+                MeAvatarCard(
+                    userKey = userKey,
+                    avatar = userAvatar,
+                    onChange = { showChooser = true },
+                    onRemove = if (userAvatar != null && userKey.isNotBlank()) {
+                        { scope.launch { avatarStore.clearAvatar(userKey) } }
+                    } else null,
+                    onLogout = { showLogoutConfirm = true },
+                )
             }
-        }
+                }
+                "ai" -> {
+            Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+            Box(Modifier.riseEntrance(640)) { AiSettingsCard(vm = vm) }
+                }
+                "camera" -> {
+            Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+            Box(Modifier.riseEntrance(680)) { FrigateRemoteCard(vm = vm) }
+                }
+                "rooms" -> {
+            // (GAP-35) Quan ly phong & thiet bi — thu tu theo iOS
+            // M3EMeView.swift:194 (block 4b, sau Camera, truoc Che do hien thi).
+            // Delay 700/710 de stagger entrance don dieu theo thu tu moi
+            // (iOS block 4b khong co riseIn; Android giu riseEntrance).
+            if (roomStore != null) {
+                Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+                Box(Modifier.riseEntrance(710)) {
+                    RoomManagementCard(onOpen = { showRoomManagement = true })
+                }
+            }
 
-        // (Muc "FAB menu" tam xoa theo yeu cau 29/09)
+            // (Muc "FAB menu" tam xoa theo yeu cau 29/09)
 
-        // (Title "Giao dien" da xoa theo yeu cau 2026-09-30)
-        ThemeModeCard(
-            mode = darkMode,
-            onSelect = { haptic(); vm.setDarkMode(it) },
-        )
-        // Card 1: mau chu dao (10 seed) co background rieng
-        val cs = MaterialTheme.colorScheme
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(cs.surfaceContainerHighest)
-                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
-        ) {
-            Text(
-                "MÀU CHỦ ĐẠO",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-                letterSpacing = 0.4.sp,
+            // (Title "Giao dien" da xoa theo yeu cau 2026-09-30)
+                }
+                "theme" -> {
+            ThemeModeCard(
+                mode = darkMode,
+                onSelect = { haptic(); vm.setDarkMode(it) },
             )
-            SeedRow(selected = if (hasCustomColor) null else seed, dark = darkMode ?: isSystemInDarkTheme(), onSelect = { haptic(); vm.setSeed(it) })
-        }
-        // Card 2: mau tuy chinh co background rieng (muc cuoi trang)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(cs.surfaceContainerHighest)
-                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
-        ) {
-            // A11 iOS v109: bo chon mau tuy chinh gap sau header, mac dinh dong.
-            var customOpen by remember { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { haptic(); customOpen = !customOpen },
-                verticalAlignment = Alignment.CenterVertically,
+                }
+                "seed" -> {
+            // Card 1: mau chu dao (10 seed) co background rieng
+            val cs = MaterialTheme.colorScheme
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(cs.surfaceContainerHighest)
+                    .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
             ) {
                 Text(
-                    "MÀU TÙY CHỈNH",
+                    "MÀU CHỦ ĐẠO",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                     letterSpacing = 0.4.sp,
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    if (customOpen) "Thu gọn" else "Mở",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                )
+                SeedRow(selected = if (hasCustomColor) null else seed, dark = darkMode ?: isSystemInDarkTheme(), onSelect = { haptic(); vm.setSeed(it) })
             }
-            androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
-                Column {
-                    Spacer(Modifier.height(12.dp))
-                    CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
+                }
+                "custom" -> {
+            val cs = MaterialTheme.colorScheme
+            // Card 2: mau tuy chinh co background rieng (muc cuoi trang)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(cs.surfaceContainerHighest)
+                    .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
+            ) {
+                // A11 iOS v109: bo chon mau tuy chinh gap sau header, mac dinh dong.
+                var customOpen by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { haptic(); customOpen = !customOpen },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "MÀU TÙY CHỈNH",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                        letterSpacing = 0.4.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (customOpen) "Thu gọn" else "Mở",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
+                    Column {
+                        Spacer(Modifier.height(12.dp))
+                        CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
+                    }
                 }
             }
-        }
-        // Card 3: font chu (Google Fonts) — chon de tai ve va ap dung (2026-09-30)
-        Box(Modifier.riseEntrance(0).padding(top = 12.dp)) {
-            FontCard(
-                current = vm.fontFamily.collectAsState().value,
-                onOpen = { showFontSheet = true },
-            )
+                }
+                "font" -> {
+            // Card 3: font chu (Google Fonts) — chon de tai ve va ap dung (2026-09-30)
+            Box(Modifier.riseEntrance(0).padding(top = 12.dp)) {
+                FontCard(
+                    current = vm.fontFamily.collectAsState().value,
+                    onOpen = { showFontSheet = true },
+                )
+            }
+                }
+            }
         }
         // (GAP-31) Footer phien ban — port iOS M3EMeView.swift:239
         // "Hume v<version> (<build>)", labelSmall, can giua, padding top 8

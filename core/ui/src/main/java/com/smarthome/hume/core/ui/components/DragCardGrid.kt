@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,17 +16,29 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * Khoa drag toan cuc cho be mat long nhau (iOS DragGridCoordinator
+ * v111): luoi phong nam trong cum section Nha — be mat trong nhac
+ * truoc thi be mat ngoai bo qua luot giu do.
+ */
+object DragGridCoordinator {
+    var activeSurface: String? = null
+}
 
 /**
  * Port DragCardGrid.swift v111: mat do TUNG HANG tu do — keo the thu
  * 3/4 vao hang thi hang thanh 3/4 the/dong, the tu resize; hang mat
  * the thi the con lai tu gian. Khong nut toggle, khong tay nam.
- * Tran mat do theo be rong the toi thieu 76dp + khe (kho 366dp -> 4).
+ * Tran mat do theo be rong the toi thieu 76dp + khe (kho 366dp -> 4),
+ * [maxDensityCap] khoa tran them (1 = chi sap xep doc tron dong).
  * Thu tu + mat do tung hang persist theo [surfaceKey], luu ngay khi doi.
+ * [handleHeight]: chi nhan giu-keo trong dai tren cua the (Ho so).
  */
 @Composable
 fun <T> DragCardGrid(
@@ -37,7 +47,9 @@ fun <T> DragCardGrid(
     keyOf: (T) -> String,
     modifier: Modifier = Modifier,
     defaultColumns: Int = 2,
-    showDensityControl: Boolean = true,
+    maxDensityCap: Int = Int.MAX_VALUE,
+    spacing: Dp = 12.dp,
+    handleHeight: Dp? = null,
     cellContent: @Composable (T) -> Unit,
 ) {
     val context = LocalContext.current
@@ -65,13 +77,15 @@ fun <T> DragCardGrid(
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
-    val spacingPx = with(density) { 12.dp.toPx() }
+    val spacingPx = with(density) { spacing.toPx() }
     val minCardPx = with(density) { 76.dp.toPx() }
-    val maxDensity = if (gridWidthPx > 0f) {
+    val handlePx = handleHeight?.let { with(density) { it.toPx() } }
+    val maxDensity = (if (gridWidthPx > 0f) {
         ((gridWidthPx + spacingPx) / (minCardPx + spacingPx)).toInt().coerceAtLeast(1)
-    } else 4
+    } else 4).coerceAtMost(maxDensityCap)
 
     fun persist() {
         prefs.edit().putString(
@@ -80,11 +94,14 @@ fun <T> DragCardGrid(
     }
 
     Column(
-        modifier.onGloballyPositioned { gridWidthPx = it.size.width.toFloat() },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.onGloballyPositioned {
+            gridOrigin = it.positionInRoot()
+            gridWidthPx = it.size.width.toFloat()
+        },
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 row.forEach { key ->
                     val item = byKey[key] ?: return@forEach
                     val isDrag = dragKey == key
@@ -92,7 +109,7 @@ fun <T> DragCardGrid(
                         Modifier
                             .weight(1f)
                             .onGloballyPositioned { coords ->
-                                val pos = coords.positionInParent()
+                                val pos = coords.positionInRoot() - gridOrigin
                                 val rect = Rect(
                                     pos.x, pos.y,
                                     pos.x + coords.size.width,
@@ -113,21 +130,40 @@ fun <T> DragCardGrid(
                             }
                             .pointerInput(key) {
                                 detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        dragKey = key
-                                        dragOffset = Offset.Zero
-                                        haptic()
+                                    onDragStart = { offset ->
+                                        val locked = DragGridCoordinator.activeSurface
+                                        if ((locked != null && locked != surfaceKey) ||
+                                            (handlePx != null && offset.y > handlePx)
+                                        ) {
+                                            dragKey = null
+                                        } else {
+                                            DragGridCoordinator.activeSurface = surfaceKey
+                                            dragKey = key
+                                            dragOffset = Offset.Zero
+                                            haptic()
+                                        }
                                     },
                                     onDragEnd = {
-                                        persist()
-                                        dragKey = null
-                                        dragOffset = Offset.Zero
+                                        if (dragKey == key) {
+                                            persist()
+                                            dragKey = null
+                                            dragOffset = Offset.Zero
+                                            if (DragGridCoordinator.activeSurface == surfaceKey) {
+                                                DragGridCoordinator.activeSurface = null
+                                            }
+                                        }
                                     },
                                     onDragCancel = {
-                                        dragKey = null
-                                        dragOffset = Offset.Zero
+                                        if (dragKey == key) {
+                                            dragKey = null
+                                            dragOffset = Offset.Zero
+                                            if (DragGridCoordinator.activeSurface == surfaceKey) {
+                                                DragGridCoordinator.activeSurface = null
+                                            }
+                                        }
                                     },
                                     onDrag = { change, amount ->
+                                        if (dragKey != key) return@detectDragGesturesAfterLongPress
                                         change.consume()
                                         dragOffset += amount
                                         // Chua keo du xa thi khong doi vi tri
@@ -135,7 +171,8 @@ fun <T> DragCardGrid(
                                         if (dragOffset.getDistance() < 14.dp.toPx()) {
                                             return@detectDragGesturesAfterLongPress
                                         }
-                                        val frame = frames[key] ?: return@detectDragGesturesAfterLongPress
+                                        val frame = frames[key]
+                                            ?: return@detectDragGesturesAfterLongPress
                                         val center = Offset(
                                             frame.center.x + dragOffset.x,
                                             frame.center.y + dragOffset.y,
@@ -156,32 +193,47 @@ fun <T> DragCardGrid(
                                         }
                                         val fromRow = rows.indexOfFirst { key in it }
                                         if (fromRow < 0) return@detectDragGesturesAfterLongPress
-                                        // Vi tri chen trong hang dich theo x tam.
-                                        val targetKeys = rows[targetRow].filter { it != key }
-                                        var insertAt = targetKeys.count { k ->
-                                            val r = frames[k]
-                                            r != null && center.x > r.center.x
+                                        if (targetRow == fromRow && rows[fromRow].size == 1) {
+                                            return@detectDragGesturesAfterLongPress
                                         }
-                                        val currentRow = rows[fromRow]
-                                        val currentIdx = currentRow.indexOf(key)
-                                        val sameSpot = targetRow == fromRow &&
-                                            insertAt == currentIdx
                                         val rowFull = targetRow != fromRow &&
                                             rows[targetRow].size >= maxDensity
-                                        if (!sameSpot && !rowFull) {
-                                            val newRows = rows.map { it.toMutableList() }
-                                                .toMutableList()
-                                            newRows[fromRow].remove(key)
-                                            if (newRows[fromRow].isEmpty() &&
-                                                fromRow != targetRow
-                                            ) {
-                                                newRows.removeAt(fromRow)
-                                                if (targetRow > fromRow) targetRow -= 1
+                                        val newRows = rows.map { it.toMutableList() }
+                                            .toMutableList()
+                                        newRows[fromRow].remove(key)
+                                        var removedRow = false
+                                        if (newRows[fromRow].isEmpty()) {
+                                            newRows.removeAt(fromRow)
+                                            removedRow = true
+                                            if (targetRow > fromRow) targetRow -= 1
+                                        }
+                                        if (rowFull) {
+                                            // Hang dich day (vd khoa 1/dong):
+                                            // chen thanh hang moi tren/duoi
+                                            // theo tam keo so voi tam hang.
+                                            val band = rowBands[
+                                                if (removedRow && targetRow < rows.lastIndex) {
+                                                    targetRow + 1
+                                                } else targetRow
+                                            ]
+                                            val below = band != null &&
+                                                center.y > (band.first + band.second) / 2f
+                                            val insertRow = (targetRow + if (below) 1 else 0)
+                                                .coerceIn(0, newRows.size)
+                                            // Chen lai dung cho cu = khong doi.
+                                            if (removedRow && insertRow == fromRow) {
+                                                return@detectDragGesturesAfterLongPress
                                             }
-                                            insertAt = insertAt.coerceIn(
-                                                0, newRows[targetRow].size,
-                                            )
-                                            newRows[targetRow].add(insertAt, key)
+                                            newRows.add(insertRow, mutableListOf(key))
+                                        } else {
+                                            val targetKeys = newRows[targetRow]
+                                            val insertAt = targetKeys.count { k ->
+                                                val r = frames[k]
+                                                r != null && center.x > r.center.x
+                                            }.coerceIn(0, targetKeys.size)
+                                            targetKeys.add(insertAt, key)
+                                        }
+                                        if (newRows.map { it.toList() } != rows) {
                                             rows = newRows.map { it.toList() }
                                             persist()
                                             haptic()
