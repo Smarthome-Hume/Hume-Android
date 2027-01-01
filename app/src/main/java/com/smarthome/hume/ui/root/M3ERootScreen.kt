@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -593,6 +595,8 @@ private fun Modifier.briefEdgeSwipe(
             }
         }
 }
+
+private val NavbarSwipeThreshold = 80.dp
 
 @Composable
 private fun M3ENavBar(
