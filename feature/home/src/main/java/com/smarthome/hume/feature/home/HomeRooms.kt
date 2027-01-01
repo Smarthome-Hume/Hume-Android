@@ -129,6 +129,7 @@ import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1143,6 +1144,8 @@ fun RoomSheet(
     var showDeviceLibrary by remember { mutableStateOf(false) }
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
     var devicesEditMode by remember { mutableStateOf(false) }
+    // v118 muc 7: form sua nhiet do/do am ngay trong sheet phong.
+    var showRoomEdit by remember { mutableStateOf(false) }
     val customV = customVersion
     val roomOverride = remember(customV, room.key) {
         cardOverrideOf(context, HOME_ROOMS_SURFACE, room.key)
@@ -1326,6 +1329,7 @@ fun RoomSheet(
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
+                            onLongPress = { showRoomEdit = true },
                         )
                         EnvTile(
                             icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
@@ -1335,6 +1339,7 @@ fun RoomSheet(
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
+                            onLongPress = { showRoomEdit = true },
                         )
                     }
                 }
@@ -1614,6 +1619,71 @@ fun RoomSheet(
             Spacer(Modifier.height(sheetMargin))
         }
     }
+    // v118 muc 7: sua ten/icon/nhiet do/do am/dieu hoa ngay trong
+    // sheet — cung form + cung override the phong Home, sua o dau
+    // cung dong bo hai noi.
+    if (showRoomEdit) {
+        val b = roomOverride?.entityBindings.orEmpty()
+        val climateId = b["climate"] ?: room.climate?.entityId ?: ""
+        CardEditSheetHost(
+            title = "Sửa thẻ phòng",
+            initialName = roomOverride?.name ?: room.name,
+            initialIconKey = roomOverride?.iconKey ?: room.iconKey,
+            fields = listOf(
+                CardEditField(
+                    key = "temp",
+                    label = "Entity nhiệt độ",
+                    entityId = b["temp"] ?: room.tempEntityId ?: "",
+                    valueText = effRoom.tempC
+                        ?.let { "%.1f°".format(Locale.US, it) } ?: "—",
+                    knownEntities = knownEntityIds(
+                        entityStates.keys, listOf("sensor."),
+                        hint = "temperature",
+                        currentEntityId = b["temp"] ?: room.tempEntityId ?: "",
+                    ),
+                ),
+                CardEditField(
+                    key = "humidity",
+                    label = "Entity độ ẩm",
+                    entityId = b["humidity"] ?: room.humidityEntityId ?: "",
+                    valueText = effRoom.humidityPct
+                        ?.let { "%.0f%%".format(it) } ?: "—",
+                    knownEntities = knownEntityIds(
+                        entityStates.keys, listOf("sensor."),
+                        hint = "humidity",
+                        currentEntityId = b["humidity"]
+                            ?: room.humidityEntityId ?: "",
+                    ),
+                ),
+                CardEditField(
+                    key = "climate",
+                    label = "Entity điều hòa",
+                    entityId = climateId,
+                    valueText = entityStates[climateId]?.state
+                        ?: room.climate?.hvacMode ?: "Chưa gắn",
+                    knownEntities = knownEntityIds(
+                        entityStates.keys, listOf("climate."),
+                        currentEntityId = climateId,
+                    ),
+                ),
+            ),
+            iconKeys = roomCardIconKeys,
+            onDismiss = { showRoomEdit = false },
+            onSave = { name, iconKey, bindings ->
+                saveCardEdit(
+                    context, HOME_ROOMS_SURFACE, room.key,
+                    name, iconKey, bindings,
+                )
+                customVersion++
+                showRoomEdit = false
+            },
+            onRestore = {
+                clearCardOverride(context, HOME_ROOMS_SURFACE, room.key)
+                customVersion++
+                showRoomEdit = false
+            },
+        )
+    }
     // Dot 3: form sua the thiet bi + thu vien mau (sheet tren sheet).
     DeviceCardEditSheets(
         surface = deviceSurface,
@@ -1699,10 +1769,20 @@ private fun EnvTile(
     container: Color,
     onContainer: Color,
     modifier: Modifier = Modifier,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
+            .then(
+                if (onLongPress != null) {
+                    Modifier.pointerInput(onLongPress) {
+                        detectTapGestures(onLongPress = { onLongPress() })
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clip(RoundedCornerShape(M3ETokens.Corner.EnvTile)) // NGOAI LE: bo 30dp giu nguyen (iOS 24pt, audit 11.5)
             .background(cs.surfaceContainerHighest)
             // (2026-11-18) Giam 6dp: padding EnvTile 14->13dp (the 13+44+13 = 70dp). Bo 30dp GIU NGUYEN.

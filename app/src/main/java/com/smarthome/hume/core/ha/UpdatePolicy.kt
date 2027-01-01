@@ -40,13 +40,13 @@ object UpdatePolicy {
 
     /**
      * Nhip day payload Powerwall vao webview — KHONG phai throttle tang:
-     * 2s la nhip thiet ke cua tween HTML 600ms (iOS v66), khai bao tuong
+     * v118 ha 2s -> 0,5s (so sac/xa lag), khai bao tuong
      * minh de khong ai nham la magic number. Port iOS
      * `UpdatePolicy.powerwallPayloadCadence`. Worker Powerwall so huu
      * (PowerwallViewModel.DATA_THROTTLE_MS) — khai bao o day de vong sau
      * doc tu policy, KHONG dung o day.
      */
-    const val POWERWALL_PAYLOAD_CADENCE_MS = 2_000L
+    const val POWERWALL_PAYLOAD_CADENCE_MS = 500L
 
     /**
      * Sensor cong suat/dong/ap can ve nhanh nhung khong khop pattern
@@ -81,6 +81,30 @@ object UpdatePolicy {
         "sensor.texgio_tgfpcm795b_g_chuong_trinh",
     )
 
+    /**
+     * v118 muc 8: TOAN BO sensor sac/xa pin T0 realtime — WS toi la
+     * hien ngay, khong throttle render, khong bucket. Gom flow/dong/
+     * SOC/ap/gioi han Solis + nang luong sac/xa hom nay + toan bo BMS
+     * Powerwall (prefix powerwall_bms_). Khong gom yesterday.
+     */
+    val BATTERY_REALTIME_IDS: Set<String> = setOf(
+        "sensor.battery_power_flow",
+        "sensor.battery_current_flow",
+        "sensor.solis_s6_eh1p_battery_power_2",
+        "sensor.solis_s6_eh1p_battery_soc_2",
+        "sensor.solis_s6_eh1p_battery_voltage_2",
+        "sensor.solis_s6_eh1p_battery_charge_current_limitation_bms_2",
+        "sensor.solis_s6_eh1p_battery_discharge_current_limitation_bms_2",
+        "sensor.solis_s6_eh1p_battery_efficiency",
+        "sensor.solis_s6_eh1p_today_battery_charge_energy_2",
+        "sensor.solis_s6_eh1p_today_battery_discharge_energy_2",
+        "sensor.solis_s6_eh1p_overdischarge_soc_2",
+    )
+
+    fun isBatteryRealtime(entityId: String): Boolean =
+        entityId in BATTERY_REALTIME_IDS ||
+            entityId.startsWith("sensor.powerwall_bms_")
+
     /** Trang thai inverter Solis — bao mat dien phai tuc thoi (port iOS). */
     const val SOLIS_STATUS_ID = "sensor.solis_s6_eh1p_status_string_3"
 
@@ -114,6 +138,8 @@ object UpdatePolicy {
         if (entityId in DISHWASHER_SENSOR_IDS) return UpdateTier.INSTANT
         // Trang thai inverter Solis — bao mat dien phai tuc thoi.
         if (entityId == SOLIS_STATUS_ID) return UpdateTier.INSTANT
+        // v118 muc 8: toan bo sensor sac/xa pin realtime T0.
+        if (isBatteryRealtime(entityId)) return UpdateTier.INSTANT
         // Cam bien canh bao nhiet do phong da chon — tuc thi.
         if (tempAlertSensorId != null && entityId == tempAlertSensorId) {
             return UpdateTier.INSTANT

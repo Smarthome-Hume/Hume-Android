@@ -82,6 +82,9 @@ import com.smarthome.hume.core.ui.components.AddedCard
 import com.smarthome.hume.core.ui.components.AddedCardTile
 import com.smarthome.hume.core.ui.components.CardDeleteBadge
 import com.smarthome.hume.core.ui.components.EditableSectionTitle
+import com.smarthome.hume.core.ui.components.PageEditState
+import com.smarthome.hume.core.ui.components.PageEditTarget
+import com.smarthome.hume.core.ui.components.PageTitleOptions
 import com.smarthome.hume.core.ui.components.defaultTemplateId
 import com.smarthome.hume.core.ui.components.isCompactTemplate
 import com.smarthome.hume.core.ui.components.isMinimalTemplate
@@ -272,6 +275,7 @@ fun SecurityScreen(
                 .padding(horizontal = M3ETokens.Spacing.PageMargin)
                 .padding(top = statusBarTop + 8.dp),
         ) {
+            PageTitleOptions(target = PageEditTarget.security) { pageTitle ->
             Box(
                 Modifier
                     .clip(RoundedCornerShape(28.dp))
@@ -280,7 +284,7 @@ fun SecurityScreen(
                     .riseIn(0),
             ) {
                 Text(
-                    "An ninh",
+                    pageTitle,
                     color = cs.onPrimaryContainer,
                     // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
                     // (giu 20sp, chi LH 28 -> 24,4).
@@ -291,6 +295,7 @@ fun SecurityScreen(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.3).sp,
                 )
+            }
             }
         }
 
@@ -472,7 +477,14 @@ private fun SensorGrid(
     var editKey by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
-    var editMode by remember { mutableStateOf(false) }
+    var editLocal by remember { mutableStateOf(false) }
+    // v118: vao sua tu title trang An ninh thi ca 3 luoi cung sua;
+    // hang +/Xong chi hien o luoi header (security_door) hoac luoi
+    // vao sua tu title muc cua minh.
+    val pageEditing = PageEditState.isEditing(surfaceKey)
+    val editMode = editLocal || pageEditing
+    val showControls = editLocal ||
+        PageEditState.headerSurface == surfaceKey
     val v = version
     val overrides = remember(v, sensors) {
         sensors.associate {
@@ -508,12 +520,16 @@ private fun SensorGrid(
         defaultTitle = title,
         surface = surfaceKey,
         editMode = editMode,
-        onEnterEditMode = { editMode = true },
+        showControls = showControls,
+        onEnterEditMode = { editLocal = true },
         onAdd = {
             templateTargetKey = null
             showLibrary = true
         },
-        onDone = { editMode = false },
+        onDone = {
+            editLocal = false
+            PageEditState.exit(surfaceKey)
+        },
         onRestore = {
             unhideAllCards(context, surfaceKey, sensors.map { it.entityId })
             version++

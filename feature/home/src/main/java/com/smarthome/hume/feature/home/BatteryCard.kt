@@ -60,8 +60,11 @@ fun BatteryCard(
     // "Đã đầy" / "Đã cạn" hien thang nhu iOS HomeBatteryCard:88-101, khong an
     // nhu text rac cua sensor template cu (parseDurationBig tra null cho
     // text khong phai duration — chi 3 chuoi nay duoc hien thang).
+    // v118 muc 6: sac nho hien SOC% (vd "72%") thay dau gach.
     val bigTime = parseDurationBig(battery.timeText)
-        ?: battery.timeText?.takeIf { it == "—" || it == "Đã đầy" || it == "Đã cạn" }
+        ?: battery.timeText?.takeIf {
+            it == "Đã đầy" || it == "Đã cạn" || it.endsWith("%")
+        }
     // Dot 2B: tong phut cho NumberFlow gio lon (iOS .numberFlow tren
     // bigTime, HomeBatteryCard.swift:203); null khi bigTime la
     // chuoi khong so ("—"/"Đã đầy"/"Đã cạn") -> giu Text thuong.

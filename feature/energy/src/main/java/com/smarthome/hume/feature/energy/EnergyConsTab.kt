@@ -54,6 +54,7 @@ import com.smarthome.hume.core.model.EnergyPowerKind
 import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.EnergyWeekPoint
 import com.smarthome.hume.core.ui.components.EsubGroup
+import com.smarthome.hume.core.ui.components.entityIdOrEmpty
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -129,6 +130,13 @@ fun EnergyConsTab(
             else -> LowBatteryCard(state, risePlayed)
         }
     }
+    // v118: the lon them tu title trang + hang +/Xong che do sua.
+    com.smarthome.hume.core.ui.components.AddedSectionCards(
+        surface = "energy_electric",
+        stateText = { card ->
+            card.entityIdOrEmpty.ifBlank { "Chưa gắn entity" }
+        },
+    )
     if (chartLibraryOpen) {
         TemplateLibraryHost(
             kind = "chart",

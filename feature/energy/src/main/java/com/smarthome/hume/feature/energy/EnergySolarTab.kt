@@ -407,9 +407,11 @@ private fun MiniBox(
                         modifier = Modifier.alignByBaseline(),
                     )
                 }
+                // v118 muc 8: MiniBox chi hien so pin — throttle 0.
                 NumberFlowText(
                     value = value,
                     format = format,
+                    throttleMs = 0L,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",

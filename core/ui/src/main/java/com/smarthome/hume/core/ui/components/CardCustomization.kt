@@ -747,16 +747,6 @@ fun TemplateLibrarySheet(
     val templates = CardTemplates.forKind(kind)
 
     CardCustomSheetContainer(title = "Thư viện mẫu thẻ", onDismiss = onDismiss) {
-        Text(
-            "Mẫu thẻ ${cardKindTitle(kind)} — chạm để áp, giữ nguyên tên, icon, entity và vị trí.",
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = M3ETokens.Text.BodySmall.fontSize,
-                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-            ),
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-
         if (templates.isEmpty()) {
             Text(
                 "Chưa có mẫu cho chủng loại này.",

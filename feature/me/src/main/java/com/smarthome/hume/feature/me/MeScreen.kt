@@ -211,13 +211,13 @@ fun MeScreen(
         if (pickerAvailable) pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         else getVideo.launch("video/*")
     }
-    // Hinh nen: chon 1 anh tu thu vien, dat chung sang/toi (iOS
-    // MeWallpaperCard PhotoPicker -> WallpaperManager.setImage .both).
+    // Hinh nen: chon 1 anh tu thu vien, dat theo che do dang chon
+    // trong the (Chung = ca sang/toi, Sang/Toi = rieng tung che do).
     val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let {
             scope.launch {
-                val res = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
-                    .setImageBoth(context, it)
+                val store = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+                val res = store.setImage(context, it, store.state.value.mode)
                 res.onFailure { e ->
                     Toast.makeText(context, e.message ?: "Không lưu được hình nền", Toast.LENGTH_SHORT).show()
                 }
@@ -227,8 +227,8 @@ fun MeScreen(
     val getWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let {
             scope.launch {
-                val res = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
-                    .setImageBoth(context, it)
+                val store = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+                val res = store.setImage(context, it, store.state.value.mode)
                 res.onFailure { e ->
                     Toast.makeText(context, e.message ?: "Không lưu được hình nền", Toast.LENGTH_SHORT).show()
                 }
@@ -408,6 +408,13 @@ fun MeScreen(
                 }
             }
         }
+        // v118: the lon them tu title trang + hang +/Xong che do sua.
+        com.smarthome.hume.core.ui.components.AddedSectionCards(
+            surface = "me_sections",
+            stateText = { card ->
+                card.entityId.orEmpty().ifBlank { "Chưa gắn entity" }
+            },
+        )
         // (GAP-31) Footer phien ban — port iOS M3EMeView.swift:239
         // "Hume v<version> (<build>)", labelSmall, can giua, padding top 8
         // (iOS block 10, cuoi trang sau Font chu).
@@ -439,6 +446,10 @@ fun MeScreen(
                 .padding(horizontal = M3ETokens.Spacing.PageMargin)
                 .padding(top = statusBarTop + 8.dp),
         ) {
+            com.smarthome.hume.core.ui.components.PageTitleOptions(
+                target = com.smarthome.hume.core.ui.components
+                    .PageEditTarget.profile,
+            ) { pageTitle ->
             Box(
                 Modifier
                     .riseEntrance(0)
@@ -448,7 +459,7 @@ fun MeScreen(
             ) {
                 // demo .phdr h2: 26px/700 ls -.3px
                 Text(
-                    "Thông tin",
+                    pageTitle,
                     // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
                     // (giu 20sp, chi LH 28 -> 24,4).
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -459,6 +470,7 @@ fun MeScreen(
                     letterSpacing = (-0.3).sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+            }
             }
         }
     }
@@ -569,9 +581,11 @@ fun MeScreen(
 // ---------- hinh nen ----------
 
 /**
- * The hinh nen (port iOS MeWallpaperCard v109): mot hang gon — tieu de
- * + mo ta trai, nut Go (chi khi da co hinh nen) + pill Chon anh phai.
- * Anh dat chung sang/toi qua WallpaperStore, root ap ngay.
+ * The hinh nen: tieu de + mo ta, segment Chung/Sang/Toi, nut Go
+ * (chi khi da co hinh nen) + pill Chon anh. Chung = mot anh dung
+ * ca sang va toi; Sang/Toi = anh rieng tung che do (user chot
+ * 01/01/2027, khong hinh nen tung trang). Che do + anh persist
+ * trong WallpaperStore, root ap ngay.
  */
 @Composable
 private fun WallpaperCard(onPick: () -> Unit) {
@@ -583,64 +597,88 @@ private fun WallpaperCard(onPick: () -> Unit) {
         com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reload(context)
     }
     val wallpaper by com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state.collectAsState()
-    Row(
+    val modes = listOf(
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON,
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT,
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK,
+    )
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Hình nền",
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Chọn ảnh từ thư viện làm hình nền cho app.",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        if (wallpaper.hasAny) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Hình nền",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    when (wallpaper.mode) {
+                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON ->
+                            "Một ảnh dùng chung cho cả sáng và tối."
+                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT ->
+                            "Ảnh riêng cho chế độ sáng."
+                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK ->
+                            "Ảnh riêng cho chế độ tối."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            if (wallpaper.hasAny) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                        .pressMorph(pressedScale = 0.88f) {
+                            haptic()
+                            scope.launch {
+                                com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reset(context)
+                            }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Gỡ",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.error,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
             Box(
                 Modifier
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                    .pressMorph(pressedScale = 0.88f) {
-                        haptic()
-                        scope.launch {
-                            com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reset(context)
-                        }
-                    }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .background(cs.primaryContainer)
+                    .pressMorph(pressedScale = 0.94f) { haptic(); onPick() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "Gỡ",
+                    "Chọn ảnh",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.error,
+                    color = cs.onPrimaryContainer,
                 )
             }
-            Spacer(Modifier.width(8.dp))
         }
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                .background(cs.primaryContainer)
-                .pressMorph(pressedScale = 0.94f) { haptic(); onPick() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "Chọn ảnh",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onPrimaryContainer,
-            )
-        }
+        EsubGroup(
+            items = listOf("Chung", "Sáng", "Tối"),
+            selectedIndex = modes.indexOf(wallpaper.mode),
+            onSelect = { index ->
+                com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+                    .setMode(context, modes[index])
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+        )
     }
 }
 

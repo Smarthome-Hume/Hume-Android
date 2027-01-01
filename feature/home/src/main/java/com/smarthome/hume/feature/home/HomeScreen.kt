@@ -141,7 +141,11 @@ fun HomeScreen(
     // Dot 3 che do sua trang (iOS v117, don gian hoa M3E): an giu
     // title muc "Phong" -> badge tru tren the + nut them/khoi phuc/
     // Xong + doi ten title muc persist.
-    var roomsEditMode by remember { mutableStateOf(false) }
+    var roomsEditLocal by remember { mutableStateOf(false) }
+    // v118: vao sua tu title trang Nha thi luoi phong cung sua.
+    val roomsEditMode = roomsEditLocal ||
+        com.smarthome.hume.core.ui.components.PageEditState
+            .isEditing(HOME_ROOMS_SURFACE)
     var addRoomRequest by remember { mutableIntStateOf(0) }
     var restoreRoomsRequest by remember { mutableIntStateOf(0) }
     var renameRoomsOpen by remember { mutableStateOf(false) }
@@ -362,7 +366,7 @@ fun HomeScreen(
                                             Modifier.pointerInput(roomsEditMode) {
                                                 detectTapGestures(
                                                     onLongPress = {
-                                                        roomsEditMode = true
+                                                        roomsEditLocal = true
                                                     },
                                                     onTap = {
                                                         if (roomsEditMode) {
@@ -376,38 +380,19 @@ fun HomeScreen(
                                         }
                                         if (roomsEditMode) {
                                             Spacer(Modifier.weight(1f))
-                                            Box(
-                                                Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        cs.primaryContainer,
-                                                    )
-                                                    .clickable {
-                                                        addRoomRequest++
+                                            com.smarthome.hume.core.ui.components
+                                                .PageEditControls(
+                                                    onAdd = { addRoomRequest++ },
+                                                    onDone = {
+                                                        roomsEditLocal = false
+                                                        com.smarthome.hume.core
+                                                            .ui.components
+                                                            .PageEditState
+                                                            .exit(
+                                                                HOME_ROOMS_SURFACE,
+                                                            )
                                                     },
-                                                contentAlignment =
-                                                    Alignment.Center,
-                                            ) {
-                                                MsIcon(
-                                                    Ms.add, "Thêm thẻ",
-                                                    tint = cs.onPrimaryContainer,
-                                                    modifier = Modifier.size(22.dp),
-                                                )
-                                            }
-                                            Spacer(Modifier.size(8.dp))
-                                            Text(
-                                                "Khôi phục",
-                                                style = MaterialTheme
-                                                    .typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = cs.primary,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .clickable {
-                                                        // Hien lai the phong
-                                                        // da xoa (an), giu
-                                                        // override/the them.
+                                                    onRestore = {
                                                         unhideAllCards(
                                                             context,
                                                             HOME_ROOMS_SURFACE,
@@ -415,29 +400,8 @@ fun HomeScreen(
                                                                 .map { it.key },
                                                         )
                                                         restoreRoomsRequest++
-                                                    }
-                                                    .padding(
-                                                        horizontal = 10.dp,
-                                                        vertical = 8.dp,
-                                                    ),
-                                            )
-                                            Text(
-                                                "Xong",
-                                                style = MaterialTheme
-                                                    .typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = cs.onPrimary,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(cs.primary)
-                                                    .clickable {
-                                                        roomsEditMode = false
-                                                    }
-                                                    .padding(
-                                                        horizontal = 16.dp,
-                                                        vertical = 8.dp,
-                                                    ),
-                                            )
+                                                    },
+                                                )
                                         }
                                     }
                                     RoomGrid(

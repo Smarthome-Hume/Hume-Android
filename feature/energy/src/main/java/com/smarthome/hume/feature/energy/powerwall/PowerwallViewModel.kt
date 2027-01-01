@@ -121,7 +121,7 @@ class PowerwallViewModel(
          * không import được nó vì :feature:energy không depend :app —
          * ngày UpdatePolicy chuyển xuống :core:model thì đọc từ đó.
          */
-        const val PAYLOAD_CADENCE_MS = 2_000L
+        const val PAYLOAD_CADENCE_MS = 500L
 
         @Deprecated(
             "Dùng PAYLOAD_CADENCE_MS — cùng giá trị, đổi tên cho rõ nghĩa " +

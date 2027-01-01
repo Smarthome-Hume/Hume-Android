@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.ui.components.EsubGroup
+import com.smarthome.hume.core.ui.components.PageEditTarget
+import com.smarthome.hume.core.ui.components.PageTitleOptions
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -315,6 +317,7 @@ fun EnergyScreen(
                 .padding(horizontal = M3ETokens.Spacing.PageMargin)
                 .padding(top = statusBarTop + 12.dp, bottom = 6.dp),
         ) {
+            PageTitleOptions(target = PageEditTarget.energy) { pageTitle ->
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(28.dp))
@@ -323,7 +326,7 @@ fun EnergyScreen(
                     .riseOnce("hdr", 0, risePlayed),
             ) {
                 Text(
-                    "Năng lượng",
+                    pageTitle,
                     // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
                     // (giu 20sp, chi LH 28 -> 24,4).
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -334,6 +337,7 @@ fun EnergyScreen(
                     letterSpacing = (-0.3).sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+            }
             }
         }
         // Popup tai cho (muc 14): phu len noi dung tab, khong dieu huong

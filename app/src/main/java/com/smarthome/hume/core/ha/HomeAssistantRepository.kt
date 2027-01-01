@@ -620,6 +620,11 @@ class HomeAssistantRepository {
         if (entityId == "sensor.solis_s6_eh1p_status_string_3" ||
             entityId == "sensor.solis_s6_eh1p_meter_active_power"
         ) return UpdateBucket.REALTIME
+        // v118 muc 8: toan bo sensor sac/xa pin REALTIME, khong
+        // bucket 10s/5phut nhu truoc (so sac/xa tre thay ro).
+        if (UpdatePolicy.isBatteryRealtime(entityId)) {
+            return UpdateBucket.REALTIME
+        }
         // iOS: 5 min — battery health telemetry (doi cham, uu tien UI thap).
         // .s60 cua iOS la bucket 300s (flushBucket case 300 -> bucket60s).
         if (entityId in MIN5_EXACT) return UpdateBucket.FIVE_MINUTES

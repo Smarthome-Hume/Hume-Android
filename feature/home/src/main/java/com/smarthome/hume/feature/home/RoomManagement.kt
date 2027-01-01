@@ -817,14 +817,6 @@ fun RoomDetailScreen(
                 )
             }
             item {
-                Text(
-                    "Chạm để đổi sensor, vuốt sang trái để xoá.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-                )
-            }
-            item {
                 M3ESectionTitle("Thiết bị (${devices.size})")
             }
             itemsIndexed(devices, key = { _, d -> d.id }) { index, device ->

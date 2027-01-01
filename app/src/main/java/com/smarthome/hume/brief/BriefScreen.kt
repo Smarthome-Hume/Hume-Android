@@ -133,8 +133,12 @@ fun BriefScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.smarthome.hume.core.ui.components.PageTitleOptions(
+                        target = com.smarthome.hume.core.ui.components
+                            .PageEditTarget.brief,
+                    ) { pageTitle ->
                     Text(
-                        "Brief",
+                        pageTitle,
                         // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
                         // (24 -> 20sp).
                         style = MaterialTheme.typography.headlineMedium.copy(
@@ -144,6 +148,7 @@ fun BriefScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
+                    }
                     Spacer(Modifier.width(8.dp))
                     AiPill()
                     // Spinner khi dang refresh (iOS header ProgressView small).
@@ -538,6 +543,13 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                 }
             }
         }
+        // v118: the lon them tu title trang + hang +/Xong che do sua.
+        com.smarthome.hume.core.ui.components.AddedSectionCards(
+            surface = "brief_yesterday",
+            stateText = { card ->
+                card.entityId.orEmpty().ifBlank { "Chưa gắn entity" }
+            },
+        )
     }
 }
 

@@ -243,9 +243,13 @@ fun HomeHeader(
             }
         }
         Spacer(Modifier.width(M3ETokens.Spacing.RowGap))
-        Column(
-            Modifier.weight(1f),
+        // v118: cham/giu loi chao = title trang Nha, menu cap trang.
+        com.smarthome.hume.core.ui.components.PageTitleOptions(
+            target = com.smarthome.hume.core.ui.components
+                .PageEditTarget.home,
+            modifier = Modifier.weight(1f),
         ) {
+        Column {
             val name = state.userName.ifBlank { "Gia đình" }
             Text(
                 text = "Hi, $name",
@@ -272,6 +276,7 @@ fun HomeHeader(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
+        }
         }
         // (GAP-12) Da xoa nut tim kiem + chuong thong bao khoi header
         // (port iOS 487946e: HomeHeader chi con avatar 55 + ten + loi chao).

@@ -1,11 +1,10 @@
 package com.smarthome.hume.core.ui.components
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.ui.theme.M3ETokens
+import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Lop noi khung chinh sua the (Dot 3 audit, iOS v115-v117) vao cac be
@@ -350,23 +354,33 @@ fun TemplateLibraryHost(
 // ---------- thanh phan che do sua / them the ----------
 
 /**
- * Badge tru do goc tren trai the trong che do sua trang (iOS v117:
- * badge do + jiggle). Rung nhe lien tuc khi con o che do sua
- * (don gian hoa M3E: chi badge rung, the khong rung).
+ * Badge tru do goc tren trai the trong che do sua trang (iOS v118
+ * muc 4: chi badge rung +-9 do trong 1,5s roi dung, the dung yen).
  */
 @Composable
 fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "cardJiggle")
-    val rot by transition.animateFloat(
-        initialValue = -2.5f,
-        targetValue = 2.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(160, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "cardJiggleRot",
-    )
+    // v118 muc 4: chi badge tru rung +-9 do, ~1,5s roi dung han;
+    // the dung yen. Reduce Motion: khong rung.
+    val reduceMotion = rememberReduceMotion()
+    val rotAnim = remember { Animatable(0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
+        val job = launch {
+            rotAnim.snapTo(-9f)
+            rotAnim.animateTo(
+                9f,
+                infiniteRepeatable(
+                    animation = tween(140, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            )
+        }
+        delay(1500)
+        job.cancel()
+        rotAnim.animateTo(0f, tween(150, easing = LinearEasing))
+    }
+    val rot = rotAnim.value
     Box(
         modifier = modifier
             .offset(x = (-6).dp, y = (-6).dp)
@@ -551,46 +565,42 @@ fun isToggleableEntity(entityId: String): Boolean =
 
 // ---------- che do sua trang (title muc) ----------
 
+
 /**
- * Hang dieu khien che do sua trang: "Che do sua" + Khoi phuc (hien
- * lai the da xoa, neu co) + nut + them the + Xong (iOS v117
- * pageEditHeader, giu M3E). Dung trong sheet/be mat khong co title
- * muc rieng; muc co title dung [EditableSectionTitle].
+ * Hang dieu khien che do sua (v118 muc 3): nut + (52x36) va Xong
+ * (cao 36) cung kich thuoc, cung hang; Khoi phuc (neu co) cung cao
+ * 36. Khong con chu "Che do sua" (v118 muc 1).
  */
 @Composable
-fun PageEditHeader(
+fun PageEditControls(
     onAdd: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier,
     onRestore: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Chế độ sửa",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.weight(1f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
         if (onRestore != null) {
-            Text(
-                "Khôi phục",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
-                modifier = Modifier
+            Box(
+                Modifier
+                    .height(36.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onRestore)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Khôi phục",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
         }
         Box(
             Modifier
-                .size(36.dp)
+                .width(52.dp)
+                .height(36.dp)
                 .clip(CircleShape)
                 .background(cs.primaryContainer)
                 .clickable(onClick = onAdd),
@@ -599,21 +609,48 @@ fun PageEditHeader(
             MsIcon(
                 Ms.add, "Thêm thẻ",
                 tint = cs.onPrimaryContainer,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         Spacer(Modifier.size(8.dp))
-        Text(
-            "Xong",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = cs.onPrimary,
-            modifier = Modifier
+        Box(
+            Modifier
+                .height(36.dp)
                 .clip(CircleShape)
                 .background(cs.primary)
                 .clickable(onClick = onDone)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Xong",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = cs.onPrimary,
+            )
+        }
+    }
+}
+
+/**
+ * Hang dieu khien che do sua trang (iOS v118 pageEditHeader, giu
+ * M3E): Khoi phuc (neu co) + nut + + Xong cung cao 36, mot hang
+ * duy nhat, khong chu "Che do sua". Dung trong sheet/be mat khong
+ * co title muc rieng; muc co title dung [EditableSectionTitle].
+ */
+@Composable
+fun PageEditHeader(
+    onAdd: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRestore: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.weight(1f))
+        PageEditControls(onAdd = onAdd, onDone = onDone, onRestore = onRestore)
     }
 }
 
@@ -638,6 +675,8 @@ fun EditableSectionTitle(
     delayMs: Int = 0,
     /** Trong sheet: padding gon top 4/bottom 0 thay vi muc trang. */
     compact: Boolean = false,
+    /** v118: hang +/Xong duy nhat cua trang; muc khac chi doi ten. */
+    showControls: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -685,45 +724,10 @@ fun EditableSectionTitle(
                 )
             }
         }
-        if (editMode) {
+        if (editMode && showControls) {
             Spacer(Modifier.weight(1f))
-            if (onRestore != null) {
-                Text(
-                    "Khôi phục",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onRestore)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-            }
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(cs.primaryContainer)
-                    .clickable(onClick = onAdd),
-                contentAlignment = Alignment.Center,
-            ) {
-                MsIcon(
-                    Ms.add, "Thêm thẻ",
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(Modifier.size(8.dp))
-            Text(
-                "Xong",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = cs.onPrimary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(cs.primary)
-                    .clickable(onClick = onDone)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            PageEditControls(
+                onAdd = onAdd, onDone = onDone, onRestore = onRestore,
             )
         }
     }
@@ -751,6 +755,363 @@ fun EditableSectionTitle(
             },
             dismissButton = {
                 TextButton(onClick = { renaming = false }) { Text("Hủy") }
+            },
+        )
+    }
+}
+
+// ---------- tuy chon cap trang (v118 muc 2) ----------
+
+/**
+ * Trang lon cua app: be mat luoi thuoc trang + be mat nhan the lon
+ * khi them tu title trang (iOS PageEditTarget, khoa be mat Android).
+ * KHONG hinh nen tung trang: user chot hinh nen chung sang/toi.
+ */
+data class PageEditTarget(
+    val pageKey: String,
+    val defaultTitle: String,
+    val surfaces: List<String>,
+    val addSurface: String,
+    val addKind: String,
+    /** Be mat hien hang +/Xong duy nhat cua trang. */
+    val headerSurface: String,
+) {
+    companion object {
+        val home = PageEditTarget(
+            "home", "Nhà",
+            listOf("home_sections", "home_rooms"),
+            addSurface = "home_rooms", addKind = "room",
+            headerSurface = "home_rooms",
+        )
+        val energy = PageEditTarget(
+            "energy", "Năng lượng",
+            listOf("energy_electric", "energy_solar", "energy_water"),
+            addSurface = "energy_electric", addKind = "section",
+            headerSurface = "energy_electric",
+        )
+        val security = PageEditTarget(
+            "security", "An ninh",
+            listOf("security_door", "security_motion", "security_env"),
+            addSurface = "security_door", addKind = "sensor",
+            headerSurface = "security_door",
+        )
+        val profile = PageEditTarget(
+            "profile", "Thông tin",
+            listOf("me_sections"),
+            addSurface = "me_sections", addKind = "section",
+            headerSurface = "me_sections",
+        )
+        val brief = PageEditTarget(
+            "brief", "Brief",
+            listOf("brief_yesterday", "brief_month_closed", "brief_month_live"),
+            addSurface = "brief_yesterday", addKind = "section",
+            headerSurface = "brief_yesterday",
+        )
+        val all = listOf(home, energy, security, profile, brief)
+        fun pageOfSurface(surface: String): PageEditTarget? =
+            all.firstOrNull { surface in it.surfaces }
+    }
+}
+
+/**
+ * Trang thai che do sua cap trang dung chung (iOS
+ * CardCustomizationStore.pageEditSurfaces + pageEditHeaderSurface):
+ * vao sua tu title trang thi moi be mat cua trang cung sua, hang
+ * +/Xong chi hien o headerSurface; Xong thoat ca trang. Be mat mount
+ * sau (doi sub-tab) doc trang thai nay tu vao theo.
+ */
+object PageEditState {
+    var surfaces by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var headerSurface by mutableStateOf<String?>(null)
+        private set
+    /** Tang moi lan the them/xoa o cap trang de be mat doc lai. */
+    var addedVersion by mutableIntStateOf(0)
+        private set
+
+    fun isEditing(surface: String): Boolean = surface in surfaces
+
+    fun enterPage(target: PageEditTarget) {
+        headerSurface = target.headerSurface
+        surfaces = surfaces + target.surfaces
+    }
+
+    fun enterSurface(surface: String) {
+        if (surfaces.isEmpty()) {
+            headerSurface =
+                PageEditTarget.pageOfSurface(surface)?.headerSurface ?: surface
+        }
+        surfaces = surfaces + surface
+    }
+
+    /** Xong: thoat ca trang chua be mat (be mat le chi thoat minh no). */
+    fun exit(surface: String) {
+        val page = PageEditTarget.pageOfSurface(surface)
+        surfaces = surfaces - (page?.surfaces?.toSet() ?: setOf(surface))
+        if (surfaces.isEmpty()) headerSurface = null
+    }
+
+    fun bumpAdded() { addedVersion++ }
+}
+
+/** Ten title trang user doi (khoa "page|<pageKey>", iOS pageTitle). */
+fun pageTitleOf(context: Context, target: PageEditTarget): String =
+    context.getSharedPreferences("hume_cardcustom_titles", 0)
+        .getString("page|${target.pageKey}", null) ?: target.defaultTitle
+
+fun savePageTitle(context: Context, target: PageEditTarget, newTitle: String) {
+    val prefs = context.getSharedPreferences("hume_cardcustom_titles", 0)
+    val trimmed = newTitle.trim()
+    if (trimmed.isEmpty() || trimmed == target.defaultTitle) {
+        prefs.edit().remove("page|${target.pageKey}").apply()
+    } else {
+        prefs.edit().putString("page|${target.pageKey}", trimmed).apply()
+    }
+}
+
+/**
+ * Boc title trang: cham hoac an giu title -> menu cap trang (Sua
+ * trang / Them the lon / Doi ten trang; khong hinh nen tung trang
+ * theo chot user). [title] nhan ten trang hien tai (da doi ten thi
+ * hien ten moi) de ve title. Them the lon mo thu vien mau chung
+ * loai cua trang, them vao addSurface roi mo form gan entity.
+ */
+@Composable
+fun PageTitleOptions(
+    target: PageEditTarget,
+    modifier: Modifier = Modifier,
+    /** Gia tri hien tai cua entity the them (cho form sua). */
+    entityValueText: (String) -> String = { it },
+    knownEntities: (String) -> List<String> = { emptyList() },
+    title: @Composable (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var titleVersion by remember { mutableIntStateOf(0) }
+    val shown = remember(titleVersion, target.pageKey) {
+        pageTitleOf(context, target)
+    }
+    var showMenu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var editAdded by remember { mutableStateOf<AddedCard?>(null) }
+
+    Box(
+        modifier.pointerInput(target.pageKey) {
+            detectTapGestures(
+                onTap = { showMenu = true },
+                onLongPress = { showMenu = true },
+            )
+        },
+    ) {
+        title(shown)
+    }
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text(shown) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showMenu = false
+                        PageEditState.enterPage(target)
+                    }) { Text("Sửa trang") }
+                    TextButton(onClick = {
+                        showMenu = false
+                        showLibrary = true
+                    }) { Text("Thêm thẻ lớn") }
+                    TextButton(onClick = {
+                        showMenu = false
+                        renaming = true
+                    }) { Text("Đổi tên trang") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMenu = false }) { Text("Hủy") }
+            },
+        )
+    }
+    if (renaming) {
+        var draft by remember(shown) { mutableStateOf(shown) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Đổi tên trang") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text("Tên trang") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    savePageTitle(context, target, draft)
+                    titleVersion++
+                    renaming = false
+                }) { Text("Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renaming = false }) { Text("Hủy") }
+            },
+        )
+    }
+    if (showLibrary) {
+        TemplateLibraryHost(
+            kind = target.addKind,
+            onDismiss = { showLibrary = false },
+            onPick = { templateId ->
+                val card = AddedCard(
+                    id = UUID.randomUUID().toString(),
+                    templateId = templateId,
+                    name = "Thẻ mới",
+                    iconKey = cardIconKeysForKind(target.addKind).firstOrNull(),
+                    entityId = "",
+                )
+                addAddedCard(context, target.addSurface, card)
+                PageEditState.bumpAdded()
+                showLibrary = false
+                editAdded = card
+            },
+            preview = { templateId ->
+                AddedCardTile(
+                    card = AddedCard(
+                        id = "sample", templateId = templateId,
+                        name = "Thẻ mẫu",
+                        iconKey = cardIconKeysForKind(target.addKind)
+                            .firstOrNull(),
+                        entityId = "",
+                    ),
+                    stateText = "Chưa gắn entity",
+                    isOn = false,
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        )
+    }
+    editAdded?.let { card ->
+        CardEditSheetHost(
+            title = "Sửa thẻ đã thêm",
+            initialName = card.name,
+            initialIconKey = card.iconKeyOrEmpty,
+            fields = listOf(
+                CardEditField(
+                    key = "main",
+                    label = "Entity ID",
+                    entityId = card.entityIdOrEmpty,
+                    valueText = if (card.entityIdOrEmpty.isBlank()) {
+                        "Chưa gắn"
+                    } else {
+                        entityValueText(card.entityIdOrEmpty)
+                    },
+                    knownEntities = knownEntities(card.entityIdOrEmpty),
+                ),
+            ),
+            iconKeys = cardIconKeysForKind(target.addKind),
+            onDismiss = { editAdded = null },
+            onSave = { name, iconKey, bindings ->
+                updateAddedCard(
+                    context, target.addSurface,
+                    card.copy(
+                        name = name.trim().ifEmpty { card.name },
+                        iconKey = iconKey.trim()
+                            .ifEmpty { card.iconKeyOrEmpty },
+                        entityId = bindings["main"]?.trim() ?: "",
+                    ),
+                )
+                PageEditState.bumpAdded()
+                editAdded = null
+            },
+            onDelete = {
+                removeAddedCard(context, target.addSurface, card.id)
+                PageEditState.bumpAdded()
+                editAdded = null
+            },
+        )
+    }
+}
+
+/**
+ * The lon user them o be mat section (Energy/Me/Brief — luoi section
+ * khong tu render the them nhu phong/cam bien): ve duoi luoi, trong
+ * che do sua trang co badge tru xoa + hang +/Xong duy nhat cua trang
+ * khi [surface] la headerSurface.
+ */
+@Composable
+fun AddedSectionCards(
+    surface: String,
+    stateText: (AddedCard) -> String,
+    isOn: (AddedCard) -> Boolean = { false },
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val version = PageEditState.addedVersion
+    val added = remember(version, surface) { addedCardsOf(context, surface) }
+    val editing = PageEditState.isEditing(surface)
+    var showLibrary by remember { mutableStateOf(false) }
+    if (added.isEmpty() && !editing) return
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (editing && PageEditState.headerSurface == surface) {
+            PageEditHeader(
+                onAdd = { showLibrary = true },
+                onDone = { PageEditState.exit(surface) },
+            )
+        }
+        added.forEach { card ->
+            Box {
+                AddedCardTile(
+                    card = card,
+                    stateText = stateText(card),
+                    isOn = isOn(card),
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (editing) {
+                    CardDeleteBadge(
+                        onClick = {
+                            removeAddedCard(context, surface, card.id)
+                            PageEditState.bumpAdded()
+                        },
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                }
+            }
+        }
+    }
+    if (showLibrary) {
+        TemplateLibraryHost(
+            kind = "section",
+            onDismiss = { showLibrary = false },
+            onPick = { templateId ->
+                addAddedCard(
+                    context, surface,
+                    AddedCard(
+                        id = UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        name = "Thẻ mới",
+                        iconKey = cardIconKeysForKind("section").firstOrNull(),
+                        entityId = "",
+                    ),
+                )
+                PageEditState.bumpAdded()
+                showLibrary = false
+            },
+            preview = { templateId ->
+                AddedCardTile(
+                    card = AddedCard(
+                        id = "sample", templateId = templateId,
+                        name = "Thẻ mẫu",
+                        iconKey = cardIconKeysForKind("section").firstOrNull(),
+                        entityId = "",
+                    ),
+                    stateText = "Chưa gắn entity",
+                    isOn = false,
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
         )
     }

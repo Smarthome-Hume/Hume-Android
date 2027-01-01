@@ -95,8 +95,12 @@ class SessionStore(private val context: Context) {
             val migratedLocal = prefs[Keys.HaLocalUrl] ?: legacy.takeIf { it.isNotBlank() && isLocalHaUrl(it) }
             val migratedRemote = prefs[Keys.HaRemoteUrl] ?: legacy.takeIf { it.isNotBlank() && !isLocalHaUrl(it) }
             AuthSession(
-                localUrl = migratedLocal ?: "",
-                remoteUrl = migratedRemote ?: "",
+                // Thieu local (dang nhap chi bang remote) thi dung mac
+                // dinh LAN: wifi nha phai probe duoc local truoc remote.
+                localUrl = migratedLocal?.takeIf { it.isNotBlank() }
+                    ?: DEFAULT_LOCAL_URL,
+                remoteUrl = migratedRemote?.takeIf { it.isNotBlank() }
+                    ?: DEFAULT_REMOTE_URL,
                 avatarUrl = prefs[Keys.HaAvatarUrl] ?: "",
             )
         }.combine(tokenFlow) { s, token -> s.copy(token = token) }

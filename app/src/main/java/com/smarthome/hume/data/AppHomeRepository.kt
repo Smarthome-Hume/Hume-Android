@@ -566,15 +566,20 @@ class AppHomeRepository(
         // iOS HomeBatteryCard:88-101 — .minutes -> "H:MM" + gio ket thuc
         // (chi khi > 0 phut); .unknown -> "—"; .full -> "Đã đầy";
         // .empty -> "Đã cạn". Luc nghi khong hien thoi gian (null).
+        // v118 muc 6: sac nho (trickle) khong con dau gach — thoi
+        // gian khong uoc luong duoc hoac >48h thi so lon hien SOC%.
         val runtimeText: String? = if (resting) null else when (battTime) {
             is BatteryTime.Minutes ->
-                "${battTime.minutes / 60}:${(battTime.minutes % 60).toString().padStart(2, '0')}"
-            BatteryTime.Unknown -> "—"
+                if (battTime.minutes > 48 * 60) "$soc%"
+                else "${battTime.minutes / 60}:${(battTime.minutes % 60).toString().padStart(2, '0')}"
+            BatteryTime.Unknown -> "$soc%"
             BatteryTime.Full -> "Đã đầy"
             BatteryTime.Empty -> "Đã cạn"
         }
         val endTime: String? =
-            if (battTime is BatteryTime.Minutes && battTime.minutes > 0) {
+            if (battTime is BatteryTime.Minutes && battTime.minutes > 0 &&
+                battTime.minutes <= 48 * 60
+            ) {
                 val end = java.time.LocalTime.now().plusMinutes(battTime.minutes.toLong())
                 // 24h co dinh (port iOS 05827af, en_US_POSIX)
                 String.format(java.util.Locale.US, "%02d:%02d", end.hour, end.minute)
