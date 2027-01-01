@@ -73,6 +73,13 @@ import com.smarthome.hume.core.model.HumeConfig
 import com.smarthome.hume.core.model.HumeTab
 import com.smarthome.hume.core.storage.HumeSettings
 import com.smarthome.hume.core.storage.SettingsStore
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.components.rememberNeighborPress
@@ -225,6 +232,9 @@ fun M3ERootScreen(
         }
         // Navbar NOI tren be mat trang: dung Box overlay thay vi Scaffold bottomBar
         // (Scaffold bottomBar van giu cho layout). Content full-bleed, navbar noi phia tren.
+        // Liquid Glass: noi dung 4 tab la lop backdrop, navbar drawBackdrop
+        // blur + khuc xa len tren (Kyant0 Backdrop).
+        val liquidBackdrop = rememberLayerBackdrop()
         Box(
             Modifier
                 .fillMaxSize()
@@ -239,6 +249,7 @@ fun M3ERootScreen(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .layerBackdrop(liquidBackdrop)
                     // (GAP-37) Vuot mep trai mo Brief (port iOS M3ERootView
                     // briefOpenGesture); GIU NGUYEN vuot tren navbar
                     // (M3ENavBar onSwipeOpenBrief).
@@ -380,6 +391,7 @@ fun M3ERootScreen(
                     selected = selected,
                     onSelect = { selected = it },
                     onSwipeOpenBrief = { briefOpen = true },
+                    backdrop = liquidBackdrop,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -616,6 +628,7 @@ private fun M3ENavBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     onSwipeOpenBrief: () -> Unit,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -667,8 +680,21 @@ private fun M3ENavBar(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                // Bo shadow (2026-10-01): user "bo het shadow cho dong nhat".
-                .clip(pill)
+                // Liquid Glass (Kyant0 Backdrop): blur 8 + lens khuc xa 24
+                // + vibrancy, mat kinh surfaceContainer mo 55% — thay nen
+                // dac 0.98 truoc day (user lenh 15:21 ket hop liquid navbar).
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { pill },
+                    effects = {
+                        vibrancy()
+                        blur(8.dp.toPx())
+                        lens(24.dp.toPx(), 24.dp.toPx())
+                    },
+                    onDrawSurface = {
+                        drawRect(cs.surfaceContainer.copy(alpha = 0.55f))
+                    },
+                )
                 // Navbar dac 0.98 (user 2026-10-02).
                 // Navbar = surfaceContainer (user 18/11 09:47: nen nam GIUA
                 // nen the va nen trang — KHOP quyet iOS "dam hon 1 nac"):
@@ -686,7 +712,6 @@ private fun M3ENavBar(
                 // surfaceContainer (xem duoi) nen sau doi nay pill nhan
                 // se trung nen navbar — chi con scale/fade lam feedback;
                 // chua doi o vong nay, cho user phan.
-                .background(cs.surfaceContainer.copy(alpha = 0.98f))
                 // (navbar 21:24) Padding doc 10 -> 6dp: khe tren/duoi
                 // (nen active -> mep nen ngoai) cu = 10 (Row) + 4 (item)
                 // = 14dp, lon hon khe canh = 10dp (Row ngang). Giam de

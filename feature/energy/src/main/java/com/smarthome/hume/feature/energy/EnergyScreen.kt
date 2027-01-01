@@ -177,7 +177,8 @@ fun EnergyScreen(
                 items = listOf("Điện mặt trời", "Điện lưới", "Nước RO"),
                 selectedIndex = pillTab.ordinal,
                 // A6: chu segment 15sp nhu iOS v106/v108.
-                fontSize = 15.sp,
+                // User 15:21: chu segment be lai (iOS 15pt -> 14sp tren Android).
+                fontSize = 14.sp,
                 itemPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp, horizontal = 4.dp),
                 onSelect = ::selectTab,
                 modifier = Modifier

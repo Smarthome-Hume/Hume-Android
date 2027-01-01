@@ -86,6 +86,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     // Coil 3: tai anh mang phai khai rieng artifact network (coil-core khong con tu tai).
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
+    // Liquid Glass navbar (Kyant0 Backdrop, user gui link 01/01): blur +
+    // khuc xa lens + vibrancy cho phan tu noi (navbar), API 33+ khuc xa that.
+    implementation("io.github.kyant0:backdrop:2.0.2")
     // Brief sang: worker 6:00 hang ngay + vi tri tho cho thoi tiet.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
