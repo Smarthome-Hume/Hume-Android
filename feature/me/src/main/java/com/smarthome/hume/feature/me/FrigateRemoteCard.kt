@@ -99,8 +99,8 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     color = cs.onSurface,
                 )
                 Text(
-                    if (settings.hasAccess) "Đã cấu hình Cloudflare Access"
-                    else "Chưa cấu hình — tắt VPN sẽ không xem được camera",
+                    if (settings.hasAccess) "Đã cấu hình"
+                    else "Chưa cấu hình",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,

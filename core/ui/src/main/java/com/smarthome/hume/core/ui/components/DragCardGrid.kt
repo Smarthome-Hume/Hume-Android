@@ -101,6 +101,16 @@ fun <T> DragCardGrid(
      */
     estimatedCardHeight: Dp = 0.dp,
     /**
+     * The dang mo rong tai cho (vd may rua bat trong sheet phong):
+     * hang chua the tach thanh [truoc] + [the tron dong] + [sau]
+     * ngay tai vi tri hang cu, KHONG rut the ra khoi luoi ve tren
+     * dau (user 03:33: mo rong la the nhay len dau + khung). Cau
+     * truc hang persist khong doi; dong lai tra nguyen hang cu.
+     * Chieu cao o the nay bam noi dung tung frame (khong spring
+     * retarget) de animation mo/dong trong the chay muot.
+     */
+    expandedKey: String? = null,
+    /**
      * Chung loai mau theo key the (v121): "section" = luoi tu boc vo
      * SectionTemplateShell ca the da ap lan preview + tu mo menu/
      * thu vien mau khi giu yen 2s (the muc Energy/Brief truoc day
@@ -422,13 +432,31 @@ fun <T> DragCardGrid(
     // rong chia deu theo mat do hang, cao = the cao nhat hang.
     // frames cho cu chi = o dich (iOS slotFrames dung lai sau moi
     // lan sap xep), khong lay frame dang animate de tranh phan hoi.
-    val targetRects = remember(rows, naturalHeights, gridWidthPx, spacingPx, estimatedPx) {
+    val displayRows = remember(rows, expandedKey) {
+        if (expandedKey == null || rows.none { expandedKey in it }) {
+            rows
+        } else {
+            rows.flatMap { row ->
+                if (expandedKey !in row) {
+                    listOf(row)
+                } else {
+                    val i = row.indexOf(expandedKey)
+                    listOf(
+                        row.subList(0, i),
+                        listOf(expandedKey),
+                        row.subList(i + 1, row.size),
+                    ).filter { it.isNotEmpty() }
+                }
+            }
+        }
+    }
+    val targetRects = remember(displayRows, naturalHeights, gridWidthPx, spacingPx, estimatedPx) {
         if (gridWidthPx <= 0f) {
             emptyMap()
         } else {
             val out = mutableMapOf<String, Rect>()
             var y = 0f
-            rows.forEach { row ->
+            displayRows.forEach { row ->
                 val cardW = (gridWidthPx - spacingPx * (row.size - 1)) /
                     row.size.coerceAtLeast(1)
                 val rowH = row.maxOfOrNull {
@@ -459,10 +487,12 @@ fun <T> DragCardGrid(
         )
     }
     var heightSnapped by remember { mutableStateOf(false) }
-    LaunchedEffect(targetHeightPx) {
+    LaunchedEffect(targetHeightPx, expandedKey) {
         // initialSnap: lan do that dau snap thang (xem initialSnap o
         // tren), khong spring chieu cao luoi giua animation mo sheet.
-        if (!heightSnapped || initialSnap) {
+        // expandedKey: chieu cao luoi bam noi dung the mo rong tung
+        // frame, spring o day la retarget lien tuc -> khung.
+        if (!heightSnapped || initialSnap || expandedKey != null) {
             if (targetHeightPx > 0f) {
                 heightAnim.snapTo(targetHeightPx)
                 heightSnapped = true
@@ -547,7 +577,7 @@ fun <T> DragCardGrid(
                             }?.key
                         val frame = key?.let { frames[it] }
                         val locked = DragGridCoordinator.activeSurface
-                        if (key == null || frame == null ||
+                        if (key == null || frame == null || key == expandedKey ||
                             (locked != null && locked != surfaceKey) ||
                             (handlePx != null && offset.y - frame.top > handlePx)
                         ) {
@@ -793,7 +823,7 @@ fun <T> DragCardGrid(
         // ForEach phang, key on dinh theo the: doi hang/mat do
         // khong huy/tao lai the (identity + state noi bo giu nguyen),
         // tung the spring frame ve o dich nhu iOS.
-        rows.flatten().forEach { cardKey ->
+        displayRows.flatten().forEach { cardKey ->
             val item = byKey[cardKey] ?: return@forEach
             val target = targetRects[cardKey] ?: return@forEach
             key(cardKey) {
@@ -814,6 +844,7 @@ fun <T> DragCardGrid(
                         (naturalHeights[cardKey]
                             ?: estimatedPx.roundToInt()),
                     snapToTarget = initialSnap,
+                    followHeight = cardKey == expandedKey,
                     onNaturalHeight = { h -> recordNaturalHeight(cardKey, h) },
                 ) {
                     if (templateKindOf?.invoke(cardKey) == "section") {
@@ -1013,7 +1044,6 @@ fun <T> DragCardGrid(
                         )
                     },
                     iconKeys = cardIconKeysForKind(info.kind),
-                    note = info.note,
                     onDismiss = { editKey = null },
                     onSave = { name, iconKey, bindings ->
                         saveCardEdit(
@@ -1213,6 +1243,10 @@ private fun DragCardSlot(
     // Lan do that dau tien cua luoi co uoc luong: snap ve dich that
     // thay vi spring tu uoc luong (xem initialSnap o DragCardGrid).
     snapToTarget: Boolean = false,
+    // The mo rong tai cho: cao o = cao noi dung that tung frame,
+    // khong qua spring rect (spring retarget moi frame theo noi
+    // dung dang no la nguon khung khi mo/dong).
+    followHeight: Boolean = false,
     onNaturalHeight: (Int) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -1260,7 +1294,8 @@ private fun DragCardSlot(
                 val settled = !rectAnim.isRunning &&
                     kotlin.math.abs(r.height - target.height) < 1f &&
                     kotlin.math.abs(r.width - target.width) < 1f
-                val measureNatural = settled && isRowTallest
+                val measureNatural = isRowTallest &&
+                    (settled || followHeight)
                 val placeable = measurable.measure(
                     Constraints(
                         minWidth = animW,
@@ -1274,7 +1309,10 @@ private fun DragCardSlot(
                 ) {
                     onNaturalHeight(placeable.height)
                 }
-                layout(animW, animH) { placeable.place(0, 0) }
+                layout(
+                    animW,
+                    if (followHeight) placeable.height else animH,
+                ) { placeable.place(0, 0) }
             }
             .graphicsLayer {
                 val translation = if (isDrag) {

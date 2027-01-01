@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.model.isLocalHaUrl
@@ -361,14 +360,6 @@ fun LoginScreen(
                         Text("Kết nối", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Token chỉ lưu trên máy này, mã hóa bằng Keystore.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }

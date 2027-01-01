@@ -398,7 +398,6 @@ data class CardCustomizeInfo(
     val iconKey: String,
     val kind: String,
     val fields: List<CardEditField> = emptyList(),
-    val note: String? = null,
 )
 
 /**
@@ -550,7 +549,6 @@ fun CardEditSheetHost(
     onDelete: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     onChangeTemplate: (() -> Unit)? = null,
-    note: String? = null,
 ) {
     CardEditSheet(
         title = title,
@@ -566,7 +564,6 @@ fun CardEditSheetHost(
         onDelete = onDelete,
         onRestore = onRestore,
         onChangeTemplate = onChangeTemplate,
-        note = note,
     )
 }
 

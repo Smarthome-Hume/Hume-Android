@@ -405,7 +405,6 @@ private fun CameraCard(vm: SecurityViewModel, camKey: String, camName: String) {
             fields = emptyList(),
             iconKeys = com.smarthome.hume.core.ui.components
                 .cameraCardIconKeys,
-            note = "Luồng hình lấy theo camera Frigate đang chọn ở hàng trên; đổi tên áp lên nhãn tên trên thẻ.",
             onDismiss = { showEdit = false },
             onSave = { name, iconKey, bindings ->
                 com.smarthome.hume.core.ui.components.saveCardEdit(

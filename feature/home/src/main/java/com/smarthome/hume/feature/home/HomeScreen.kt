@@ -913,11 +913,9 @@ private fun homeSectionCustomizeInfo(
                         "sensor.solis_s6_eh1p_status_string_3",
                     ),
                 ),
-                note = "Thời gian sạc/xả tính từ dữ liệu BMS của hệ pin, không gắn entity đơn.",
             )
         else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
             name = "Phòng", iconKey = "home", kind = "section",
-            note = "Mỗi thẻ phòng sửa riêng: ấn giữ thẻ phòng để sửa tên, icon, entity nhiệt độ, độ ẩm và điều hòa.",
         )
     }
 }

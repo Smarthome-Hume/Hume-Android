@@ -321,11 +321,6 @@ private fun BriefEmpty(onRefresh: () -> Unit, refreshing: Boolean, modifier: Mod
             ),
             color = cs.onSurface,
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Brief được tạo tự động lúc 6:00 sáng. Bạn cũng có thể tạo ngay bây giờ.",
-            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-        )
         Spacer(Modifier.height(16.dp))
         Box(
             contentAlignment = Alignment.Center,
@@ -978,13 +973,11 @@ private fun briefDailyCustomizeInfo(
         "insight" -> com.smarthome.hume.core.ui.components
             .CardCustomizeInfo(
                 name = "Nhận định", iconKey = "sparkles", kind = "section",
-                note = "Nhận định do AI viết từ số liệu bản tin — không gắn entity đơn. Cấu hình AI ở tab Hồ sơ.",
             )
         "weather" -> com.smarthome.hume.core.ui.components
             .CardCustomizeInfo(
                 name = "Thời tiết hôm nay", iconKey = "sun",
                 kind = "section",
-                note = "Thời tiết lấy từ Met.no theo vị trí — không gắn entity Home Assistant.",
             )
         "energy" -> com.smarthome.hume.core.ui.components
             .CardCustomizeInfo(
@@ -1010,12 +1003,10 @@ private fun briefDailyCustomizeInfo(
                         "sensor.evn_current_unit_price",
                     ),
                 ),
-                note = "Số trong thẻ là tổng hợp bản tin; đổi entity áp khi bản tin tạo lại.",
             )
         else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
             name = "Thiết bị tiêu thụ nhiều", iconKey = "plug",
             kind = "section",
-            note = "Thẻ xếp hạng từ các sensor điện năng ngày của từng thiết bị — sửa từng thiết bị ở thẻ Thiết bị trang Năng lượng.",
         )
     }
 }
@@ -1034,7 +1025,6 @@ private fun briefMonthlyCustomizeInfo(
             .CardCustomizeInfo(
                 name = "Tóm tắt tháng", iconKey = "sparkles",
                 kind = "section",
-                note = "Tóm tắt do AI viết từ số liệu tháng — không gắn entity đơn.",
             )
         "overview" -> com.smarthome.hume.core.ui.components
             .CardCustomizeInfo(
@@ -1060,7 +1050,6 @@ private fun briefMonthlyCustomizeInfo(
                         "sensor.evn_current_unit_price",
                     ),
                 ),
-                note = "Số trong thẻ là tổng hợp bản tin tháng; đổi entity áp khi bản tin tạo lại.",
             )
         "floors" -> com.smarthome.hume.core.ui.components
             .CardCustomizeInfo(
@@ -1080,12 +1069,10 @@ private fun briefMonthlyCustomizeInfo(
                         "sensor.aptomat_t3_energy_monthly",
                     ),
                 ),
-                note = "Số trong thẻ là tổng hợp bản tin tháng; đổi entity áp khi bản tin tạo lại.",
             )
         else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
             name = "Thiết bị tiêu thụ nhiều", iconKey = "plug",
             kind = "section",
-            note = "Thẻ xếp hạng từ các sensor điện năng ngày của từng thiết bị — sửa từng thiết bị ở thẻ Thiết bị trang Năng lượng.",
         )
     }
 }

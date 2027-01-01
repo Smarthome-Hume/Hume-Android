@@ -1516,25 +1516,18 @@ fun RoomSheet(
     // Thiet bi dang mo rong (tap don vao cum icon+ten) — 1 the mo 1 luc,
     // nho theo entityId nhu iOS expandedDevice (HomeRooms.swift).
     var expandedDeviceId by remember { mutableStateOf<String?>(null) }
+    // expandOpen tach khoi expandedDeviceId: dong the thi noi dung
+    // thu lai 700ms trong khi the van giu tron dong tai cho, xong
+    // moi tra ve hang cu (truoc day rut the khoi luoi ve tren dau
+    // luoi + cuon len dau -> nhay vi tri, user 03:33).
+    var expandOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(expandOpen, expandedDeviceId) {
+        if (!expandOpen && expandedDeviceId != null) {
+            delay(720)
+            if (!expandOpen) expandedDeviceId = null
+        }
+    }
     val listState = rememberLazyListState()
-    // Vi tri item cua thiet bi trong LazyColumn (N-07: header da doi ra
-    // dai co dinh nen khong con item header): env(0) + climate?(1) +
-    // tieu de "Thiet bi"(1) + vi tri thiet bi.
-    val deviceItemIndex: (String) -> Int = { id ->
-        val base = 1 + (if (room.climate != null) 1 else 0) +
-            (if (room.devices.isNotEmpty()) 1 else 0)
-        base + room.devices.indexOfFirst { it.entityId == id }
-    }
-    // Mo xong cuon giu the o DAU khung nhin (iOS: delay 100ms + scrollTo
-    // anchor .top + re-check expandedDevice — neo .center cat 2 dau khi
-    // the cao hon man hinh, fix iOS c45e206).
-    LaunchedEffect(expandedDeviceId) {
-        val id = expandedDeviceId ?: return@LaunchedEffect
-        delay(100)
-        if (expandedDeviceId != id) return@LaunchedEffect
-        val idx = deviceItemIndex(id)
-        if (idx >= 0) listState.animateScrollToItem(idx)
-    }
     // Thiet bi switch dang cho xac nhan tat (bao ve Zigbee mesh, port iOS 0e855dd).
     // (N-07b) Chieu cao sheet tinh TU MAN HINH (screenHeightDp * 0.85),
     // khong dung fillMaxHeight(0.85f): fillMaxHeight lay ti le theo
@@ -1775,47 +1768,10 @@ fun RoomSheet(
                     // 2/3/4, resize); the mo rong chiem tron dong tren.
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
-                            val expandedDev = room.devices.firstOrNull {
-                                it.entityId == expandedDeviceId
-                            }?.let {
-                                effectiveDevice(
-                                    it, deviceOverrides[it.entityId],
-                                    entityStates,
-                                )
-                            }
-                            if (expandedDev != null) {
-                                Box(
-                                    Modifier
-                                        .cardLongPressMenu { rect ->
-                                            menuDeviceKey =
-                                                expandedDev.entityId
-                                            menuDeviceAnchor = rect
-                                        },
-                                ) {
-                                DeviceRow(
-                                    expandedDev,
-                                    contactOpen = contactOpenForDevice(
-                                        expandedDev.iconKey, expandedDev.label, notifications,
-                                    ),
-                                    onToggle = { onToggle(expandedDev.entityId) },
-                                    expanded = true,
-                                    onToggleExpand = { expandedDeviceId = null },
-                                    expandedContent = {
-                                        RoomExpandedContent(
-                                            expandedDev, entityStates, expandedActions,
-                                        )
-                                    },
-                                    templateId = deviceOverrides[
-                                        expandedDeviceId
-                                    ]?.templateId,
-                                )
-                                }
-                            }
                             // Dot 3: an the hidden, them the nguoi dung
                             // them, an giu yen mo form sua.
                             val deviceItems = buildList {
                                 room.devices
-                                    .filter { it.entityId != expandedDeviceId }
                                     .filter {
                                         deviceOverrides[it.entityId]?.hidden != true
                                     }
@@ -1840,8 +1796,20 @@ fun RoomSheet(
                                 // frame dau sat chieu cao that,
                                 // sheet khong no/co giua animation mo.
                                 estimatedCardHeight = estCardH,
+                                expandedKey = expandedDeviceId,
                             ) { item ->
-                              Box {
+                              // The dang mo rong khong keo duoc nen
+                              // menu an giu gan rieng tai day.
+                              Box(
+                                if (item.key == expandedDeviceId) {
+                                    Modifier.cardLongPressMenu { rect ->
+                                        menuDeviceKey = item.key
+                                        menuDeviceAnchor = rect
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                              ) {
                                 val raw = item.device
                                 if (raw != null) {
                                     val d = effectiveDevice(
@@ -1850,14 +1818,24 @@ fun RoomSheet(
                                     )
                                     DeviceRow(
                                         d,
-                                        compact = true,
+                                        compact = raw.entityId !=
+                                            expandedDeviceId,
                                         contactOpen = contactOpenForDevice(
                                             d.iconKey, d.label, notifications,
                                         ),
                                         onToggle = { onToggle(d.entityId) },
-                                        expanded = false,
+                                        expanded = raw.entityId ==
+                                            expandedDeviceId && expandOpen,
                                         onToggleExpand = {
-                                            expandedDeviceId = raw.entityId
+                                            if (raw.entityId ==
+                                                expandedDeviceId
+                                            ) {
+                                                expandOpen = !expandOpen
+                                            } else {
+                                                expandedDeviceId =
+                                                    raw.entityId
+                                                expandOpen = true
+                                            }
                                         },
                                         expandedContent = {
                                             RoomExpandedContent(d, entityStates, expandedActions)

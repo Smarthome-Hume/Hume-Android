@@ -136,11 +136,6 @@ private fun FabMenuConfigSheet(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
-            Text(
-                "Nhập entity và chọn trạng thái cho từng chức năng.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-            )
             FabFunction.entries.forEach { func ->
                 FabFunctionConfigRow(func = func, store = store)
             }

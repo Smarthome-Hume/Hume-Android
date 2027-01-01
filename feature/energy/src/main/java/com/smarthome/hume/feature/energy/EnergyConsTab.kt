@@ -216,11 +216,9 @@ private fun consCustomizeInfo(
                         "sensor.grid_import_billing",
                     ),
                 ),
-                note = "Danh sách thiết bị trong thẻ tự khám phá từ các sensor công suất/năng lượng trên Home Assistant. Hai entity dưới đây là nguồn tính giá điện cho thẻ.",
             )
         else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
             name = "Pin thiết bị yếu", iconKey = "plug", kind = "section",
-            note = "Thẻ tự khám phá mọi sensor pin thiết bị trên Home Assistant và chỉ hiện thiết bị pin yếu — không có entity đơn để gắn.",
         )
     }
 }

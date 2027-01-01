@@ -505,8 +505,6 @@ fun MeScreen(
             title = { Text("Đổi avatar") },
             text = {
                 Column {
-                    Text("Chọn ảnh, video ngắn dưới 1 phút, hoặc dùng video Jolly có sẵn.")
-                    Spacer(Modifier.height(4.dp))
                     @Composable
                     fun Opt(label: String, onPick: () -> Unit) {
                         TextButton(
@@ -794,12 +792,6 @@ private fun FontPickerSheet(
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Font từ Google Fonts — chọn để tải về và áp dụng. Font có dấu ✓ hỗ trợ tiếng Việt.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
             M3ETextField(
@@ -1427,11 +1419,6 @@ private fun RoomManagementCard(onOpen: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
-                Text(
-                    "Thêm/sửa/xoá phòng và thiết bị",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
             }
             MsIcon(
                 com.smarthome.hume.core.ui.components.Ms.chevron_right,
@@ -1461,6 +1448,5 @@ private fun meCustomizeInfo(
     }
     return com.smarthome.hume.core.ui.components.CardCustomizeInfo(
         name = name, iconKey = iconKey, kind = "section",
-        note = "Thẻ cài đặt của app — nội dung sửa trực tiếp trong thẻ, không gắn entity Home Assistant.",
     )
 }

@@ -116,7 +116,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                 )
                 Text(
                     if (settings.hasApiKey) "Đã lưu API key · ${settings.provider.label}"
-                    else "Chưa cấu hình — gợi ý dùng luật có sẵn",
+                    else "Chưa cấu hình",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,

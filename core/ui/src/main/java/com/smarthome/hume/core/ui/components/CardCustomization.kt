@@ -584,9 +584,6 @@ fun CardEditSheet(
     onRestore: (() -> Unit)? = null,
     /** Mo thu vien mau cho chinh the nay (iOS menu "Doi mau the"). */
     onChangeTemplate: (() -> Unit)? = null,
-    /** Ghi chu dau form (iOS CardCustomizeInfo.note): the tu kham
-     * pha/cai dat khong co entity don thi noi ro co che. */
-    note: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     // Khóa state theo nội dung đầu vào: caller recompose với list mới
@@ -631,18 +628,6 @@ fun CardEditSheet(
             }
         },
     ) {
-        if (!note.isNullOrBlank()) {
-            Text(
-                note,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.BodySmall.fontSize,
-                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                ),
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-        }
         CardCustomSectionCard(title = "Tên") {
             M3ETextField(
                 value = name,
@@ -1002,17 +987,6 @@ fun TemplateLibrarySheet(
                             color = cs.primary,
                         )
                     }
-                }
-                if (template.desc.isNotEmpty()) {
-                    Text(
-                        template.desc,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = M3ETokens.Text.BodySmall.fontSize,
-                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                        ),
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
                 }
             }
             Spacer(Modifier.height(16.dp))
