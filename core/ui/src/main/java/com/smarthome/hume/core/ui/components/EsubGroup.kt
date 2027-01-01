@@ -115,7 +115,7 @@ fun EsubGroup(
             .background(MaterialTheme.colorScheme.surfaceContainer)
             // Tong chieu cao chuan 48dp (iOS v106 controlSize .large):
             // min 48dp — noi dung lon hon (font scale) thi tu gian.
-            .heightIn(min = M3ETokens.Height.EsubGroup)
+            .height(M3ETokens.Height.EsubGroup)
             .padding(M3ETokens.Spacing.Xs)
             .selectableGroup(),
     ) {
