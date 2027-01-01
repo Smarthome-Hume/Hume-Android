@@ -120,123 +120,33 @@ fun RoomGrid(
     onToggleLights: ((List<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // A4 + v111 (iOS v107-v111): keo-tha sap xep the phong (giu nhac len
-    // scale 1.03, bam ngon 1:1, the khac ne muot, luu khi tha) + mat do
-    // hang tu do bang pinch 2/3/4 cot. Thu tu + mat do luu SharedPreferences.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("hume_room_grid", 0) }
-    var columns by remember {
-        mutableIntStateOf(prefs.getInt("columns", 2).coerceIn(2, 4))
-    }
-    var order by remember(rooms.map { it.key }) {
-        val saved = prefs.getString("order", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
-        mutableStateOf(
-            rooms.sortedBy { r -> saved.indexOf(r.key).let { if (it < 0) Int.MAX_VALUE else it } }
-        )
-    }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    var cellSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
-    val haptic = rememberHaptic()
-    // Pinch mat do da bo: detectTransformGestures nuot cuon doc khu
-    // phong (user bao 16:17). Mat do giu theo prefs, mac dinh 2 cot.
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
-    ) {
-        order.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
-                row.forEach { room ->
-                    val isDrag = dragKey == room.key
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .onGloballyPositioned {
-                                cellSize = androidx.compose.ui.geometry.Size(
-                                    it.size.width.toFloat(), it.size.height.toFloat(),
-                                )
-                            }
-                            .graphicsLayer {
-                                if (isDrag) {
-                                    translationX = dragOffset.x
-                                    translationY = dragOffset.y
-                                    scaleX = 1.03f
-                                    scaleY = 1.03f
-                                    shadowElevation = 24f
-                                }
-                            }
-                            .pointerInput(room.key) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        dragKey = room.key
-                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
-                                        haptic()
-                                    },
-                                    onDragEnd = {
-                                        prefs.edit().putString(
-                                            "order", order.joinToString(",") { it.key },
-                                        ).apply()
-                                        dragKey = null
-                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
-                                    },
-                                    onDragCancel = {
-                                        dragKey = null
-                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffset += amount
-                                        if (cellSize.width > 0f) {
-                                            val from = order.indexOfFirst { it.key == room.key }
-                                            val colShift = kotlin.math.round(
-                                                dragOffset.x / cellSize.width,
-                                            ).toInt()
-                                            val rowShift = kotlin.math.round(
-                                                dragOffset.y / cellSize.height,
-                                            ).toInt()
-                                            val to = (from + rowShift * columns + colShift)
-                                                .coerceIn(0, order.lastIndex)
-                                            if (to != from) {
-                                                val list = order.toMutableList()
-                                                val moved = list.removeAt(from)
-                                                list.add(to, moved)
-                                                order = list
-                                                dragOffset -= androidx.compose.ui.geometry.Offset(
-                                                    colShift * cellSize.width,
-                                                    rowShift * cellSize.height,
-                                                )
-                                                haptic()
-                                            }
-                                        }
-                                    },
-                                )
-                            },
-                    ) {
-                        RoomCard(
-                            room = room,
-                            onOpen = { if (dragKey == null) onRoom(room) },
-                            onToggleLight = {
-                                val ids = room.devices.filter {
-                                    it.entityId.startsWith("light.")
-                                }.map { it.entityId }
-                                if (ids.isNotEmpty()) {
-                                    if (onToggleLights != null) {
-                                        onToggleLights(ids)
-                                    } else {
-                                        room.devices.filter {
-                                            it.entityId.startsWith("light.") &&
-                                                it.isOn == room.lightOn
-                                        }.forEach { onToggleLight(it.entityId) }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+    // v111: DragCardGrid dung chung (keo-tha + mat do 2/3/4 + resize).
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = rooms,
+        surfaceKey = "home_rooms",
+        keyOf = { it.key },
+        modifier = modifier,
+    ) { room ->
+        RoomCard(
+            room = room,
+            onOpen = { onRoom(room) },
+            onToggleLight = {
+                val ids = room.devices.filter {
+                    it.entityId.startsWith("light.")
+                }.map { it.entityId }
+                if (ids.isNotEmpty()) {
+                    if (onToggleLights != null) {
+                        onToggleLights(ids)
+                    } else {
+                        room.devices.filter {
+                            it.entityId.startsWith("light.") &&
+                                it.isOn == room.lightOn
+                        }.forEach { onToggleLight(it.entityId) }
                     }
                 }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

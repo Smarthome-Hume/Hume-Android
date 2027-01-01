@@ -408,18 +408,13 @@ private fun RecCard(
 
 @Composable
 private fun SensorGrid(sensors: List<SensorUi>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        sensors.chunked(2).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                row.forEach { s ->
-                    SensorCard(s, Modifier.weight(1f))
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+    // v111: keo-tha + mat do 2/3/4 nhu the phong.
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = sensors,
+        surfaceKey = "security_sensors",
+        keyOf = { it.entityId },
+    ) { s ->
+        SensorCard(s, Modifier.fillMaxWidth())
     }
 }
 
