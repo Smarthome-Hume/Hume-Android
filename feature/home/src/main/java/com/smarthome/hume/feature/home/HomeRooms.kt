@@ -634,7 +634,26 @@ fun RoomSheet(
                             modifier = Modifier.padding(top = M3ETokens.RoomSheet.DevicesTitleGap),
                         )
                     }
-                    items(room.devices, key = { it.entityId }) { d ->
+                    // A9 (iOS v107/v108): thiet bi luoi 2/dong, cell le
+                    // full-width, the mo rong chiem tron dong.
+                    val deviceRows = buildList {
+                        var i = 0
+                        while (i < room.devices.size) {
+                            val d = room.devices[i]
+                            if (expandedDeviceId == d.entityId || i + 1 >= room.devices.size) {
+                                add(listOf(d)); i += 1
+                            } else {
+                                add(listOf(d, room.devices[i + 1])); i += 2
+                            }
+                        }
+                    }
+                    items(deviceRows, key = { row -> row.joinToString("|") { it.entityId } }) { row ->
+                      Row(
+                        horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap),
+                        modifier = Modifier.fillMaxWidth(),
+                      ) {
+                       row.forEach { d ->
+                        Box(Modifier.weight(1f)) {
                         DeviceRow(
                             d,
                             contactOpen = contactOpenForDevice(d.iconKey, d.label, notifications),
@@ -650,6 +669,9 @@ fun RoomSheet(
                                 RoomExpandedContent(d, entityStates, expandedActions)
                             },
                         )
+                        }
+                       }
+                      }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
