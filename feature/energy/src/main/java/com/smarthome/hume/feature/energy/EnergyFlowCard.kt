@@ -59,6 +59,7 @@ import com.smarthome.hume.core.model.EnergyFlowState
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
+import com.smarthome.hume.core.ui.components.RippleDot
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3EMotion
@@ -203,11 +204,11 @@ fun EnergyFlowCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = M3ETokens.Spacing.Xs),
                     ) {
-                        Box(
-                            Modifier
-                                .size(M3ETokens.Spacing.Sm)
-                                .clip(CircleShape)
-                                .background(statusColor),
+                        // A17+v111: ripple 3 vong, toc do theo cong suat.
+                        RippleDot(
+                            color = statusColor,
+                            throughputW = kotlin.math.abs(flow.consKw) * 1000.0,
+                            dotSize = M3ETokens.Spacing.Sm,
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(

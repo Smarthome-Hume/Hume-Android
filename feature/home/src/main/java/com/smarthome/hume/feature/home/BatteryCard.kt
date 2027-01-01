@@ -34,6 +34,7 @@ import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.OvershootNumber
+import com.smarthome.hume.core.ui.components.borderBeam
 import com.smarthome.hume.core.ui.components.WavyBatteryBar
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
@@ -70,10 +71,18 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
     // tu chon so. Tong chieu cao sau fix (tinh tu code): NGHI 173.3dp,
     // SAC/XA 230.1dp = iOS (20 pad + 48 + 10 + 26.6 pill + [2 + 54.9 gio
     // lon] + 10 + 14 bar + 10 + 14.6 legend + 20 pad).
+    // A5 border beam: SOC duoi du tru tertiary 170 do/s (uu tien), dang
+    // sac primary 85 do/s, binh thuong tat.
+    val lowSoc = soc < reserve
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
         contentPadding = M3ETokens.Spacing.Xl,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().borderBeam(
+            active = lowSoc || battery.isCharging,
+            color = if (lowSoc) cs.tertiary else cs.primary,
+            cornerRadius = M3ETokens.Corner.CardLarge,
+            degreesPerSecond = if (lowSoc) 170f else 85f,
+        ),
         onClick = onClick,
     ) {
         // Hang 1: title + tron icon pin (layout anh mau, mau M3E)

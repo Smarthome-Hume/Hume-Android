@@ -483,7 +483,14 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
     Box(
         modifier
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-            .background(cardBg),
+            .background(cardBg)
+            // A5: bao dong khoi/ro nuoc beam tertiary 170 do/s.
+            .com.smarthome.hume.core.ui.components.borderBeam(
+                active = on && s.warn,
+                color = cs.tertiary,
+                cornerRadius = M3ETokens.Corner.Card,
+                degreesPerSecond = 170f,
+            ),
     ) {
         // Layout 2 hang:
         // - Hang 1: [icon tron 44.dp | ten ellipsis] — ten dai thi an
