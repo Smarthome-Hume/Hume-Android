@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,8 +38,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -429,7 +433,10 @@ private fun FlowArea(
             // (ha chieu cao node Pin, node cao nhat).
             Spacer(Modifier.height(4.dp))
             // demo .flsocbar i{transition:width .6s ease}
-            val socFrac by animateFloatAsState(
+            // State (khong delegate): doc trong drawBehind cua thanh SOC.
+            // Mau capture o composition (CompositionLocal khong doc trong draw).
+            val socBarColor = LocalHumeExtraColors.current.success
+            val socFrac = animateFloatAsState(
                 targetValue = (soc / 100).toFloat().coerceIn(0f, 1f),
                 animationSpec = tween(600),
                 label = "flSoc",
@@ -443,10 +450,16 @@ private fun FlowArea(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(socFrac)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(LocalHumeExtraColors.current.success),
+                        .fillMaxSize()
+                        .drawBehind {
+                            val f = socFrac.value.coerceIn(0f, 1f)
+                            drawRoundRect(
+                                color = socBarColor,
+                                topLeft = Offset.Zero,
+                                size = Size(size.width * f, size.height),
+                                cornerRadius = CornerRadius(size.height / 2f),
+                            )
+                        },
                 )
             }
         }
@@ -517,16 +530,17 @@ private fun FlowArea(
                         pingPhase.snapTo((pingPhase.value + dt / periodSec) % 1f)
                     }
                 }
-                val pingT = (pingPhase.value / 0.8f).coerceIn(0f, 1f)
-                val pScale = 1f + 0.9f * pingT
-                val pAlpha = 0.7f * (1f - pingT)
+                // pingPhase doc TRONG graphicsLayer: doc o composition cu
+                // lam hub recompose moi frame (vong snapTo vo han).
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            val pingT = (pingPhase.value / 0.8f).coerceIn(0f, 1f)
+                            val pScale = 1f + 0.9f * pingT
                             scaleX = pScale
                             scaleY = pScale
-                            alpha = pAlpha
+                            alpha = 0.7f * (1f - pingT)
                         }
                         .border(M3ETokens.Border.Medium, primary, CircleShape),
                 )
@@ -861,29 +875,46 @@ private fun SegBar(
     }
     Column {
         // Thanh segment: cac doan mau dam/nhat theo gia tri, gap 2dp, min-width tuong duong 8px
-        Row(
+        // State tung doan, ve ca thanh trong drawBehind: weight(frac) cu
+        // recompose+relayout ca Row moi frame. Hinh hoc giu nguyen cong
+        // thuc Row weight: khe 2dp tru truoc, phan con lai chia theo
+        // max(frac, 0.001)/tong, bo tron nua chieu cao tung doan.
+        val fracStates = mutableListOf<State<Float>>()
+        for ((_, kw) in items) {
+            fracStates.add(
+                animateFloatAsState(
+                    targetValue = (kw / safeTotal).toFloat().coerceIn(0f, 1f),
+                    animationSpec = tween(800, easing = M3EMotion.emphasized),
+                    label = "segFrac",
+                ),
+            )
+        }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(M3ETokens.Spacing.Xs)
                 .clip(CircleShape)
-                .background(cs.surfaceContainerHigh),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items.forEach { (_, kw) ->
-                val frac by animateFloatAsState(
-                    targetValue = (kw / safeTotal).toFloat().coerceIn(0f, 1f),
-                    animationSpec = tween(800, easing = M3EMotion.emphasized),
-                    label = "segFrac",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(frac.coerceAtLeast(0.001f))
-                        .height(M3ETokens.Spacing.Xs)
-                        .clip(CircleShape)
-                        .background(segColor(kw)),
-                )
-            }
-        }
+                .background(cs.surfaceContainerHigh)
+                .drawBehind {
+                    if (items.isEmpty()) return@drawBehind
+                    val gap = 2.dp.toPx()
+                    val avail = (size.width - gap * (items.size - 1))
+                        .coerceAtLeast(0f)
+                    val weights = fracStates.map { it.value.coerceAtLeast(0.001f) }
+                    val sumW = weights.sum().coerceAtLeast(0.001f)
+                    var x = 0f
+                    items.forEachIndexed { i, (_, kw) ->
+                        val w = avail * weights[i] / sumW
+                        drawRoundRect(
+                            color = segColor(kw),
+                            topLeft = Offset(x, 0f),
+                            size = Size(w, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f),
+                        )
+                        x += w + gap
+                    }
+                },
+        )
         // Legend: chi ten, khong cham mau.
         // (A15, iOS v104) Moi nhan 1 o rong bang nhau + khe 8dp de khong
         // nhan nao bi nen duoi chieu rong noi tai (CB2 tung bi cat "C...").

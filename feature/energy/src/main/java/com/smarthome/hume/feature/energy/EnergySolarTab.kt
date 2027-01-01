@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,11 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -406,7 +411,8 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         }
         Spacer(Modifier.height(M3ETokens.Spacing.Sm))
         // demo .socbar2 i{transition:width .8s}
-        val socFrac by animateFloatAsState(
+        // State (khong delegate): doc trong drawBehind cua thanh SOC.
+        val socFrac = animateFloatAsState(
             targetValue = (state.battery.soc / 100).toFloat().coerceIn(0f, 1f),
             animationSpec = tween(800),
             label = "socBar",
@@ -420,10 +426,16 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(socFrac)
-                    .height(M3ETokens.Spacing.Sm)
-                    .clip(CircleShape)
-                    .background(extra.success),
+                    .fillMaxSize()
+                    .drawBehind {
+                        val f = socFrac.value.coerceIn(0f, 1f)
+                        drawRoundRect(
+                            color = extra.success,
+                            topLeft = Offset.Zero,
+                            size = Size(size.width * f, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f),
+                        )
+                    },
             )
         }
         // Khe SOC bar->MiniBox 14->12dp = 0,70 x title 17 (Ratio.SectionGap).
@@ -547,7 +559,9 @@ private fun Expander(
     content: @Composable () -> Unit,
 ) {
     // Chevron: transition transform .4s spring (demo .exph .chev)
-    val chev by animateFloatAsState(
+    // State (khong delegate): doc trong graphicsLayer — delegate cu lam
+    // ca Expander (ke ca content mo) recompose moi frame xoay chevron.
+    val chev = animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(400, easing = M3EMotion.spring),
         label = "expChev",
@@ -629,7 +643,7 @@ private fun Expander(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(M3ETokens.Icon.Chevron)
-                        .rotate(chev),
+                        .graphicsLayer { rotationZ = chev.value },
                 )
             }
         }

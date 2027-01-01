@@ -137,11 +137,14 @@ fun NumberFlowText(
         }
     }
 
+    val tnumStyle = remember(style) {
+        style.copy(fontFeatureSettings = "tnum")
+    }
     Text(
         text = format(
             if (reduceMotion) value else anim.value.toDouble(),
         ),
-        style = style.copy(fontFeatureSettings = "tnum"),
+        style = tnumStyle,
         color = color,
         fontWeight = fontWeight,
         maxLines = 1,

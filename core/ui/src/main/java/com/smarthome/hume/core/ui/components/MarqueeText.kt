@@ -111,12 +111,12 @@ fun MarqueeText(
                 rightFadeOn = overflow && value < max
             }
     }
-    val leftFade by animateFloatAsState(
+    val leftFade = animateFloatAsState(
         targetValue = if (leftFadeOn) 1f else 0f,
         animationSpec = tween(250, easing = FastOutSlowInEasing),
         label = "marqueeLeftFade",
     )
-    val rightFade by animateFloatAsState(
+    val rightFade = animateFloatAsState(
         targetValue = if (rightFadeOn) 1f else 0f,
         animationSpec = tween(250, easing = FastOutSlowInEasing),
         label = "marqueeRightFade",
@@ -167,12 +167,12 @@ fun MarqueeText(
                         val fadeW = minOf(fadeWidthPx, size.width / 2f)
                         if (fadeW <= 0f) return@drawWithContent
                         val clear = fc.copy(alpha = 0f)
-                        if (leftFade > 0.01f) {
+                        if (leftFade.value > 0.01f) {
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     colors = listOf(
                                         fc.copy(
-                                            alpha = fc.alpha * leftFade,
+                                            alpha = fc.alpha * leftFade.value,
                                         ),
                                         clear,
                                     ),
@@ -183,13 +183,13 @@ fun MarqueeText(
                                 size = Size(fadeW, size.height),
                             )
                         }
-                        if (rightFade > 0.01f) {
+                        if (rightFade.value > 0.01f) {
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     colors = listOf(
                                         clear,
                                         fc.copy(
-                                            alpha = fc.alpha * rightFade,
+                                            alpha = fc.alpha * rightFade.value,
                                         ),
                                     ),
                                     startX = size.width - fadeW,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +77,6 @@ fun EsubGroup(
     hapticOnSelect: Boolean = true,
 ) {
     val pill = RoundedCornerShape(M3ETokens.Corner.Pill)
-    val density = LocalDensity.current
     val haptic = rememberHaptic()
     // Bounds tung o (px, toa do trong Box chua) de pill truot toi dung o.
     var itemBounds by remember(items.size) {
@@ -130,8 +129,15 @@ fun EsubGroup(
                             pillY.value.roundToInt(),
                         )
                     }
-                    .width(with(density) { pillW.value.toDp() })
-                    .height(with(density) { pillH.value.toDp() })
+                    // Doc pillW/H trong layout phase: doc trong composition
+                    // (width/height dp) recompose + relayout ca segment moi
+                    // frame pill truot.
+                    .layout { measurable, _ ->
+                        val w = pillW.value.roundToInt().coerceAtLeast(0)
+                        val h = pillH.value.roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(Constraints.fixed(w, h))
+                        layout(w, h) { placeable.place(0, 0) }
+                    }
                     .clip(pill)
                     .background(MaterialTheme.colorScheme.primaryContainer),
             )
@@ -148,7 +154,7 @@ fun EsubGroup(
                 val isSel = i == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
-                val scale by animateFloatAsState(
+                val scale = animateFloatAsState(
                     targetValue = if (pressed) 0.94f else 1f,
                     animationSpec = M3EMotion.snappy(),
                     label = "esubPress$i",
@@ -158,7 +164,7 @@ fun EsubGroup(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .graphicsLayer(scaleX = scale, scaleY = scale)
+                        .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                         .clip(pill)
                         .onGloballyPositioned { coords ->
                             val bounds = ItemBounds(

@@ -30,6 +30,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -112,7 +115,7 @@ fun AvatarViewerOverlay(
     }
     // Scrim fade-in mem thay vi pop 0.55 ngay frame dau.
     var scrimOn by remember { mutableStateOf(false) }
-    val scrimAlpha by animateFloatAsState(
+    val scrimAlpha = animateFloatAsState(
         targetValue = if (closing) 0f else if (scrimOn) 0.55f else 0f,
         animationSpec = tween(250, easing = M3EMotion.emphasized),
         label = "scrim",
@@ -156,20 +159,16 @@ fun AvatarViewerOverlay(
         }
     }
 
-    // Ve hinh tron tai vi tri animate (doi window -> local cua overlay)
-    val r = rectAnim.value
+    // rectAnim doc trong offset/layout phase (ban cu doc composition ->
+    // recompose viewer + AsyncImage moi frame spring phong to/thu nho).
     val origin = overlayRect?.topLeft ?: Offset.Zero
-    val localOffset = IntOffset(
-        (r.left - origin.x).roundToInt(),
-        (r.top - origin.y).roundToInt(),
-    )
-    val rectSize = with(density) { r.width.toDp() }
+    val scrimColor = MaterialTheme.colorScheme.background
 
     Box(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { overlayRect = it.boundsInWindow() }
-            .background(MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha))
+            .drawBehind { drawRect(scrimColor.copy(alpha = scrimAlpha.value)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -180,8 +179,21 @@ fun AvatarViewerOverlay(
         // de khong nhay mat avatar khi mo viewer.
         Box(
                 Modifier
-                    .offset { localOffset }
-                    .size(rectSize)
+                    .offset {
+                        val r = rectAnim.value
+                        IntOffset(
+                            (r.left - origin.x).roundToInt(),
+                            (r.top - origin.y).roundToInt(),
+                        )
+                    }
+                    .layout { measurable, _ ->
+                        val side = rectAnim.value.width.roundToInt()
+                            .coerceAtLeast(0)
+                        val placeable = measurable.measure(
+                            Constraints.fixed(side, side),
+                        )
+                        layout(side, side) { placeable.place(0, 0) }
+                    }
                     // B-13: shadow 28dp -> Shadow.Avatar; border 1dp -> Border.Thin.
                     // fontSize ti le 0.4x rectSize TUYET DOI KHONG DUNG (dung thiet ke).
                     .shadow(M3ETokens.Shadow.Avatar, CircleShape)
@@ -206,7 +218,7 @@ fun AvatarViewerOverlay(
                     )
                     else -> Text(
                         name.trim().firstOrNull()?.uppercase() ?: "?",
-                        fontSize = (rectSize.value * 0.4f).sp,
+                        fontSize = with(density) { (circlePx * 0.4f).toSp() },
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.9f),
                     )

@@ -57,15 +57,17 @@ fun Modifier.pressMorphCard(
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // Doc scale trong graphicsLayer lambda -> chi invalidate draw,
-    // khong recompose moi frame (fix 2026-09-30). Radius giu nguyen
-    // (transient 450ms khi nhan, clip khong lambda duoc).
+    // Doc scale + radius trong graphicsLayer lambda -> chi invalidate
+    // layer/draw, khong recompose/relayout moi frame (scale fix
+    // 2026-09-30; radius truoc day delegate doc trong composition nen
+    // ca the recompose suot 450ms nhan). Shape+clip trong layer cho
+    // cung ket qua clip nhu Modifier.clip(RoundedCornerShape(radius)).
     val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = tween(300, easing = M3EMotion.spring),
         label = "pmScale",
     )
-    val radius by animateDpAsState(
+    val radius = animateDpAsState(
         targetValue = if (pressed) pressedCorner else corner,
         animationSpec = tween(450, easing = M3EMotion.spring),
         label = "pmRadius",
@@ -74,8 +76,9 @@ fun Modifier.pressMorphCard(
         .graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
+            shape = RoundedCornerShape(radius.value)
+            clip = true
         }
-        .clip(RoundedCornerShape(radius))
         .clickable(
             interactionSource = interaction,
             indication = null,

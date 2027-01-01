@@ -8,7 +8,6 @@ import android.view.View
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -68,7 +67,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.key
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.clip
@@ -260,7 +264,38 @@ fun M3ERootScreen(
                         onOpenBrief = { briefOpen = true },
                     ),
             ) {
-                when (navItems[selected].tab) {
+                // Tab keep-alive nhu TabView iOS: ban cu when(selected) huy
+                // trang cu + compose lai toan bo trang moi (entrance/NumberFlow
+                // chay lai, LazyColumn mat vi tri) moi lan chuyen tab = khựng
+                // ro nhat. Tab da mo giu composition; tab an bo qua draw +
+                // chan touch/semantics, chi tab chon ve. Watched set theo tab
+                // dang mo (setActiveTab) nen du lieu tab an khong tick day du.
+                var visitedTabs by remember { mutableStateOf(setOf(selected)) }
+                val visitedNow = visitedTabs + selected
+                androidx.compose.runtime.LaunchedEffect(selected) {
+                    visitedTabs = visitedNow
+                }
+                navItems.forEachIndexed { tabIndex, navItem ->
+                    val isActiveTab = tabIndex == selected
+                    // Security ngoai le: giu song la MJPEG/snapshot camera
+                    // stream ngam khi an tab; dispose nhu cu khi roi tab.
+                    if (tabIndex !in visitedNow ||
+                        (navItem.tab == HumeTab.Security && !isActiveTab)
+                    ) {
+                        return@forEachIndexed
+                    }
+                    key(navItem.tab) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(if (isActiveTab) 1f else 0f)
+                            .drawWithContent { if (isActiveTab) drawContent() }
+                            .then(
+                                if (isActiveTab) Modifier
+                                else Modifier.clearAndSetSemantics { },
+                            ),
+                    ) {
+                when (navItem.tab) {
                     HumeTab.Home -> HomeScreen(
                         onOpenSecurity = { selected = 2 },
                         onOpenEnergy = { selected = 1 },
@@ -357,6 +392,23 @@ fun M3ERootScreen(
                         roomStore = roomStoreAdapter,
                         pickerEntities = pickerEntities,
                     )
+                }
+                    if (!isActiveTab) {
+                        // Chan touch roi xuong tab an o vung trang chon khong
+                        // tieu thu (nen trong suot).
+                        Box(
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent().changes
+                                            .forEach { it.consume() }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    }
+                    }
                 }
             }
             } // CompositionLocalProvider(LocalContentColor)
@@ -665,8 +717,17 @@ private fun M3ENavBar(
             },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Weight press/neighbor doc trong measure phase cua Layout duoi:
+        // Row+weight delegate cu recompose ca 4 item (icon+chu) moi frame
+        // 500ms moi lan nhan navbar.
+        val navWeights = navItems.mapIndexed { i, _ ->
+            animateFloatAsState(
+                targetValue = np.weightFor(i),
+                animationSpec = tween(500, easing = M3EMotion.spring),
+                label = "navW$i",
+            )
+        }
+        Layout(
             modifier = Modifier
                 // Bo shadow (2026-10-01): user "bo het shadow cho dong nhat".
                 .clip(pill)
@@ -694,29 +755,18 @@ private fun M3ENavBar(
                 // khe tren/duoi = 6 + 4 = 10dp = khe canh. Chieu cao
                 // navbar 86 -> 78dp. Padding ngang giu 10dp.
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
+            content = {
             navItems.forEachIndexed { i, item ->
                 val isSel = i == selected
                 val pressed = np.pressedIndex == i
-                // Selected flex-grow + neighbor shrink, mo phong .navit flex-grow transition
-                val weight by animateFloatAsState(
-                    targetValue = np.weightFor(i),
-                    animationSpec = tween(500, easing = M3EMotion.spring),
-                    label = "navW$i",
-                )
-                val iconSize by animateDpAsState(
-                    targetValue = if (isSel) M3ETokens.Navbar.IconSelected else M3ETokens.Icon.Standard,
-                    animationSpec = tween(300, easing = M3EMotion.spring),
-                    label = "navI$i",
-                )
                 // Pill active chi om icon: hien/spring theo chon, an khi khong chon
                 val pillOn = isSel || pressed
-                val pillScale by animateFloatAsState(
+                val pillScale = animateFloatAsState(
                     targetValue = if (pillOn) 1f else 0.45f,
                     animationSpec = tween(450, easing = M3EMotion.spring),
                     label = "navP$i",
                 )
-                val pillAlpha by animateFloatAsState(
+                val pillAlpha = animateFloatAsState(
                     targetValue = if (pillOn) 1f else 0f,
                     animationSpec = tween(250),
                     label = "navPA$i",
@@ -724,7 +774,6 @@ private fun M3ENavBar(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .weight(weight)
                         // Semantics tab nhu TabView native iOS: TalkBack doc
                         // ten + trang thai chon, kich hoat duoc bang
                         // accessibility click (pointerInput khong tu co).
@@ -762,9 +811,9 @@ private fun M3ENavBar(
                         Box(
                             modifier = Modifier
                                 .graphicsLayer {
-                                    scaleX = pillScale
-                                    scaleY = pillScale
-                                    alpha = pillAlpha
+                                    scaleX = pillScale.value
+                                    scaleY = pillScale.value
+                                    alpha = pillAlpha.value
                                 }
                                 .matchParentSize()
                                 .clip(RoundedCornerShape(percent = 50))
@@ -785,7 +834,9 @@ private fun M3ENavBar(
                                 tint = if (isSel) cs.onPrimaryContainer
                                 else cs.onSurfaceVariant,
                                 filled = isSel,
-                                modifier = Modifier.size(iconSize),
+                                // IconSelected == Standard (24dp): animateDp cu la no-op
+                                // nhung van recompose moi frame; co dinh 24dp.
+                                modifier = Modifier.size(M3ETokens.Icon.Standard),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -806,6 +857,29 @@ private fun M3ENavBar(
                             )
                         }
                     }
+                }
+            }
+            },
+        ) { measurables, constraints ->
+            val totalWeight = navWeights.sumOf { it.value.toDouble() }
+                .toFloat().coerceAtLeast(0.01f)
+            val widths = navWeights.map {
+                (constraints.maxWidth * it.value / totalWeight).roundToInt()
+            }
+            val placeables = measurables.mapIndexed { i, measurable ->
+                measurable.measure(
+                    Constraints(
+                        minWidth = widths[i], maxWidth = widths[i],
+                        minHeight = 0, maxHeight = constraints.maxHeight,
+                    ),
+                )
+            }
+            val height = placeables.maxOfOrNull { it.height } ?: 0
+            layout(constraints.maxWidth, height) {
+                var x = 0
+                placeables.forEachIndexed { i, placeable ->
+                    placeable.place(x, (height - placeable.height) / 2)
+                    x += widths[i]
                 }
             }
         }

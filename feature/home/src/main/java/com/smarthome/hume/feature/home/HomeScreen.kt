@@ -655,7 +655,7 @@ private fun BoxScope.MorphLoaderIndicator(
     val alpha = if (isRefreshing) 1f else (pull * 3f).coerceIn(0f, 1f)
     if (alpha <= 0f && !isRefreshing) return
     val t = rememberInfiniteTransition(label = "morph")
-    val f by t.animateFloat(
+    val f = t.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -672,9 +672,12 @@ private fun BoxScope.MorphLoaderIndicator(
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
+                shape = RoundedCornerShape(
+                    percent = (32 + (28 * f.value)).toInt(),
+                )
+                clip = true
             }
             .size(34.dp)
-            .clip(RoundedCornerShape(percent = (32 + (28 * f)).toInt()))
             .background(MaterialTheme.colorScheme.primary),
     )
 }

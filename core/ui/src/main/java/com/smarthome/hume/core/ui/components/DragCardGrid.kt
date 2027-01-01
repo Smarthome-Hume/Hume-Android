@@ -211,7 +211,9 @@ fun <T> DragCardGrid(
     // lam goc luoi troi tren man hinh; tam dich phai bu do troi do,
     // khong thi the dap vuot 1 hang (emulator 18:01).
     var dragGridOriginStart by remember { mutableStateOf(Offset.Zero) }
-    var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+    // frames chi doc trong cu chi/menu/click: ref thuong, ghi state o day
+    // lam ca luoi recompose them 1 lan moi lan o dich doi (keo/sap xep).
+    val framesRef = remember { object { var v: Map<String, Rect> = emptyMap() } }
     // Chieu cao tu nhien tung the theo key (do that, khong dung
     // IntrinsicSize - crash voi BoxWithConstraints/marquee). Cao hang
     // = the cao nhat hang suy ra tu map nay. Truoc day rowHeights theo
@@ -302,6 +304,11 @@ fun <T> DragCardGrid(
     // hen khong mo menu. Lech <=10dp thi chua qua nguong sap xep
     // lai 14dp nen rows chua doi; van khoi phuc snapshot cho chac
     // va khong persist.
+    // Goc luoi: ref thuong cap nhat moi layout (cuon trang doi positionInWindow
+    // tung frame — ghi state o day recompose ca luoi tung frame cuon, goc khựng
+    // cuon qua vung the). State mirror chi ghi khi dang keo (fingerCenter/
+    // autoscroll can invalidate layer theo do troi goc); neo menu/click doc ref.
+    val gridOriginRef = remember { object { var v: Offset = Offset.Zero } }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     val currentOnCardEditMenu by rememberUpdatedState(onCardEditMenu)
     val currentOnCardEditMenuAnchored by
@@ -331,29 +338,29 @@ fun <T> DragCardGrid(
                 currentTemplateKindOf?.invoke(key) != null
             ) {
                 // The muc: luoi tu mo menu doi mau neo dung the.
-                val frame = frames[key]
+                val frame = framesRef.v[key]
                 templateMenuAnchor = if (frame != null) {
                     Rect(
-                        frame.left + gridOrigin.x,
-                        frame.top + gridOrigin.y,
-                        frame.right + gridOrigin.x,
-                        frame.bottom + gridOrigin.y,
+                        frame.left + gridOriginRef.v.x,
+                        frame.top + gridOriginRef.v.y,
+                        frame.right + gridOriginRef.v.x,
+                        frame.bottom + gridOriginRef.v.y,
                     )
                 } else {
-                    Rect(gridOrigin.x, gridOrigin.y, gridOrigin.x, gridOrigin.y)
+                    Rect(gridOriginRef.v.x, gridOriginRef.v.y, gridOriginRef.v.x, gridOriginRef.v.y)
                 }
                 templateMenuKey = key
             } else if (anchored != null) {
-                val frame = frames[key]
+                val frame = framesRef.v[key]
                 val rect = if (frame != null) {
                     Rect(
-                        frame.left + gridOrigin.x,
-                        frame.top + gridOrigin.y,
-                        frame.right + gridOrigin.x,
-                        frame.bottom + gridOrigin.y,
+                        frame.left + gridOriginRef.v.x,
+                        frame.top + gridOriginRef.v.y,
+                        frame.right + gridOriginRef.v.x,
+                        frame.bottom + gridOriginRef.v.y,
                     )
                 } else {
-                    Rect(gridOrigin.x, gridOrigin.y, gridOrigin.x, gridOrigin.y)
+                    Rect(gridOriginRef.v.x, gridOriginRef.v.y, gridOriginRef.v.x, gridOriginRef.v.y)
                 }
                 anchored(key, rect)
             } else {
@@ -472,7 +479,7 @@ fun <T> DragCardGrid(
         }
     }
     val targetHeightPx = targetRects.values.maxOfOrNull { it.bottom } ?: 0f
-    LaunchedEffect(targetRects) { frames = targetRects }
+    framesRef.v = targetRects
     // Chieu cao luoi spring theo dich (hang them/bot, co/gian).
     // Khoi tao theo uoc luong (neu co) de sheet do dung chieu cao
     // ngay frame dau, khong do thieu roi no giua animation mo.
@@ -514,8 +521,10 @@ fun <T> DragCardGrid(
             .fillMaxWidth()
             .nestedScroll(nestedConnection, nestedDispatcher)
             .onGloballyPositioned {
-                gridOrigin = it.positionInWindow()
-                gridWidthPx = it.size.width.toFloat()
+                gridOriginRef.v = it.positionInWindow()
+                if (dragKey != null) gridOrigin = gridOriginRef.v
+                val w = it.size.width.toFloat()
+                if (w != gridWidthPx) gridWidthPx = w
             }
             // Menu v115 dang mo, ngon tay van dang giu: tieu thu o
             // Initial de nha tay khong ban click trong the de len
@@ -571,11 +580,11 @@ fun <T> DragCardGrid(
                         // da xoa, frame cu de len the moi se thang
                         // hit-test va nhac key khong ton tai.
                         val placed = rows.flatten().toSet()
-                        val key = frames.entries
+                        val key = framesRef.v.entries
                             .firstOrNull {
                                 it.key in placed && it.value.contains(offset)
                             }?.key
-                        val frame = key?.let { frames[it] }
+                        val frame = key?.let { framesRef.v[it] }
                         val locked = DragGridCoordinator.activeSurface
                         if (key == null || frame == null || key == expandedKey ||
                             (locked != null && locked != surfaceKey) ||
@@ -592,7 +601,8 @@ fun <T> DragCardGrid(
                             dragOffset = Offset.Zero
                             dragStartCenter = frame.center
                             lastReorderCenter = null
-                            dragGridOriginStart = gridOrigin
+                            dragGridOriginStart = gridOriginRef.v
+                            gridOrigin = gridOriginRef.v
                             longPressHaptic()
                         }
                     },
@@ -604,7 +614,7 @@ fun <T> DragCardGrid(
                             settleFrom = dragStartCenter + dragOffset +
                                 (dragGridOriginStart - gridOrigin) -
                                 (rectAnims[key]?.value?.center
-                                    ?: frames[key]?.center ?: Offset.Zero)
+                                    ?: framesRef.v[key]?.center ?: Offset.Zero)
                             settleKey = key
                             settleSeq += 1
                             // Keo that thi khoa tap 400ms
@@ -625,7 +635,7 @@ fun <T> DragCardGrid(
                             settleFrom = dragStartCenter + dragOffset +
                                 (dragGridOriginStart - gridOrigin) -
                                 (rectAnims[key]?.value?.center
-                                    ?: frames[key]?.center ?: Offset.Zero)
+                                    ?: framesRef.v[key]?.center ?: Offset.Zero)
                             settleKey = key
                             settleSeq += 1
                             dragKey = null
@@ -663,7 +673,7 @@ fun <T> DragCardGrid(
                         // no truot theo ngon -> dich sai.
                         val rowBands = rows.map { r ->
                             val rects = r.filter { it != key }
-                                .mapNotNull { frames[it] }
+                                .mapNotNull { framesRef.v[it] }
                             if (rects.isEmpty()) null
                             else rects.minOf { it.top } to rects.maxOf { it.bottom }
                         }
@@ -674,7 +684,7 @@ fun <T> DragCardGrid(
                         // rong nua khe) thi giu nguyen, tranh nhay
                         // qua lai khi layout dich sau khi hang moi
                         // vua hinh thanh.
-                        val ownBand = frames[key]
+                        val ownBand = framesRef.v[key]
                         if (rows[fromRow].size == 1 && ownBand != null &&
                             center.y >= ownBand.top - spacingPx / 2f &&
                             center.y <= ownBand.bottom + spacingPx / 2f &&
@@ -782,7 +792,7 @@ fun <T> DragCardGrid(
                         } else {
                             val targetKeys = newRows[targetRow]
                             val insertAt = targetKeys.count { k ->
-                                val r = frames[k]
+                                val r = framesRef.v[k]
                                 r != null && center.x > r.center.x
                             }.coerceIn(0, targetKeys.size)
                             targetKeys.add(insertAt, key)
@@ -867,13 +877,13 @@ fun <T> DragCardGrid(
                             Modifier
                                 .matchParentSize()
                                 .clickable {
-                                    val frame = frames[cardKey]
+                                    val frame = framesRef.v[cardKey]
                                     templateMenuAnchor = if (frame != null) {
                                         Rect(
-                                            frame.left + gridOrigin.x,
-                                            frame.top + gridOrigin.y,
-                                            frame.right + gridOrigin.x,
-                                            frame.bottom + gridOrigin.y,
+                                            frame.left + gridOriginRef.v.x,
+                                            frame.top + gridOriginRef.v.y,
+                                            frame.right + gridOriginRef.v.x,
+                                            frame.bottom + gridOriginRef.v.y,
                                         )
                                     } else {
                                         Rect.Zero
@@ -1270,12 +1280,12 @@ private fun DragCardSlot(
         settleAnim.animateTo(Offset.Zero, M3EMotion.smooth())
         onSettleDone()
     }
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (isDrag) 1.03f else 1f,
         animationSpec = M3EMotion.smooth(),
         label = "dragScale",
     )
-    val shadow by animateFloatAsState(
+    val shadow = animateFloatAsState(
         targetValue = if (isDrag) 24f else 0f,
         animationSpec = M3EMotion.smooth(),
         label = "dragShadow",
@@ -1304,7 +1314,10 @@ private fun DragCardSlot(
                         maxHeight = Constraints.Infinity,
                     ),
                 )
-                if (placeable.height > 0 &&
+                // Chi ghi khi da on dinh (hoac the mo rong bam noi dung):
+                // ghi giua spring -> naturalHeights doi -> targetRects doi ->
+                // moi the retarget spring -> vong phan hoi gay khựng keo/mo rong.
+                if (placeable.height > 0 && (settled || followHeight) &&
                     (measureNatural || placeable.height > animH)
                 ) {
                     onNaturalHeight(placeable.height)
@@ -1322,9 +1335,9 @@ private fun DragCardSlot(
                 }
                 translationX = translation.x
                 translationY = translation.y
-                scaleX = scale
-                scaleY = scale
-                shadowElevation = shadow
+                scaleX = scale.value
+                scaleY = scale.value
+                shadowElevation = shadow.value
             },
     ) {
         content()

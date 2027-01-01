@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -114,8 +115,10 @@ fun HomeFabMenu(
             }
         }
         Spacer(Modifier.height(8.dp))
-        // Trigger
-        val radius by animateDpAsState(
+        // Trigger. Radius doc trong graphicsLayer lambda (shape+clip+
+        // shadowElevation cung 1 layer, tuong duong shadow()+clip() cu)
+        // -> morph 450ms chi invalidate layer, khong recompose moi frame.
+        val radius = animateDpAsState(
             targetValue = if (open) M3ETokens.Corner.Card else M3ETokens.Corner.Cell,
             animationSpec = tween(450, easing = M3EMotion.spring),
             label = "fabR",
@@ -124,8 +127,11 @@ fun HomeFabMenu(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(M3ETokens.Height.Fab)
-                .shadow(M3ETokens.Shadow.Fab, RoundedCornerShape(radius))
-                .clip(RoundedCornerShape(radius))
+                .graphicsLayer {
+                    shape = RoundedCornerShape(radius.value)
+                    clip = true
+                    shadowElevation = M3ETokens.Shadow.Fab.toPx()
+                }
                 .background(
                     if (open) cs.primary else cs.primaryContainer,
                 )

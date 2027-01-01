@@ -338,7 +338,9 @@ fun DishwasherExpandedView(
     val currentIdx = mappedIdx ?: lastStageIdx
 
     var programOpen by remember { mutableStateOf(false) }
-    val chevronRot by animateFloatAsState(
+    // State (khong delegate): doc trong graphicsLayer lambda o duoi
+    // -> chi invalidate layer, khong recompose the rua bat moi frame.
+    val chevronRot = animateFloatAsState(
         targetValue = if (programOpen) 180f else 0f,
         animationSpec = tween(450, easing = M3EMotion.spring),
         label = "dwChevron",
@@ -500,7 +502,7 @@ fun DishwasherExpandedView(
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(12.dp)
-                        .graphicsLayer { rotationZ = chevronRot },
+                        .graphicsLayer { rotationZ = chevronRot.value },
                 )
             }
             AnimatedVisibility(

@@ -30,7 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -106,12 +108,12 @@ fun CameraFeedCard(
     }
 
     // demo .scfeed.locked .scview: blur(16px) brightness(.8), transition .5s
-    val blurDp by animateDpAsState(
+    val blurDp = animateDpAsState(
         targetValue = if (unlocked) 0.dp else 16.dp,
         animationSpec = tween(500),
         label = "lockBlur",
     )
-    val dimAlpha by animateFloatAsState(
+    val dimAlpha = animateFloatAsState(
         targetValue = if (unlocked) 0f else 0.2f, // brightness(.8) ~ lop den 20%
         animationSpec = tween(500),
         label = "lockDim",
@@ -214,16 +216,24 @@ fun CameraFeedCard(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .blur(blurDp),
+                        // Blur doc trong graphicsLayer: Modifier.blur(blurDp)
+                        // delegate recompose ca the moi frame 500ms khoa/mo.
+                        .graphicsLayer {
+                            val r = blurDp.value.toPx()
+                            renderEffect = if (r > 0.5f) {
+                                BlurEffect(r, r, TileMode.Clamp)
+                            } else {
+                                null
+                            }
+                        },
                 )
             }
-            if (dimAlpha > 0.01f) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = dimAlpha)),
-                )
-            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = dimAlpha.value }
+                    .background(Color.Black),
+            )
 
             // (2026-11-19) showFeed=false (luc thu popup): an badge + tat
             // blink (no recompose lien tuc trong luc animation thu).

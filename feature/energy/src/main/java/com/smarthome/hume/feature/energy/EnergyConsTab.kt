@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,10 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -495,7 +503,8 @@ private fun PowerRow(
     }
     // Gia tri that tu HA (khong jitter demo)
     val watts = row.watts
-    val frac by animateFloatAsState(
+    // State (khong delegate): FlatPowerBar doc trong drawBehind.
+    val frac = animateFloatAsState(
         targetValue = (abs(watts) / maxScale).coerceIn(0.0, 1.0).toFloat(),
         animationSpec = tween(800, easing = M3EMotion.emphasized),
         label = "pwFill",
@@ -545,7 +554,7 @@ private fun PowerRow(
  */
 @Composable
 private fun FlatPowerBar(
-    frac: Float,
+    frac: State<Float>,
     color: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -557,12 +566,20 @@ private fun FlatPowerBar(
             .clip(CircleShape)
             .background(trackColor),
     ) {
+        // Ve fill trong draw (bo tron = nua chieu cao, nhu clip CircleShape
+        // cu) thay vi fillMaxWidth(frac) recompose+relayout moi frame.
         Box(
             modifier = Modifier
-                .fillMaxWidth(frac)
-                .height(M3ETokens.Spacing.Sm)
-                .clip(CircleShape)
-                .background(color),
+                .fillMaxSize()
+                .drawBehind {
+                    val f = frac.value.coerceIn(0f, 1f)
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width * f, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                },
         )
     }
 }
@@ -700,12 +717,15 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                     // chon (iOS :342-347).
                     val isSel = selectedSlice == i
                     val dimmed = selectedSlice != null && !isSel
-                    val rowAlpha by animateFloatAsState(
+                    // State: rowAlpha doc trong graphicsLayer, dotSize doc
+                    // trong layout lambda (footprint dot van doi 12<->14dp
+                    // nhu cu, nhung khong recompose hang legend/marquee).
+                    val rowAlpha = animateFloatAsState(
                         targetValue = if (dimmed) 0.45f else 1f,
                         animationSpec = tween(300),
                         label = "donutLegendAlpha$i",
                     )
-                    val dotSize by animateDpAsState(
+                    val dotSize = animateDpAsState(
                         targetValue = if (isSel) 14.dp else M3ETokens.Spacing.Md,
                         animationSpec = tween(300),
                         label = "donutLegendDot$i",
@@ -721,7 +741,7 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                                 fromX = 12f,
                                 fromY = 0f,
                             )
-                            .alpha(rowAlpha)
+                            .graphicsLayer { alpha = rowAlpha.value }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -729,7 +749,13 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                     ) {
                         Box(
                             Modifier
-                                .size(dotSize)
+                                .layout { measurable, _ ->
+                                    val s = dotSize.value.roundToPx()
+                                    val placeable = measurable.measure(
+                                        Constraints.fixed(s, s),
+                                    )
+                                    layout(s, s) { placeable.placeRelative(0, 0) }
+                                }
                                 .clip(CircleShape)
                                 .background(sliceColors[i % sliceColors.size]),
                         )

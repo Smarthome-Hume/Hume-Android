@@ -326,18 +326,18 @@ fun EnergyDonut(
             tAnim.animateTo(1f, animationSpec = tween(1460, easing = M3EMotion.emphasized))
         }
     }
-    val t = tAnim.value
+    // t/expand/selT doc trong Canvas (draw) ben duoi, khong doc o day:
+    // doc trong composition lam ca EnergyDonut (ke ca chu giua) recompose
+    // moi frame entrance/expand/morph.
     // v72: expand/desat — iOS animate ca 2 ve cung target bang cung lo xo
     // bounce (DonutCard.animateExpand) nen chung luon bang nhau; 1
     // Animatable dai dien cho ca 2, Canvas ve lai moi frame nhu iOS
     // Animatable (animatableData).
     val expandAnim = remember { Animatable(0f) }
-    val expand = expandAnim.value
     // v75: selT — tien do noi suy hinh hoc khi DOI lat khac trong luc van
     // dang chon (A→B). DonutCard iOS dat fromSel = lat cu, selT = 0 roi
     // animate selT → 1; EnergyDonut noi suy tung frame trong Canvas.
     val selTAnim = remember { Animatable(1f) }
-    val selT = selTAnim.value
     // Slice dang duoc chon (null = hien tong)
     var selected by remember { mutableStateOf<Int?>(null) }
     var fromSel by remember { mutableStateOf<Int?>(null) }
@@ -442,6 +442,9 @@ fun EnergyDonut(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            val t = tAnim.value
+            val expand = expandAnim.value
+            val selT = selTAnim.value
             // v72: le trong 17dp — iOS baseMargin: cung chon o trang thai
             // no nhat (ban kinh 53+3x1.37≈57.1 o dinh overshoot cua lo xo
             // damping 0.30, nua net 12.4) cham 69.5dp < 70dp nua khung 140dp.

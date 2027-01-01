@@ -2,7 +2,6 @@ package com.smarthome.hume.feature.energy
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.composed
@@ -11,7 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.ui.components.M3EMotion
 
@@ -32,19 +31,22 @@ fun Modifier.riseOnce(
             played.add(key)
         }
     }
-    val alpha by animateFloatAsState(
+    // State (khong delegate): doc trong graphicsLayer -> chi cap nhat layer
+    // moi frame, khong recompose/relayout the dang rise.
+    val alpha = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         animationSpec = tween(700, delayMillis = delayMs, easing = M3EMotion.emphasized),
         label = "riseAlpha",
     )
-    val dy by animateFloatAsState(
+    val dy = animateFloatAsState(
         targetValue = if (shown) 0f else 22f,
         animationSpec = tween(700, delayMillis = delayMs, easing = M3EMotion.emphasized),
         label = "riseDy",
     )
-    this
-        .alpha(alpha)
-        .offset(y = dy.dp)
+    this.graphicsLayer {
+        this.alpha = alpha.value
+        translationY = dy.value.dp.toPx()
+    }
 }
 
 /**
@@ -52,19 +54,20 @@ fun Modifier.riseOnce(
  * .pre{opacity:0;translateY(10px)}.
  */
 fun Modifier.paneFade(visible: Boolean): Modifier = composed {
-    val alpha by animateFloatAsState(
+    val alpha = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(180),
         label = "paneAlpha",
     )
-    val dy by animateFloatAsState(
+    val dy = animateFloatAsState(
         targetValue = if (visible) 0f else 10f,
         animationSpec = tween(180),
         label = "paneDy",
     )
-    this
-        .alpha(alpha)
-        .offset(y = dy.dp)
+    this.graphicsLayer {
+        this.alpha = alpha.value
+        translationY = dy.value.dp.toPx()
+    }
 }
 
 /**
@@ -80,22 +83,24 @@ fun Modifier.staggerEnter(
     fromY: Float = 10f,
 ): Modifier = composed {
     val d = if (visible) baseDelayMs + index * staggerMs else 0
-    val alpha by animateFloatAsState(
+    val alpha = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(400, delayMillis = d, easing = M3EMotion.emphasized),
         label = "stagAlpha",
     )
-    val ox by animateFloatAsState(
+    val ox = animateFloatAsState(
         targetValue = if (visible) 0f else fromX,
         animationSpec = tween(450, delayMillis = d, easing = M3EMotion.emphasized),
         label = "stagX",
     )
-    val oy by animateFloatAsState(
+    val oy = animateFloatAsState(
         targetValue = if (visible) 0f else fromY,
         animationSpec = tween(450, delayMillis = d, easing = M3EMotion.emphasized),
         label = "stagY",
     )
-    this
-        .alpha(alpha)
-        .offset(x = ox.dp, y = oy.dp)
+    this.graphicsLayer {
+        this.alpha = alpha.value
+        translationX = ox.value.dp.toPx()
+        translationY = oy.value.dp.toPx()
+    }
 }

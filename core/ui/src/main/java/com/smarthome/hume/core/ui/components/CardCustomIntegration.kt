@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2007,7 +2008,26 @@ private fun AnchoredMenu(
             dismissOnClickOutside = true,
         ),
     ) {
-        Column(modifier = Modifier.width(menuWidthDp)) {
+        // Xuat hien nhu popover iOS: scale tu mui ten + fade, spring snappy.
+        // Ban cu Popup hien cut (khong animation) — cam giac giat/khung.
+        // Doc Animatable trong graphicsLayer: chi invalidate draw.
+        val menuAnim = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { menuAnim.animateTo(1f, M3EMotion.snappy()) }
+        val menuWidthPx = with(density) { menuWidthDp.toPx() }
+        Column(
+            modifier = Modifier
+                .width(menuWidthDp)
+                .graphicsLayer {
+                    val t = menuAnim.value
+                    alpha = t.coerceIn(0f, 1f)
+                    scaleX = 0.85f + 0.15f * t
+                    scaleY = 0.85f + 0.15f * t
+                    transformOrigin = TransformOrigin(
+                        (arrowXPx / menuWidthPx).coerceIn(0f, 1f),
+                        if (below) 0f else 1f,
+                    )
+                },
+        ) {
             if (below) {
                 MenuArrow(
                     pointingUp = true,

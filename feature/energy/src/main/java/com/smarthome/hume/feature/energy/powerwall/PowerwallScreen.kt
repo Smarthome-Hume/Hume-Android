@@ -38,7 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
@@ -120,7 +120,10 @@ fun PowerwallScreen(
     var dataApplied by remember { mutableStateOf(false) }
     var forceReady by remember { mutableStateOf(false) }
     val pageReady = (themeApplied && dataApplied) || forceReady
-    val webViewAlpha by animateFloatAsState(
+    // State (khong delegate): doc trong graphicsLayer — delegate cu lam
+    // ca PowerwallScreen recompose moi frame fade, keo AndroidView.update
+    // (pushTheme/pushData JS) chay lai tung frame.
+    val webViewAlpha = animateFloatAsState(
         targetValue = if (pageReady) 1f else 0f,
         animationSpec = tween(durationMillis = 250),
         label = "powerwallReadyFade",
@@ -243,7 +246,7 @@ fun PowerwallScreen(
             // Alpha 0 trong luc chua san sang (khong dung GONE — xem
             // comment o dau file). Title + fade native nam tren van hien
             // binh thuong trong luc doi.
-            modifier = Modifier.fillMaxSize().alpha(webViewAlpha),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = webViewAlpha.value },
         )
         // v63/v74: lop fade gradient kieu Zalo — lop RIENG giua webview va
         // title: dac 0.95 o tren, gradient 72dp mo dan xuong trong suot;

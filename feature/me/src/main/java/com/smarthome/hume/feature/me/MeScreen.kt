@@ -67,9 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
@@ -85,7 +84,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -122,16 +120,19 @@ import kotlin.math.sin
 @Composable
 private fun Modifier.riseEntrance(delayMs: Int): Modifier = composed {
     val density = LocalDensity.current
-    val alpha = remember { Animatable(0f) }
-    val offsetY = remember { Animatable(with(density) { 22.dp.toPx() }) }
+    val alphaAnim = remember { Animatable(0f) }
+    val offsetYAnim = remember { Animatable(with(density) { 22.dp.toPx() }) }
     LaunchedEffect(Unit) {
         delay(delayMs.toLong())
-        launch { alpha.animateTo(1f, tween(700, easing = M3EMotion.emphasized)) }
-        offsetY.animateTo(0f, tween(700, easing = M3EMotion.emphasized))
+        launch { alphaAnim.animateTo(1f, tween(700, easing = M3EMotion.emphasized)) }
+        offsetYAnim.animateTo(0f, tween(700, easing = M3EMotion.emphasized))
     }
-    this
-        .alpha(alpha.value)
-        .offset { IntOffset(0, offsetY.value.roundToInt()) }
+    // Doc Animatable trong graphicsLayer: .alpha(alpha.value) cu recompose
+    // moi the dang rise tung frame.
+    this.graphicsLayer {
+        alpha = alphaAnim.value
+        translationY = offsetYAnim.value
+    }
 }
 
 @Composable
@@ -1323,17 +1324,18 @@ private fun SeedDot(
     val color = colorSchemeFor(seed, dark).primary
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    // State (khong delegate): doc trong graphicsLayer tung dot/check.
+    val scale = animateFloatAsState(
         if (pressed) 0.86f else 1f,
         tween(300, easing = M3EMotion.spring),
         label = "seedScale",
     )
-    val checkAlpha by animateFloatAsState(
+    val checkAlpha = animateFloatAsState(
         if (selected) 1f else 0f,
         tween(300, easing = M3EMotion.spring),
         label = "seedCheckAlpha",
     )
-    val checkScale by animateFloatAsState(
+    val checkScale = animateFloatAsState(
         if (selected) 1f else 0.5f,
         tween(300, easing = M3EMotion.spring),
         label = "seedCheckScale",
@@ -1351,7 +1353,10 @@ private fun SeedDot(
         Box(
             Modifier
                 .size(36.dp)
-                .scale(scale)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
                 .clip(CircleShape)
                 .background(color)
                 .clickable(
@@ -1367,8 +1372,11 @@ private fun SeedDot(
                 tint = Color.White,
                 modifier = Modifier
                     .size(20.dp)
-                    .scale(checkScale)
-                    .alpha(checkAlpha),
+                    .graphicsLayer {
+                        scaleX = checkScale.value
+                        scaleY = checkScale.value
+                        alpha = checkAlpha.value
+                    },
             )
         }
     }

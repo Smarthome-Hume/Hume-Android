@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,6 +85,15 @@ fun Modifier.borderBeam(
             if (!active && alpha.value <= 0.01f) break
         }
     }
+    // Cache Path/PathMeasure/segment: ban cu cap phat 26 Path + 1 measure
+    // MOI FRAME beam chay (120Hz) + getSegment tung doan — GC/alloc la goc
+    // khựng khi pin sac/bao dong. Chi dung lai path khi kich thuoc doi.
+    val beamCache = remember {
+        object {
+            var w = -1f; var h = -1f
+            val path = Path(); val measure = PathMeasure(); val seg = Path()
+        }
+    }
     return this.drawWithContent {
         drawContent()
         val a = alpha.value
@@ -90,8 +103,10 @@ fun Modifier.borderBeam(
         // khong xoay ca hinh chu nhat (ban cu xoay rect quanh tam
         // nen vet cat cheo qua the, khong bam vien).
         val inset = strokeWidth.toPx() / 2f
-        val path = androidx.compose.ui.graphics.Path().apply {
-            addRoundRect(
+        if (beamCache.w != size.width || beamCache.h != size.height) {
+            beamCache.w = size.width; beamCache.h = size.height
+            beamCache.path.reset()
+            beamCache.path.addRoundRect(
                 androidx.compose.ui.geometry.RoundRect(
                     left = inset, top = inset,
                     right = size.width - inset,
@@ -99,9 +114,9 @@ fun Modifier.borderBeam(
                     cornerRadius = CornerRadius(cornerRadius.toPx()),
                 ),
             )
+            beamCache.measure.setPath(beamCache.path, true)
         }
-        val measure = androidx.compose.ui.graphics.PathMeasure()
-        measure.setPath(path, true)
+        val measure = beamCache.measure
         val perimeter = measure.length
         val beamLen = perimeter * 98f / 360f
         val head = (if (reduceMotion) 0f else angle.value) / 360f * perimeter
@@ -112,7 +127,7 @@ fun Modifier.borderBeam(
             // Dinh sang o 70/98 cua vet, mo dan 2 dau nhu conic iOS.
             val peak = 70f / 98f
             val alphaF = if (f0 < peak) f0 / peak else (1f - f0) / (1f - peak)
-            val seg = androidx.compose.ui.graphics.Path()
+            val seg = beamCache.seg
             val start = head - beamLen + beamLen * f0
             val end = head - beamLen + beamLen * f1
             // PathMeasure khong wrap: ve 2 doan khi vat qua diem 0.
@@ -160,7 +175,7 @@ fun Modifier.borderBeam(
 fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReduceMotion()
     val transition = rememberInfiniteTransition(label = "blinkDot")
-    val animatedAlpha by transition.animateFloat(
+    val animatedAlpha = transition.animateFloat(
         initialValue = 1f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
@@ -169,12 +184,12 @@ fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
         ),
         label = "blinkAlpha",
     )
-    val alpha = if (reduceMotion) 1f else animatedAlpha
     Box(
         modifier
             .size(size)
+            .graphicsLayer { alpha = if (reduceMotion) 1f else animatedAlpha.value }
             .clip(CircleShape)
-            .background(color.copy(alpha = alpha)),
+            .background(color),
     )
 }
 
@@ -202,14 +217,17 @@ fun RippleDot(
     val periodSec = 3.2 - (3.2 - 0.9) * smooth
     val peakOpacity = 0.45f + 0.35f * smooth
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(throughputW, reduceMotion) {
+    // Vong frame duy nhat: throughput doi (realtime) khong restart effect
+    // (restart lam dt nhay + huy/tao coroutine lien tuc khi cong suat tick).
+    val currentPeriod by rememberUpdatedState(periodSec)
+    LaunchedEffect(reduceMotion) {
         if (reduceMotion) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val dt = (now - last) / 1_000_000_000f
             last = now
-            phase.snapTo((phase.value + dt / periodSec.toFloat()) % 1f)
+            phase.snapTo((phase.value + dt / currentPeriod.toFloat()) % 1f)
         }
     }
     Box(modifier.size(dotSize * 3), contentAlignment = androidx.compose.ui.Alignment.Center) {

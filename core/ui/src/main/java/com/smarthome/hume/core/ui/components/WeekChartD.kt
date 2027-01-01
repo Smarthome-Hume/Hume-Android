@@ -36,7 +36,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
 /**
@@ -120,7 +124,7 @@ fun WeekChartD(
             // Khi data doi, CHI cot bar animate chieu cao (emphasized 600ms) —
             // the chua khong rung/scale (port tu iOS c5b64c6).
             // Day cot giu yen o 110dp (cat duoi iOS theo lenh user 22:03): offsetY = top + (baseH - animH).
-            val animH by animateDpAsState(
+            val animH = animateDpAsState(
                 targetValue = h,
                 animationSpec = tween(120, easing = FastOutSlowInEasing),
                 label = "barH$i",
@@ -128,11 +132,28 @@ fun WeekChartD(
             // Dai mau dam->nhat theo gia tri: cao nhat = primary dam, thap nhat = primaryContainer nhat
             val t = ((v - minValue) / range).coerceIn(0f, 1f)
             val barColor = androidx.compose.ui.graphics.lerp(cs.primaryContainer, cs.primary, t)
+            val density = LocalDensity.current
             Box(
                 modifier = Modifier
-                    .offset(x = x(i) - bw / 2, y = top + (baseH - animH))
-                    .width(bw)
-                    .height(animH)
+                    // animH doc trong offset/layout phase: delegate trong
+                    // composition recompose tung cot moi frame chaos/data doi.
+                    .offset {
+                        with(density) {
+                            IntOffset(
+                                (x(i) - bw / 2).roundToPx(),
+                                (top + (baseH - animH.value)).roundToPx(),
+                            )
+                        }
+                    }
+                    .layout { measurable, _ ->
+                        val w = with(density) { bw.roundToPx() }
+                        val h = with(density) { animH.value.roundToPx() }
+                            .coerceAtLeast(0)
+                        val placeable = measurable.measure(
+                            Constraints.fixed(w, h),
+                        )
+                        layout(w, h) { placeable.place(0, 0) }
+                    }
                     .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
                     .background(barColor)
                     .cardTapObserve { _, _ ->

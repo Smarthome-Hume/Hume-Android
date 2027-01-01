@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.shadow
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -789,7 +792,9 @@ fun CameraPopupOverlay(
     }
     // Nen mo dan mem thay vi pop 0.55 ngay frame dau (nhu AvatarViewerOverlay).
     var scrimOn by remember { mutableStateOf(false) }
-    val scrimAlpha by animateFloatAsState(
+    // State (khong delegate): doc trong drawBehind o duoi -> fade scrim
+    // chi invalidate draw, khong recompose overlay moi frame.
+    val scrimAlpha = animateFloatAsState(
         targetValue = if (closing) 0f else if (scrimOn) 0.55f else 0f,
         // (2026-11-19) 300ms = dung thoi gian an overlay o requestClose
         // (giong iOS: bgOpacity ve 0 trong cung block animation 0.3s voi
@@ -846,13 +851,9 @@ fun CameraPopupOverlay(
         }
     }
 
-    // Ve card tai vi tri animate (doi window -> local cua overlay).
-    val r = rectAnim.value
+    // rectAnim doc trong offset/layout phase: ban cu doc composition ->
+    // overlay + CameraFeedCard recompose moi frame spring mo/dong popup.
     val origin = overlayRect?.topLeft ?: Offset.Zero
-    val localOffset = IntOffset(
-        (r.left - origin.x).roundToInt(),
-        (r.top - origin.y).roundToInt(),
-    )
     // Chua do duoc overlay + khong co source: chua ve card (tranh nhay 1 frame
     // o goc 0,0); chi hien nen mo dan.
     val cardVisible = sourceRect != null || overlayRect != null
@@ -860,7 +861,7 @@ fun CameraPopupOverlay(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { overlayRect = it.boundsInWindow() }
-            .background(Color.Black.copy(alpha = scrimAlpha))
+            .drawBehind { drawRect(Color.Black, alpha = scrimAlpha.value) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -883,11 +884,22 @@ fun CameraPopupOverlay(
                 // delay 300ms). Vo the chi la 1 rounded rect, chay du 120Hz.
                 showFeed = !closing,
                 modifier = Modifier
-                    .offset { localOffset }
-                    .size(
-                        with(density) { r.width.toDp() },
-                        with(density) { r.height.toDp() },
-                    )
+                    .offset {
+                        val r = rectAnim.value
+                        IntOffset(
+                            (r.left - origin.x).roundToInt(),
+                            (r.top - origin.y).roundToInt(),
+                        )
+                    }
+                    .layout { measurable, _ ->
+                        val r = rectAnim.value
+                        val w = r.width.roundToInt().coerceAtLeast(0)
+                        val h = r.height.roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(
+                            Constraints.fixed(w, h),
+                        )
+                        layout(w, h) { placeable.place(0, 0) }
+                    }
                     // Clip theo bo card de feed 16:9 khong tran ra ngoai
                     // giua chuyen dong (luc card chua dat ti le tu nhien).
                     .clip(RoundedCornerShape(M3ETokens.Corner.CardLarge))

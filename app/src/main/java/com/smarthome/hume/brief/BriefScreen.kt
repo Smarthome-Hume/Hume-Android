@@ -46,6 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
@@ -906,7 +910,9 @@ private fun UnmeasuredRow(kwh: Double, max: Double, tabKey: Any) {
 private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
     val cs = MaterialTheme.colorScheme
     var started by remember(tabKey) { mutableStateOf(false) }
-    val w by animateFloatAsState(
+    // State (khong delegate): doc trong drawBehind — fillMaxWidth(w) cu
+    // recompose+relayout tung AnimBar moi frame stagger.
+    val w = animateFloatAsState(
         targetValue = if (started) fraction.coerceIn(0f, 1f) else 0f,
         animationSpec = tween(1000, easing = M3EMotion.emphasized), label = "animBar",
     )
@@ -920,10 +926,16 @@ private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifi
     ) {
         Box(
             Modifier
-                .fillMaxWidth(w)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-                .background(color),
+                .fillMaxSize()
+                .drawBehind {
+                    val f = w.value.coerceIn(0f, 1f)
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width * f, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                },
         )
     }
 }

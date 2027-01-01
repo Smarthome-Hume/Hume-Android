@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,10 +28,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -309,12 +313,14 @@ private fun SocCell(
     modifier: Modifier = Modifier,
 ) {
     val soc = pack.d("soc") ?: 0.0
-    val frac by animateFloatAsState(
+    // State (khong delegate): frac doc trong Canvas (draw), socInt doc
+    // trong SocPercentText rieng — khong recompose ca SocCell moi frame.
+    val frac = animateFloatAsState(
         targetValue = (soc / 100).coerceIn(0.0, 1.0).toFloat(),
         animationSpec = tween(600),
         label = "socRing",
     )
-    val socInt by animateIntAsState(
+    val socInt = animateIntAsState(
         targetValue = soc.roundToInt(),
         animationSpec = tween(600),
         label = "socNum",
@@ -350,22 +356,14 @@ private fun SocCell(
                 drawArc(
                     color = progress,
                     startAngle = -90f,
-                    sweepAngle = 360f * frac,
+                    sweepAngle = 360f * frac.value,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
             }
-            Text(
-                "$socInt%",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = M3ETokens.Text.PackValue.fontSize,
-                    lineHeight = M3ETokens.Text.PackValue.lineHeight,
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-            )
+            SocPercentText(socInt = socInt, color = cs.onSurface)
         }
         Text(
             "SOC",
@@ -377,6 +375,20 @@ private fun SocCell(
             color = cs.onSurfaceVariant,
         )
     }
+}
+
+/** % SOC tween: doc State tai day de chi Text nay recompose moi frame. */
+@Composable
+private fun SocPercentText(socInt: State<Int>, color: Color) {
+    Text(
+        "${socInt.value}%",
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = M3ETokens.Text.PackValue.fontSize,
+            lineHeight = M3ETokens.Text.PackValue.lineHeight,
+        ),
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+    )
 }
 
 /** O gia tri SO live (v66): so tween khi doi thay vi nhay coc. */
@@ -493,16 +505,27 @@ private fun CellBar(
     modifier: Modifier = Modifier,
 ) {
     val f = if (v == null) 0.0 else ((v - lo) / (hi - lo)).coerceIn(0.0, 1.0)
-    val h by animateFloatAsState(
+    // State (khong delegate): chieu cao cot ve trong drawBehind (neo day,
+    // bo 2dp nguyen) thay vi .height(h.dp) relayout hang 16 cot moi frame.
+    // Box cao het hang (CellChart 76dp = h max 8+68) nen hinh hoc khong doi.
+    val h = animateFloatAsState(
         targetValue = (8 + f * 68).toFloat(),
         animationSpec = tween(600),
         label = "cellBar",
     )
     Box(
         modifier
-            .height(if (v == null) M3ETokens.Spacing.Sm else h.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(color),
+            .fillMaxHeight()
+            .drawBehind {
+                val barH = (if (v == null) M3ETokens.Spacing.Sm else h.value.dp)
+                    .toPx().coerceAtMost(size.height)
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(0f, size.height - barH),
+                    size = Size(size.width, barH),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            },
     )
 }
 

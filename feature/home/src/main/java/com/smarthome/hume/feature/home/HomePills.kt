@@ -37,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -77,6 +80,7 @@ import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -89,6 +93,23 @@ private val PillHeight = 72.dp
 private val PillInset = 14.dp
 private val PillIconSlot = 44.dp
 private val PillContentGap = 8.dp
+
+/**
+ * Be ngang animate doc trong layout lambda thay vi Modifier.width(dp)
+ * voi delegate doc trong composition: moi frame chi relayout pill +
+ * Row cha (vi tri SpaceBetween phai theo be ngang that), khong
+ * recompose ca hang pill/mode/marquee. Semantics nhu Modifier.width:
+ * co dinh min=max=width, kep trong constraints den.
+ */
+private fun Modifier.animatedWidth(width: State<Dp>): Modifier =
+    this.layout { measurable, constraints ->
+        val widthPx = width.value.roundToPx()
+            .coerceIn(constraints.minWidth, constraints.maxWidth)
+        val placeable = measurable.measure(
+            constraints.copy(minWidth = widthPx, maxWidth = widthPx),
+        )
+        layout(widthPx, placeable.height) { placeable.place(0, 0) }
+    }
 
 /**
  * Hang pills trang Nha [secPill][secmodes][bulbPill] (iOS HomePills.swift):
@@ -197,13 +218,14 @@ fun PillsRow(
     ) {
         val halfPill = (maxWidth - 10.dp) / 2
         val compactPillWidth = minOf(halfPill, PillWidth)
-        val secW by animateDpAsState(
+        // State (khong delegate): animatedWidth doc trong layout lambda.
+        val secW = animateDpAsState(
             targetValue = if (compact) compactPillWidth else PillWidth,
             animationSpec = tween(300, easing = M3EMotion.emphasized),
             label = "secPillW",
         )
         // Expanded pill giu 150dp nhu compact (iOS); compact man hep thi chia doi.
-        val bulbW by animateDpAsState(
+        val bulbW = animateDpAsState(
             targetValue = if (compact) compactPillWidth else PillWidth,
             animationSpec = tween(300, easing = M3EMotion.emphasized),
             label = "bulbPillW",
@@ -279,7 +301,7 @@ fun PillsRow(
                 SecPill(
                     mode = mode,
                     onClick = onToggleSecurity,
-                    modifier = Modifier.width(secW).height(PillHeight),
+                    modifier = Modifier.animatedWidth(secW).height(PillHeight),
                 )
                 // .secmodes: chi hien khi expanded. Exit shrink layout width
                 // (fadeOut + shrinkHorizontally) de cum mode thu dan 400->0dp;
@@ -332,9 +354,11 @@ fun PillsRow(
             BulbPill(
                 count = lightsOnCount,
                 onClick = onLights,
-                // He so squash tu chuoi va cham khi thu gon (port iOS bulbSquash)
-                squash = bulbSquashAnim.value,
-                modifier = Modifier.width(bulbW).height(PillHeight),
+                // He so squash tu chuoi va cham khi thu gon (port iOS
+                // bulbSquash). Truyen State: doc .value o day se recompose
+                // ca PillsRow moi frame suot chuoi squash 120+1200ms.
+                squashState = bulbSquashAnim,
+                modifier = Modifier.animatedWidth(bulbW).height(PillHeight),
             )
         }
     }
@@ -369,17 +393,20 @@ private fun SecPill(
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    // State (khong delegate): scale/radius doc trong graphicsLayer
+    // lambda, bg trong drawBehind -> nhan pill chi invalidate
+    // layer/draw, khong recompose pill+marquee moi frame.
+    val scale = animateFloatAsState(
         targetValue = if (pressed) 0.93f else 1f,
         animationSpec = tween(300, easing = M3EMotion.spring),
         label = "pillScale",
     )
-    val radius by animateDpAsState(
+    val radius = animateDpAsState(
         targetValue = if (pressed) 18.dp else 28.dp,
         animationSpec = tween(450, easing = M3EMotion.spring),
         label = "pillRadius",
     )
-    val bg by animateColorAsState(
+    val bg = animateColorAsState(
         // iOS HomePills.swift:186: idleBg = c.surfaceContainerHighest.
         // Truoc day extra.surfaceHighest — voi seed Indigo/Lime, extra
         // fallback ve Cam nen pill nau 35302A thay vi cham 1A203B.
@@ -388,9 +415,13 @@ private fun SecPill(
         label = "pillBg",
     )
     val pillModifier = modifier
-        .graphicsLayer(scaleX = scale, scaleY = scale)
-        .clip(RoundedCornerShape(radius))
-        .background(bg)
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+            shape = RoundedCornerShape(radius.value)
+            clip = true
+        }
+        .drawBehind { drawRect(bg.value) }
         .clickable(
             interactionSource = interaction,
             indication = null,
@@ -422,8 +453,9 @@ private fun PillContent(
     modifier: Modifier = Modifier,
     // Dot 2B: non-null = status marquee + fade 2 mep theo mau nen
     // pill nay (chi SecPill truyen); null = Text ellipsis nhu cu
-    // (BulbPill khong doi).
-    statusFadeColor: Color? = null,
+    // (BulbPill khong doi). State de bg animate khong recompose
+    // ca PillContent: chi MarqueeStatus (la) doc .value.
+    statusFadeColor: State<Color>? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -452,13 +484,10 @@ private fun PillContent(
                 overflow = TextOverflow.Ellipsis,
             )
             if (statusFadeColor != null) {
-                MarqueeText(
+                MarqueeStatus(
                     text = status,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 1.dp),
                     fadeColor = statusFadeColor,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             } else {
                 Text(
@@ -476,11 +505,33 @@ private fun PillContent(
     }
 }
 
+/**
+ * La doc fadeColor: MarqueeText (core:ui, ngoai pham vi sua) nhan
+ * Color gia tri, nen bg animate phai doc trong composition o dau do.
+ * Co lap o composable la nay -> moi frame bg doi chi recompose la +
+ * MarqueeText, khong keo theo SecPill/PillContent/icon/title.
+ */
+@Composable
+private fun MarqueeStatus(
+    text: String,
+    fadeColor: State<Color>,
+    modifier: Modifier = Modifier,
+) {
+    MarqueeText(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+        fadeColor = fadeColor.value,
+    )
+}
+
 /** .pill#bulbPill: khong co chevron trong HTML; :active giong secpill.
  *
  * Port iOS PillPressStyle + bulbSquash (2026-10-04):
  * - Nhan: scaleX = scaleY = 0.93 (ghi de squash, nhu iOS p ? 0.93).
- * - Khong nhan: scaleX theo [squash], scaleY bu Poisson
+ * - Khong nhan: scaleX theo squash, scaleY bu Poisson
  *   1 + (1 - squash) * 0.5 (nen ngang -> phinh doc).
  * - Nen pill ve bang [SquashPillShape]: khi squash < 1.0, canh tren/duoi
  *   cong loi bang bezier (hieu ung cao su).
@@ -491,40 +542,67 @@ private fun BulbPill(
     count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    squash: Float = 1f,
+    squashState: State<Float>,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scaleX by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else squash,
-        animationSpec = tween(300, easing = M3EMotion.spring),
-        label = "bulbScaleX",
-    )
-    val scaleY by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f + (1f - squash) * 0.5f,
-        animationSpec = tween(450, easing = M3EMotion.spring),
-        label = "bulbScaleY",
-    )
-    val radius by animateDpAsState(
+    // Scale X/Y: truoc day animateFloatAsState voi target = squash doi
+    // moi frame -> recompose BulbPill moi frame + retarget tween lien
+    // tuc. Giu nguyen dung co che do (animateValueAsState ben trong la
+    // Animatable + animateTo moi khi target doi, cung spec 300/450ms
+    // spring, cung target) nhung cap target qua snapshotFlow thay vi
+    // composition -> quy dao/cam giac nhu cu, khong recompose.
+    val scaleXAnim = remember { Animatable(1f) }
+    val scaleYAnim = remember { Animatable(1f) }
+    LaunchedEffect(pressed) {
+        snapshotFlow { if (pressed) 0.93f else squashState.value }
+            .collectLatest { target ->
+                if (target != scaleXAnim.targetValue) {
+                    scaleXAnim.animateTo(
+                        target, tween(300, easing = M3EMotion.spring),
+                    )
+                }
+            }
+    }
+    LaunchedEffect(pressed) {
+        snapshotFlow {
+            if (pressed) 0.93f else 1f + (1f - squashState.value) * 0.5f
+        }.collectLatest { target ->
+            if (target != scaleYAnim.targetValue) {
+                scaleYAnim.animateTo(
+                    target, tween(450, easing = M3EMotion.spring),
+                )
+            }
+        }
+    }
+    // State (khong delegate): radius doc trong graphicsLayer lambda,
+    // bg trong drawBehind.
+    val radius = animateDpAsState(
         targetValue = if (pressed) 18.dp else 28.dp,
         animationSpec = tween(450, easing = M3EMotion.spring),
         label = "bulbRadius",
     )
-    val bg by animateColorAsState(
+    val bg = animateColorAsState(
         // iOS HomePills.swift:215: idleBg = c.surfaceContainerHighest.
         // Truoc day extra.surfaceHighest — kẹt Cam khi seed Indigo/Lime.
         targetValue = if (pressed) cs.primaryContainer else cs.surfaceContainerHighest,
         animationSpec = tween(300),
         label = "bulbBg",
     )
-    // iOS: khi nhan thi shape squash reset ve 1.0 (p ? 1.0 : squash)
-    val shapeSquash = if (pressed) 1f else squash
     val cardModifier = modifier
-        .graphicsLayer(scaleX = scaleX, scaleY = scaleY)
-        .clip(SquashPillShape(squash = shapeSquash, cornerRadius = radius))
-        .background(bg)
+        .graphicsLayer {
+            scaleX = scaleXAnim.value
+            scaleY = scaleYAnim.value
+            // iOS: khi nhan thi shape squash reset ve 1.0 (p ? 1.0 : squash)
+            shape = SquashPillShape(
+                squash = if (pressed) 1f else squashState.value,
+                cornerRadius = radius.value,
+            )
+            clip = true
+        }
+        .drawBehind { drawRect(bg.value) }
         .clickable(
             interactionSource = interaction,
             indication = null,

@@ -13,29 +13,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -74,30 +69,30 @@ fun WavyBatteryBar(
     val limitPos = limitC / 100f
 
     // Vi tri animate mem khi soc/limit doi (thay cho set tuc thi sau lan dau).
-    val animSocPos by animateFloatAsState(
+    val animSocPos = animateFloatAsState(
         targetValue = socPos,
         animationSpec = tween(700, easing = M3EMotion.emphasized),
         label = "socPos",
     )
-    val animLimitPos by animateFloatAsState(
+    val animLimitPos = animateFloatAsState(
         targetValue = limitPos,
         animationSpec = tween(700, easing = M3EMotion.emphasized),
         label = "limitPos",
     )
-    val flatEnd = minOf(animSocPos, animLimitPos) // 0 → min(soc, limit): flat dac
-    val wavyLen = maxOf(0f, animSocPos - animLimitPos) // limit → soc: wavy (khi soc > limit)
+    // flatEnd/wavyLen tinh trong draw tu State (khong doc composition).
+    val wavyLenStatic = maxOf(0f, socPos - limitPos)
 
     // Animation scale mo dau: flat 0→1 (ease-out bac 2, 630ms), wavy 0→full→ve
     // dung (ease-out bac 2 len full 630ms roi ease-out bac 3 ve 1, tong 1400ms)
     // — dung iOS WavyBatteryBar.startBarAnimation (18+22 buoc x 35ms).
     // He so de wavy dat full 100%: 1/wavyLen — nhu iOS fullScale.
-    val full = if (wavyLen > 0f) 1f / wavyLen else 1f
-    val flatScale by animateFloatAsState(
+    val full = if (wavyLenStatic > 0f) 1f / wavyLenStatic else 1f
+    val flatScale = animateFloatAsState(
         targetValue = if (socC > 0) 1f else 0f,
         animationSpec = tween(durationMillis = 630, easing = EaseOutQuad),
         label = "flatScale",
     )
-    val barScale by animateFloatAsState(
+    val barScale = animateFloatAsState(
         targetValue = if (socC > 0) 1f else 0f,
         animationSpec = keyframes {
             durationMillis = 1400
@@ -109,7 +104,7 @@ fun WavyBatteryBar(
     )
     // Song truot: 0 -> 15px (1 buoc song) moi 1s, linear, vo han
     val waveT = rememberInfiniteTransition(label = "bwaveslide")
-    val phase by waveT.animateFloat(
+    val phase = waveT.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -121,116 +116,91 @@ fun WavyBatteryBar(
     val primary = MaterialTheme.colorScheme.primary
     val segmentBg = MaterialTheme.colorScheme.secondaryContainer // nen segment 0→limit
     val trackColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = M3ETokens.Alpha.Track) // track nhat
-    val pill = RoundedCornerShape(M3ETokens.Corner.Pill)
 
-    BoxWithConstraints(
+    // Mot Canvas duy nhat doc State trong draw phase. Ban cu: 4 Box
+    // width/offset tu gia tri animate doc trong composition -> recompose +
+    // relayout ca thanh moi frame 700ms, wavePath remember(wavyW) dung lai
+    // Path moi frame vi wavyW doi lien tuc. Hinh hoc/mau giu nguyen 1:1.
+    val wavePath = remember { Path() }
+    Canvas(
         modifier = modifier
+            .fillMaxWidth()
             .height(14.dp)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(socC.toFloat(), 0f..100f)
             },
     ) {
-        val w = maxWidth
-        val barW = w - 8.dp // chieu rong vung ve (tru 8dp nhu iOS)
-        val limitX = barW * animLimitPos // vi tri limit
-
-        // Segment 0→limit: nen xam (lien mach, khong tru gap)
-        val segW = limitX.coerceAtLeast(0.dp)
-        // Track limit→100%: xam nhat
-        val trackL = limitX + 8.dp
-        val trackW = (w - 4.dp - trackL).coerceAtLeast(0.dp)
-        // Flat: 0 → min(soc, limit)
-        val flatW = (barW * flatEnd * flatScale).coerceAtLeast(0.dp)
-        // Wavy: limit → soc (khi soc > limit)
-        val wavyL = limitX + 4.dp
-        val wavyW = (barW * wavyLen * barScale).coerceAtLeast(0.dp)
-
-        // Track: vung su dung (limit → 100%), mau nhat
-        if (trackW > 0.dp) {
-            Box(
-                Modifier
-                    .offset(x = trackL)
-                    .align(Alignment.CenterStart)
-                    .width(trackW)
-                    .height(10.dp)
-                    .clip(pill)
-                    .background(trackColor),
+        val w = size.width
+        val barW = w - 8.dp.toPx()
+        val limitX = barW * animLimitPos.value
+        val flatEnd = minOf(animSocPos.value, animLimitPos.value)
+        val wavyLen = maxOf(0f, animSocPos.value - animLimitPos.value)
+        val segH = 10.dp.toPx()
+        val segY = (size.height - segH) / 2f
+        val corner = androidx.compose.ui.geometry.CornerRadius(segH / 2f)
+        fun seg(x: Float, segW: Float, color: androidx.compose.ui.graphics.Color) {
+            if (segW <= 0f) return
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, segY),
+                size = androidx.compose.ui.geometry.Size(segW, segH),
+                cornerRadius = corner,
             )
         }
-        // Nen segment du tru (0 → limit): xam dac
-        if (segW > 0.dp) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .width(segW)
-                    .height(10.dp)
-                    .clip(pill)
-                    .background(segmentBg),
-            )
-        }
-        // Flat dac: phan da sac (0 → min(soc, limit)), nam tren nen segment
-        if (flatW > 0.dp) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .width(flatW)
-                    .height(10.dp)
-                    .clip(pill)
-                    .background(primary),
-            )
-        }
-        // (Khong vach marker dung tai limit — iOS dynamic moi da bo.)
-        if (wavyW > 0.dp) {
-            // Path song build 1 LAN theo chieu rong (remember) — moi frame chi
-            // translate + drawPath, khong tessellate Path 60fps (fix khựng 2026-09-30).
-            val density = LocalDensity.current
-            val wavePath = remember(wavyW, density) {
-                val wPx = with(density) { wavyW.toPx() }
-                val wl = with(density) { 15.dp.toPx() }
-                val amp = with(density) { 4.dp.toPx() }
-                val cy = with(density) { 14.dp.toPx() } / 2f
-                Path().apply {
-                    var x = -wl
-                    var up = true
-                    moveTo(x, cy)
-                    while (x < wPx + 2 * wl) {
-                        val cx = x + wl / 4f
-                        val ex = x + wl / 2f
-                        quadraticBezierTo(
-                            cx,
-                            if (up) cy - 2f * amp else cy + 2f * amp,
-                            ex,
-                            cy,
-                        )
-                        x = ex
-                        up = !up
-                    }
-                }
+        // Track limit->100%, nen segment 0->limit, flat dac.
+        seg(limitX + 8.dp.toPx(), (w - 4.dp.toPx() - (limitX + 8.dp.toPx())).coerceAtLeast(0f), trackColor)
+        seg(0f, limitX.coerceAtLeast(0f), segmentBg)
+        seg(0f, (barW * flatEnd * flatScale.value).coerceAtLeast(0f), primary)
+        // Wavy limit->soc: clip pill vung wavy, path dung lai vao Path cache.
+        val wavyL = limitX + 4.dp.toPx()
+        val wavyW = (barW * wavyLen * barScale.value).coerceAtLeast(0f)
+        if (wavyW > 0f) {
+            val wl = 15.dp.toPx()
+            val amp = 4.dp.toPx()
+            val cy = size.height / 2f
+            wavePath.reset()
+            var x = -wl
+            var up = true
+            wavePath.moveTo(x, cy)
+            while (x < wavyW + 2 * wl) {
+                val cx = x + wl / 4f
+                val ex = x + wl / 2f
+                wavePath.quadraticBezierTo(
+                    cx,
+                    if (up) cy - 2f * amp else cy + 2f * amp,
+                    ex,
+                    cy,
+                )
+                x = ex
+                up = !up
             }
-            Canvas(
-                Modifier
-                    .offset(x = wavyL)
-                    .align(Alignment.CenterStart)
-                    .width(wavyW)
-                    .height(14.dp)
-                    .clip(pill),
-            ) {
-                val wavelength = 15.dp.toPx()
-                translate(left = -phase * wavelength) {
-                    drawPath(
-                        path = wavePath,
-                        color = primary,
-                        style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
+            val clip = Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        left = wavyL, top = 0f,
+                        right = wavyL + wavyW, bottom = size.height,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                            size.height / 2f,
+                        ),
+                    ),
+                )
+            }
+            withTransform({
+                clipPath(clip)
+                translate(left = wavyL - phase.value * wl)
+            }) {
+                drawPath(
+                    path = wavePath,
+                    color = primary,
+                    style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
+                )
             }
         }
-        // Stop dot cuoi thanh (iOS co: Circle 4pt trailing).
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .size(4.dp)
-                .background(primary, CircleShape),
+        // Stop dot cuoi thanh.
+        drawCircle(
+            color = primary,
+            radius = 2.dp.toPx(),
+            center = Offset(w - 2.dp.toPx(), size.height / 2f),
         )
     }
 }
