@@ -180,7 +180,6 @@ private fun RoomCard(
                 if (room.lightOn) cs.primaryContainer
                 else cs.surfaceContainerHighest,
             )
-            .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
           BoxWithConstraints {
             // Cap be rong (v112 iOS): the hep 3-4/dong thi icon/spacer/
@@ -192,7 +191,12 @@ private fun RoomCard(
             // cung thu theo ti le, khong thanh phan nao giu nguyen
             // kich thuoc chuan gay tran/che noi dung.
             val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
-            Column {
+            Column(
+                Modifier.padding(
+                    horizontal = (16f * s).dp,
+                    vertical = (20f * s).dp,
+                ),
+            ) {
                 // Hang tren: icon phong trai + nhiet do DAY PHAI (A8, iOS
                 // v89: mep phai so cach mep phai the = icon cach mep trai
                 // = 16dp doi xung).
