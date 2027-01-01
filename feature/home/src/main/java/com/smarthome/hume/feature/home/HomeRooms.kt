@@ -283,7 +283,10 @@ private fun RoomCard(
                 ) {
                     com.smarthome.hume.core.ui.components.MarqueeText(
                         text = room.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        // 16:31 user: ten phong be lai vua the (14->13sp).
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                        ),
                         fontWeight = FontWeight.SemiBold,
                         color = if (room.lightOn) cs.onPrimaryContainer
                         else cs.onSurface,
