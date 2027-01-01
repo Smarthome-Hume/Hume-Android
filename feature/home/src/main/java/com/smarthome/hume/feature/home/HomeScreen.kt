@@ -152,6 +152,10 @@ fun HomeScreen(
     var roomsTitleVersion by remember { mutableIntStateOf(0) }
     // Doi mau the muc mat troi/pin (section.compact dem chat).
     var sectionTemplateTarget by remember { mutableStateOf<String?>(null) }
+    var sectionMenuKey by remember { mutableStateOf<String?>(null) }
+    var sectionMenuAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
     var sectionTemplateVersion by remember { mutableIntStateOf(0) }
     val tips = buildSuggestTips(state)
     val aiState by viewModel.aiState.collectAsState()
@@ -319,9 +323,10 @@ fun HomeScreen(
                             defaultColumns = 1,
                             maxDensityCap = 1,
                             spacing = 14.dp,
-                            onCardEditMenu = { key ->
+                            onCardEditMenuAnchored = { key, rect ->
                                 if (key == "solar" || key == "battery") {
-                                    sectionTemplateTarget = key
+                                    sectionMenuKey = key
+                                    sectionMenuAnchor = rect
                                 }
                             },
                         ) { section ->
@@ -544,6 +549,16 @@ fun HomeScreen(
                 }
                 // Thu vien mau the muc (mat troi/pin), danh dau
                 // mau dang dung, preview bang chinh the du lieu that.
+                sectionMenuKey?.let { key ->
+                    com.smarthome.hume.core.ui.components.CardEditMenu(
+                        anchor = sectionMenuAnchor,
+                        onDismiss = { sectionMenuKey = null },
+                        onChangeTemplate = { sectionTemplateTarget = key },
+                        onPageEdit = {
+                            com.smarthome.hume.core.ui.components.PageEditState.enterSurface("home_sections")
+                        },
+                    )
+                }
                 sectionTemplateTarget?.let { target ->
                     TemplateLibraryHost(
                         kind = "section",

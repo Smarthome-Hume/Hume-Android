@@ -77,6 +77,8 @@ fun <T> DragCardGrid(
     spacing: Dp = 12.dp,
     handleHeight: Dp? = null,
     onCardEditMenu: ((String) -> Unit)? = null,
+    /** Ban neo the: key + khung the toa do cua so (px) cho menu v119. */
+    onCardEditMenuAnchored: ((String, Rect) -> Unit)? = null,
     cellContent: @Composable (T) -> Unit,
 ) {
     val context = LocalContext.current
@@ -162,10 +164,17 @@ fun <T> DragCardGrid(
     // hen khong mo menu. Lech <=10dp thi chua qua nguong sap xep
     // lai 14dp nen rows chua doi; van khoi phuc snapshot cho chac
     // va khong persist.
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     val currentOnCardEditMenu by rememberUpdatedState(onCardEditMenu)
+    val currentOnCardEditMenuAnchored by
+        rememberUpdatedState(onCardEditMenuAnchored)
     LaunchedEffect(dragKey) {
         val key = dragKey ?: return@LaunchedEffect
-        val callback = currentOnCardEditMenu ?: return@LaunchedEffect
+        if (currentOnCardEditMenu == null &&
+            currentOnCardEditMenuAnchored == null
+        ) {
+            return@LaunchedEffect
+        }
         delay(700)
         if (dragKey == key && !dragMovedFar) {
             rows = rowsSnapshot
@@ -175,7 +184,23 @@ fun <T> DragCardGrid(
             if (DragGridCoordinator.activeSurface == surfaceKey) {
                 DragGridCoordinator.activeSurface = null
             }
-            callback(key)
+            val anchored = currentOnCardEditMenuAnchored
+            if (anchored != null) {
+                val frame = frames[key]
+                val rect = if (frame != null) {
+                    Rect(
+                        frame.left + gridOrigin.x,
+                        frame.top + gridOrigin.y,
+                        frame.right + gridOrigin.x,
+                        frame.bottom + gridOrigin.y,
+                    )
+                } else {
+                    Rect(gridOrigin.x, gridOrigin.y, gridOrigin.x, gridOrigin.y)
+                }
+                anchored(key, rect)
+            } else {
+                currentOnCardEditMenu?.invoke(key)
+            }
         }
     }
     // Phong khi su kien nha tay khong ve luoi (menu mo dialog/sheet
@@ -189,7 +214,6 @@ fun <T> DragCardGrid(
             tapLockKey = hold
         }
     }
-    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
     val spacingPx = with(density) { spacing.toPx() }

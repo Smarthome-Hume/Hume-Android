@@ -84,6 +84,9 @@ fun EnergyWaterTab(
 ) {
     val context = LocalContext.current
     var chartLibraryOpen by remember { mutableStateOf(false) }
+    var chartMenuAnchor by remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
     var chartTemplateVersion by remember { mutableIntStateOf(0) }
     val weekTemplate = remember(chartTemplateVersion) {
         cardOverrideOf(context, "energy_water", "week")?.templateId
@@ -97,8 +100,8 @@ fun EnergyWaterTab(
         defaultColumns = 1,
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
-        onCardEditMenu = { key ->
-            if (key == "week") chartLibraryOpen = true
+        onCardEditMenuAnchored = { key, rect ->
+            if (key == "week") chartMenuAnchor = rect
         },
     ) { card ->
         when (card) {
@@ -106,6 +109,16 @@ fun EnergyWaterTab(
             "tds" -> WaterTdsCard(state.water, risePlayed)
             else -> WaterSensorsGrid(state.water, risePlayed)
         }
+    }
+    chartMenuAnchor?.let { rect ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = rect,
+            onDismiss = { chartMenuAnchor = null },
+            onChangeTemplate = { chartLibraryOpen = true },
+            onPageEdit = {
+                com.smarthome.hume.core.ui.components.PageEditState.enterSurface("energy_water")
+            },
+        )
     }
     if (chartLibraryOpen) {
         TemplateLibraryHost(

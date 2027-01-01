@@ -478,6 +478,11 @@ private fun SensorGrid(
     var showLibrary by remember { mutableStateOf(false) }
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
     var editLocal by remember { mutableStateOf(false) }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var menuAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
+    var deleteKey by remember { mutableStateOf<String?>(null) }
     // v118: vao sua tu title trang An ninh thi ca 3 luoi cung sua;
     // hang +/Xong chi hien o luoi header (security_door) hoac luoi
     // vao sua tu title muc cua minh.
@@ -547,7 +552,10 @@ private fun SensorGrid(
             items = items,
             surfaceKey = surfaceKey,
             keyOf = { it.key },
-            onCardEditMenu = { editKey = it },
+            onCardEditMenuAnchored = { key, rect ->
+                menuKey = key
+                menuAnchor = rect
+            },
         ) { item ->
           Box {
             val s = item.sensor
@@ -597,6 +605,37 @@ private fun SensorGrid(
                 },
             )
         }
+    }
+    menuKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = menuAnchor,
+            onDismiss = { menuKey = null },
+            onEdit = { editKey = key },
+            onChangeTemplate = {
+                templateTargetKey = key
+                showLibrary = true
+            },
+            onAdd = {
+                templateTargetKey = null
+                showLibrary = true
+            },
+            onPageEdit = { PageEditState.enterSurface(surfaceKey) },
+            onDelete = { deleteKey = key },
+        )
+    }
+    deleteKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardDeleteConfirm(
+            onDismiss = { deleteKey = null },
+            onConfirm = {
+                val addedCard = added.firstOrNull { "added:${it.id}" == key }
+                if (addedCard != null) {
+                    removeAddedCard(context, surfaceKey, addedCard.id)
+                } else {
+                    hideCard(context, surfaceKey, key)
+                }
+                version++
+            },
+        )
     }
     // Form sua cam bien / the them.
     editKey?.let { key ->

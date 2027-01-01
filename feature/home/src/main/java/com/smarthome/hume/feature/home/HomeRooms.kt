@@ -239,6 +239,11 @@ fun RoomGrid(
     var showLibrary by remember { mutableStateOf(false) }
     // Doi mau the co san: khoa the dang chon mau (null = them moi).
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var menuAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
+    var deleteKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(addRequest) {
         if (addRequest > 0) showLibrary = true
     }
@@ -265,7 +270,10 @@ fun RoomGrid(
             items = items,
             surfaceKey = HOME_ROOMS_SURFACE,
             keyOf = { it.key },
-            onCardEditMenu = { editKey = it },
+            onCardEditMenuAnchored = { key, rect ->
+                menuKey = key
+                menuAnchor = rect
+            },
         ) { item ->
             Box {
                 val room = item.room
@@ -331,6 +339,39 @@ fun RoomGrid(
             Spacer(Modifier.height(12.dp))
             AddCardTile(onClick = { showLibrary = true })
         }
+    }
+    menuKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = menuAnchor,
+            onDismiss = { menuKey = null },
+            onEdit = { editKey = key },
+            onChangeTemplate = {
+                templateTargetKey = key
+                showLibrary = true
+            },
+            onAdd = {
+                templateTargetKey = null
+                showLibrary = true
+            },
+            onPageEdit = {
+                com.smarthome.hume.core.ui.components.PageEditState.enterSurface(HOME_ROOMS_SURFACE)
+            },
+            onDelete = { deleteKey = key },
+        )
+    }
+    deleteKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardDeleteConfirm(
+            onDismiss = { deleteKey = null },
+            onConfirm = {
+                val addedCard = added.firstOrNull { "added:${it.id}" == key }
+                if (addedCard != null) {
+                    removeAddedCard(context, HOME_ROOMS_SURFACE, addedCard.id)
+                } else {
+                    hideCard(context, HOME_ROOMS_SURFACE, key)
+                }
+                version++
+            },
+        )
     }
     // Form sua the phong / the them (Dot 3).
     editKey?.let { key ->
@@ -1145,6 +1186,11 @@ fun RoomSheet(
     var editDeviceKey by remember { mutableStateOf<String?>(null) }
     var showDeviceLibrary by remember { mutableStateOf(false) }
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
+    var menuDeviceKey by remember { mutableStateOf<String?>(null) }
+    var menuDeviceAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
+    var deleteDeviceKey by remember { mutableStateOf<String?>(null) }
     var devicesEditMode by remember { mutableStateOf(false) }
     // v118 muc 7: form sua nhiet do/do am ngay trong sheet phong.
     var showRoomEdit by remember { mutableStateOf(false) }
@@ -1430,7 +1476,10 @@ fun RoomSheet(
                                 items = deviceItems,
                                 surfaceKey = deviceSurface,
                                 keyOf = { it.key },
-                                onCardEditMenu = { editDeviceKey = it },
+                                onCardEditMenuAnchored = { key, rect ->
+                                    menuDeviceKey = key
+                                    menuDeviceAnchor = rect
+                                },
                             ) { item ->
                               Box {
                                 val raw = item.device
@@ -1683,6 +1732,39 @@ fun RoomSheet(
                 clearCardOverride(context, HOME_ROOMS_SURFACE, room.key)
                 customVersion++
                 showRoomEdit = false
+            },
+        )
+    }
+    menuDeviceKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = menuDeviceAnchor,
+            onDismiss = { menuDeviceKey = null },
+            onEdit = { editDeviceKey = key },
+            onChangeTemplate = {
+                templateTargetKey = key
+                showDeviceLibrary = true
+            },
+            onAdd = {
+                templateTargetKey = null
+                showDeviceLibrary = true
+            },
+            onPageEdit = { devicesEditMode = true },
+            onDelete = { deleteDeviceKey = key },
+        )
+    }
+    deleteDeviceKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardDeleteConfirm(
+            onDismiss = { deleteDeviceKey = null },
+            onConfirm = {
+                val addedCard = addedDevices.firstOrNull {
+                    "added:${it.id}" == key
+                }
+                if (addedCard != null) {
+                    removeAddedCard(context, deviceSurface, addedCard.id)
+                } else {
+                    hideCard(context, deviceSurface, key)
+                }
+                customVersion++
             },
         )
     }

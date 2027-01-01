@@ -90,6 +90,11 @@ fun LightsSheet(
     var showLibrary by remember { mutableStateOf(false) }
     var templateTargetKey by remember { mutableStateOf<String?>(null) }
     var editMode by remember { mutableStateOf(false) }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var menuAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
+    var deleteKey by remember { mutableStateOf<String?>(null) }
     val customV = customVersion
     val distinctLights = lights.distinctBy { it.entityId }
     val overrides = remember(customV, distinctLights) {
@@ -228,7 +233,10 @@ fun LightsSheet(
                                         keyOf = { it.key },
                                         defaultColumns = 2,
                                         spacing = 10.dp,
-                                        onCardEditMenu = { editKey = it },
+                                        onCardEditMenuAnchored = { key, rect ->
+                                            menuKey = key
+                                            menuAnchor = rect
+                                        },
                                     ) { item ->
                                       Box {
                                         val raw = item.device
@@ -389,6 +397,37 @@ fun LightsSheet(
             // Spacer TRONG SUOT duoi the: day the cach mep duoi dung 8dp.
             Spacer(Modifier.height(sheetMargin))
         }
+    }
+    menuKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = menuAnchor,
+            onDismiss = { menuKey = null },
+            onEdit = { editKey = key },
+            onChangeTemplate = {
+                templateTargetKey = key
+                showLibrary = true
+            },
+            onAdd = {
+                templateTargetKey = null
+                showLibrary = true
+            },
+            onPageEdit = { editMode = true },
+            onDelete = { deleteKey = key },
+        )
+    }
+    deleteKey?.let { key ->
+        com.smarthome.hume.core.ui.components.CardDeleteConfirm(
+            onDismiss = { deleteKey = null },
+            onConfirm = {
+                val addedCard = added.firstOrNull { "added:${it.id}" == key }
+                if (addedCard != null) {
+                    com.smarthome.hume.core.ui.components.removeAddedCard(context, surface, addedCard.id)
+                } else {
+                    com.smarthome.hume.core.ui.components.hideCard(context, surface, key)
+                }
+                customVersion++
+            },
+        )
     }
     // Dot 3: form sua the den + thu vien mau den (sheet tren sheet).
     DeviceCardEditSheets(

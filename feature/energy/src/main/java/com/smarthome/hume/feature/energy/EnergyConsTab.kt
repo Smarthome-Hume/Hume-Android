@@ -103,6 +103,9 @@ fun EnergyConsTab(
 ) {
     val context = LocalContext.current
     var chartLibraryOpen by remember { mutableStateOf(false) }
+    var chartMenuAnchor by remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
     var chartTemplateVersion by remember { mutableIntStateOf(0) }
     val weekTemplate = remember(chartTemplateVersion) {
         cardOverrideOf(context, "energy_electric", "week")?.templateId
@@ -117,8 +120,8 @@ fun EnergyConsTab(
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
         // An giu yen the bieu do tuan -> thu vien mau chart.
-        onCardEditMenu = { key ->
-            if (key == "week") chartLibraryOpen = true
+        onCardEditMenuAnchored = { key, rect ->
+            if (key == "week") chartMenuAnchor = rect
         },
     ) { card ->
         when (card) {
@@ -137,6 +140,16 @@ fun EnergyConsTab(
             card.entityIdOrEmpty.ifBlank { "Chưa gắn entity" }
         },
     )
+    chartMenuAnchor?.let { rect ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = rect,
+            onDismiss = { chartMenuAnchor = null },
+            onChangeTemplate = { chartLibraryOpen = true },
+            onPageEdit = {
+                com.smarthome.hume.core.ui.components.PageEditState.enterSurface("energy_electric")
+            },
+        )
+    }
     if (chartLibraryOpen) {
         TemplateLibraryHost(
             kind = "chart",

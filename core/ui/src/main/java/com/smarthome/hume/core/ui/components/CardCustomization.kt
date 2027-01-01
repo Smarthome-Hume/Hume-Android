@@ -340,6 +340,8 @@ private fun CardCustomIcon(
 private fun CardCustomSheetContainer(
     title: String,
     onDismiss: () -> Unit,
+    /** Nut hanh dong phai header (Luu cua form sua, iOS toolbar). */
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -361,10 +363,27 @@ private fun CardCustomSheetContainer(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
         ) {
+            // Header kieu iOS toolbar: Huy | title | Luu (form sua)
+            // hoac title | X (thu vien). Khong chu thua.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (headerAction != null) {
+                    Text(
+                        "Hủy",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = M3ETokens.Text.Body.fontSize,
+                            lineHeight = M3ETokens.Text.Body.lineHeight,
+                        ),
+                        fontWeight = FontWeight.Medium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
                 Text(
                     title,
                     style = MaterialTheme.typography.headlineSmall.copy(
@@ -373,21 +392,31 @@ private fun CardCustomSheetContainer(
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    textAlign = if (headerAction != null) {
+                        androidx.compose.ui.text.style.TextAlign.Center
+                    } else {
+                        androidx.compose.ui.text.style.TextAlign.Start
+                    },
                 )
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cs.surfaceContainer)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MsIcon(
-                        M3EIcons.Close, "Đóng",
-                        modifier = Modifier.size(20.dp),
-                        tint = cs.onSurfaceVariant,
-                    )
+                if (headerAction != null) {
+                    headerAction()
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cs.surfaceContainer)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MsIcon(
+                            M3EIcons.Close, "Đóng",
+                            modifier = Modifier.size(20.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -396,27 +425,67 @@ private fun CardCustomSheetContainer(
     }
 }
 
+/**
+ * Dau muc form (iOS Form Section header): nhan ngan ben trai, gia
+ * tri hien tai ben phai neu co. Khong dong chu thich nao khac.
+ */
 @Composable
-private fun CardCustomSectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontSize = M3ETokens.Text.SectionTitle.fontSize,
-            lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
-        ),
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+private fun CardCustomSectionHeader(text: String, trailing: String? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = M3ETokens.Text.BodySmall.fontSize,
+                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (!trailing.isNullOrBlank()) {
+            Text(
+                trailing,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = M3ETokens.Text.BodySmall.fontSize,
+                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
+/** The nhom cua mot muc form: nen tonal, bo goc the, dem 16. */
+@Composable
+private fun CardCustomSectionCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+    ) { content() }
+}
+
+/** Nhan muc entity ngan: bo tien to "Entity " thua ("Entity ID" -> "Entity"). */
+private fun shortFieldLabel(label: String): String =
+    label.removePrefix("Entity ").ifBlank { "Entity" }
+
 /**
- * Sheet sửa một thẻ: ô tên, lưới chọn icon từ [iconKeys] (chạm lại icon
- * đang chọn để bỏ icon → iconKey null), từng [fields] hiện entity thật
- * + giá trị hiện tại + ô sửa entity id (validate domain.tên, rỗng =
- * gỡ gắn), nút Lưu / Khôi phục / Xóa (xóa có bước xác nhận như iOS).
- * [onSave] nhận tên đã trim, iconKey chọn và bindings theo khóa trường
- * (đủ mọi trường trong [fields], giá trị đã trim); sheet tự đóng sau
- * Lưu/Xóa/Khôi phục. [onDelete]/[onRestore] null thì ẩn nút tương ứng.
+ * Sheet sửa một thẻ, cấu trúc Form iOS v119: header Hủy | title |
+ * Lưu; các muc nhom the tonal — Tên, Icon, từng entity (nhan ngan +
+ * gia tri hien tai o dau muc, o nhap, chon entity), Đổi mẫu, Khôi
+ * phục. Khong chu thich, khong nhan trung. Xoa the nam o menu an
+ * giu (destructive cuoi) nhu iOS — [onDelete] giu cho API cu, form
+ * khong con nut xoa. [onSave] nhan ten da trim, iconKey chon va
+ * bindings theo khoa truong; sheet tu dong sau Luu/Khoi phuc.
  */
 @Composable
 fun CardEditSheet(
@@ -444,7 +513,6 @@ fun CardEditSheet(
     var bindings by remember(stateKey) {
         mutableStateOf(fields.associate { it.key to it.entityId })
     }
-    var confirmingDelete by remember(stateKey) { mutableStateOf(false) }
 
     val entitiesValid = fields.all { isValidEntityId(bindings[it.key] ?: it.entityId) }
     // Icon hiện tại luôn có mặt trong lưới kể cả khi caller không liệt kê.
@@ -456,269 +524,247 @@ fun CardEditSheet(
         }
     }
 
-    CardCustomSheetContainer(title = title, onDismiss = onDismiss) {
-        CardCustomSectionLabel("Tên hiển thị")
-        Spacer(Modifier.height(8.dp))
-        M3ETextField(
-            value = name,
-            onValueChange = { name = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = "Tên thẻ",
-            placeholder = "Tên thẻ",
-        )
+    CardCustomSheetContainer(
+        title = title,
+        onDismiss = onDismiss,
+        headerAction = {
+            Text(
+                "Lưu",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = M3ETokens.Text.Body.fontSize,
+                    lineHeight = M3ETokens.Text.Body.lineHeight,
+                ),
+                fontWeight = FontWeight.Bold,
+                color = if (entitiesValid) cs.primary
+                else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = entitiesValid) {
+                        onSave(
+                            name.trim(),
+                            iconKey,
+                            fields.associate {
+                                it.key to (bindings[it.key] ?: it.entityId).trim()
+                            },
+                        )
+                        onDismiss()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+        },
+    ) {
+        CardCustomSectionHeader("Tên")
+        CardCustomSectionCard {
+            M3ETextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "Tên thẻ",
+            )
+        }
 
         if (shownIconKeys.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            CardCustomSectionLabel("Icon")
-            Spacer(Modifier.height(8.dp))
-            shownIconKeys.chunked(6).forEach { rowKeys ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    rowKeys.forEach { key ->
-                        val selected = key == iconKey
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) cs.primaryContainer
-                                    else cs.surfaceContainer
+            CardCustomSectionHeader("Icon")
+            CardCustomSectionCard {
+                shownIconKeys.chunked(6).forEachIndexed { rowIndex, rowKeys ->
+                    if (rowIndex > 0) Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rowKeys.forEach { key ->
+                            val selected = key == iconKey
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) cs.primaryContainer
+                                        else cs.surfaceContainerHighest
+                                    )
+                                    .clickable {
+                                        iconKey = if (selected) null else key
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CardCustomIcon(
+                                    iconKey = key,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = if (selected) cs.onPrimaryContainer
+                                    else cs.onSurfaceVariant,
                                 )
-                                .clickable { iconKey = if (selected) null else key },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CardCustomIcon(
-                                iconKey = key,
-                                modifier = Modifier.size(24.dp),
-                                tint = if (selected) cs.onPrimaryContainer
-                                else cs.onSurfaceVariant,
-                            )
+                            }
                         }
+                        // Ô đệm giữ icon cùng khổ ở hàng cuối thiếu cột.
+                        repeat(6 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    // Ô đệm giữ icon cùng khổ ở hàng cuối thiếu cột.
-                    repeat(6 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
 
         fields.forEach { field ->
             val value = bindings[field.key] ?: field.entityId
             Spacer(Modifier.height(20.dp))
-            CardCustomSectionLabel(field.label)
-            Spacer(Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "Giá trị hiện tại",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = M3ETokens.Text.BodySmall.fontSize,
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                    ),
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    field.valueText.ifBlank { "Không rõ" },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = M3ETokens.Text.BodySmall.fontSize,
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            M3ETextField(
-                value = value,
-                onValueChange = { bindings = bindings + (field.key to it) },
-                modifier = Modifier.fillMaxWidth(),
-                label = "Entity ID",
-                placeholder = "vd sensor.phong_khach",
-                textStyle = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+            CardCustomSectionHeader(
+                shortFieldLabel(field.label),
+                trailing = field.valueText.ifBlank { null },
             )
-            if (!isValidEntityId(value)) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Entity ID chưa đúng định dạng domain.tên",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = M3ETokens.Text.BodySmall.fontSize,
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+            CardCustomSectionCard {
+                M3ETextField(
+                    value = value,
+                    onValueChange = { bindings = bindings + (field.key to it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "vd sensor.phong_khach",
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
                     ),
-                    color = cs.error,
                 )
-            }
-            if (field.knownEntities.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                var menuOpen by remember(stateKey, field.key) {
-                    mutableStateOf(false)
-                }
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(cs.primaryContainer)
-                            .clickable { menuOpen = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Chọn entity đã biết",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = M3ETokens.Text.BodySmall.fontSize,
-                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onPrimaryContainer,
-                        )
-                        Spacer(Modifier.size(4.dp))
-                        MsIcon(
-                            M3EIcons.ChevronDown, null,
-                            modifier = Modifier.size(18.dp),
-                            tint = cs.onPrimaryContainer,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        modifier = Modifier.heightIn(max = 360.dp),
-                    ) {
-                        field.knownEntities.forEach { entity ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        entity,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (entity == value) {
-                                            cs.primary
-                                        } else {
-                                            cs.onSurface
-                                        },
-                                        fontWeight = if (entity == value) {
-                                            FontWeight.SemiBold
-                                        } else {
-                                            FontWeight.Normal
-                                        },
-                                    )
-                                },
-                                onClick = {
-                                    bindings = bindings + (field.key to entity)
-                                    menuOpen = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (onChangeTemplate != null) {
-            Spacer(Modifier.height(20.dp))
-            M3EButton(
-                text = "Đổi mẫu thẻ",
-                onClick = onChangeTemplate,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                variant = M3EButtonVariant.Secondary,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        M3EButton(
-            text = "Lưu",
-            onClick = {
-                onSave(
-                    name.trim(),
-                    iconKey,
-                    fields.associate { it.key to (bindings[it.key] ?: it.entityId).trim() },
-                )
-                onDismiss()
-            },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            enabled = entitiesValid,
-        )
-
-        if (onRestore != null || onDelete != null) {
-            Spacer(Modifier.height(10.dp))
-            if (confirmingDelete && onDelete != null) {
-                Text(
-                    "Xóa thẻ này khỏi bề mặt?",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = M3ETokens.Text.Body.fontSize,
-                        lineHeight = M3ETokens.Text.Body.lineHeight,
-                    ),
-                    color = cs.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    M3EButton(
-                        text = "Hủy",
-                        onClick = { confirmingDelete = false },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        variant = M3EButtonVariant.Secondary,
+                if (!isValidEntityId(value)) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Sai định dạng domain.tên",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = M3ETokens.Text.BodySmall.fontSize,
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                        ),
+                        color = cs.error,
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .background(cs.error)
-                            .clickable {
-                                onDelete()
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Xóa",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = M3ETokens.Text.ButtonText.fontSize,
-                                lineHeight = M3ETokens.Text.ButtonText.lineHeight,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onError,
-                        )
-                    }
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onRestore != null) {
-                        M3EButton(
-                            text = "Khôi phục",
-                            onClick = {
-                                onRestore()
-                                onDismiss()
-                            },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            variant = M3EButtonVariant.Secondary,
-                        )
+                if (field.knownEntities.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    var menuOpen by remember(stateKey, field.key) {
+                        mutableStateOf(false)
                     }
-                    if (onDelete != null) {
-                        Box(
+                    Box {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .padding(horizontal = 4.dp)
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                                .background(cs.errorContainer)
-                                .clickable { confirmingDelete = true },
-                            contentAlignment = Alignment.Center,
+                                .clickable { menuOpen = true }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Xóa thẻ",
+                                "Chọn entity",
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = M3ETokens.Text.ButtonText.fontSize,
-                                    lineHeight = M3ETokens.Text.ButtonText.lineHeight,
+                                    fontSize = M3ETokens.Text.Body.fontSize,
+                                    lineHeight = M3ETokens.Text.Body.lineHeight,
                                 ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onErrorContainer,
+                                fontWeight = FontWeight.Medium,
+                                color = cs.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MsIcon(
+                                M3EIcons.ChevronDown, null,
+                                modifier = Modifier.size(20.dp),
+                                tint = cs.primary,
                             )
                         }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            modifier = Modifier.heightIn(max = 360.dp),
+                        ) {
+                            field.knownEntities.forEach { entity ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            entity,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (entity == value) {
+                                                cs.primary
+                                            } else {
+                                                cs.onSurface
+                                            },
+                                            fontWeight = if (entity == value) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        bindings = bindings + (field.key to entity)
+                                        menuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onChangeTemplate != null || onRestore != null) {
+            Spacer(Modifier.height(20.dp))
+            CardCustomSectionCard {
+                if (onChangeTemplate != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                            .clickable(onClick = onChangeTemplate)
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MsIcon(
+                            Ms.palette, null,
+                            modifier = Modifier.size(22.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Text(
+                            "Đổi mẫu thẻ",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = M3ETokens.Text.Body.fontSize,
+                                lineHeight = M3ETokens.Text.Body.lineHeight,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MsIcon(
+                            M3EIcons.ChevronRight, null,
+                            modifier = Modifier.size(20.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (onChangeTemplate != null && onRestore != null) {
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (onRestore != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                            .clickable {
+                                onRestore()
+                                onDismiss()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MsIcon(
+                            Ms.archive, null,
+                            modifier = Modifier.size(22.dp),
+                            tint = cs.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Text(
+                            "Khôi phục mặc định",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = M3ETokens.Text.Body.fontSize,
+                                lineHeight = M3ETokens.Text.Body.lineHeight,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -844,17 +890,6 @@ fun TemplateLibrarySheet(
                             color = cs.primary,
                         )
                     }
-                }
-                if (template.desc.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        template.desc,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = M3ETokens.Text.BodySmall.fontSize,
-                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                        ),
-                        color = cs.onSurfaceVariant,
-                    )
                 }
             }
             Spacer(Modifier.height(16.dp))

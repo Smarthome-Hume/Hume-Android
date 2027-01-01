@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -895,39 +896,45 @@ fun PageTitleOptions(
     var showLibrary by remember { mutableStateOf(false) }
     var editAdded by remember { mutableStateOf<AddedCard?>(null) }
 
+    var titleAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    }
     Box(
-        modifier.pointerInput(target.pageKey) {
-            detectTapGestures(
-                onTap = { showMenu = true },
-                onLongPress = { showMenu = true },
-            )
-        },
+        modifier
+            .androidx.compose.ui.layout.onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                titleAnchor = androidx.compose.ui.geometry.Rect(
+                    pos.x, pos.y,
+                    pos.x + coords.size.width,
+                    pos.y + coords.size.height,
+                )
+            }
+            .pointerInput(target.pageKey) {
+                detectTapGestures(
+                    onTap = { showMenu = true },
+                    onLongPress = { showMenu = true },
+                )
+            },
     ) {
         title(shown)
     }
     if (showMenu) {
-        AlertDialog(
-            onDismissRequest = { showMenu = false },
-            title = { Text(shown) },
-            text = {
-                Column {
-                    TextButton(onClick = {
-                        showMenu = false
+        // Menu title trang neo title (iOS v119 SwiftUI Menu native):
+        // icon+nhan ngan, nhom divider, khong chu thua.
+        AnchoredMenu(
+            anchor = titleAnchor,
+            groups = listOf(
+                listOf(
+                    Triple("Sửa trang", Ms.graphic_eq) {
                         PageEditState.enterPage(target)
-                    }) { Text("Sửa trang") }
-                    TextButton(onClick = {
-                        showMenu = false
-                        showLibrary = true
-                    }) { Text("Thêm thẻ lớn") }
-                    TextButton(onClick = {
-                        showMenu = false
-                        renaming = true
-                    }) { Text("Đổi tên trang") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showMenu = false }) { Text("Hủy") }
-            },
+                    },
+                    Triple("Thêm thẻ lớn", Ms.add) { showLibrary = true },
+                ),
+                listOf(
+                    Triple("Đổi tên trang", Ms.edit) { renaming = true },
+                ),
+            ),
+            onDismiss = { showMenu = false },
         )
     }
     if (renaming) {
@@ -1115,4 +1122,179 @@ fun AddedSectionCards(
             },
         )
     }
+}
+
+// ---------- menu an giu the (iOS v119 NativeMenuView) ----------
+
+/**
+ * Menu chinh sua tung the neo dung the (iOS v119: popover 260dp,
+ * nhom cach nhau divider, Xoa do cuoi; bo Khoi phuc khoi menu —
+ * nam trong form sua). [anchor] la khung the theo toa do cua so
+ * (px, DragCardGrid cap): menu mo duoi the, the sat day thi mo len
+ * tren, kep ngang trong man hinh. Muc nao action null thi an;
+ * nhom rong tu bien mat. Chi icon + nhan ngan, khong chu thich.
+ */
+@Composable
+fun CardEditMenu(
+    anchor: androidx.compose.ui.geometry.Rect,
+    onDismiss: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onChangeTemplate: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    onPageEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
+    val groups = listOf(
+        listOfNotNull(
+            onEdit?.let { Triple("Sửa thẻ", Ms.edit, it) },
+            onChangeTemplate?.let { Triple("Đổi mẫu thẻ", Ms.palette, it) },
+        ),
+        listOfNotNull(
+            onAdd?.let { Triple("Thêm thẻ mới", Ms.add, it) },
+            onPageEdit?.let { Triple("Sửa trang", Ms.graphic_eq, it) },
+        ),
+        listOfNotNull(
+            onDelete?.let { Triple("Xóa thẻ", Ms.delete, it) },
+        ),
+    ).filter { it.isNotEmpty() }
+    AnchoredMenu(anchor = anchor, groups = groups, onDismiss = onDismiss)
+}
+
+/**
+ * Popup menu neo [anchor] (khung the/title, toa do cua so px):
+ * rong 260dp nhu iOS, hang 48dp icon+nhan, nhom cach divider,
+ * muc "Xóa thẻ" do. Mo duoi anchor, sat day thi mo len tren.
+ */
+@Composable
+private fun AnchoredMenu(
+    anchor: androidx.compose.ui.geometry.Rect,
+    groups: List<List<Triple<String, String, () -> Unit>>>,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val menuWidthDp = 260.dp
+    if (groups.isEmpty()) return
+    val marginPx = with(density) { 12.dp.toPx() }
+    val gapPx = with(density) { 8.dp.toPx() }
+    // Provider toa do cua so tuyet doi: menu neo dung the ke ca khi
+    // composable long sau (LazyColumn item, sheet) — offset thuong
+    // cong theo parent se lech. The sat day thi mo len tren the,
+    // the sat top mo xuong duoi (iOS popover mui ten hai chieu).
+    val positionProvider = remember(anchor, marginPx, gapPx) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = anchor.left.coerceIn(
+                    marginPx,
+                    (windowSize.width - popupContentSize.width - marginPx)
+                        .coerceAtLeast(marginPx),
+                )
+                val belowY = anchor.bottom + gapPx
+                val y = if (
+                    belowY + popupContentSize.height <=
+                    windowSize.height - marginPx
+                ) {
+                    belowY
+                } else {
+                    (anchor.top - gapPx - popupContentSize.height)
+                        .coerceAtLeast(marginPx)
+                }
+                return androidx.compose.ui.unit.IntOffset(
+                    x.toInt(), y.toInt(),
+                )
+            }
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(menuWidthDp)
+                .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+                .background(cs.surfaceContainerHigh)
+                .padding(vertical = 8.dp),
+        ) {
+            groups.forEachIndexed { groupIndex, group ->
+                if (groupIndex > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 0.dp)
+                            .height(1.dp)
+                            .background(cs.outlineVariant),
+                    )
+                }
+                group.forEach { (label, glyph, action) ->
+                    val destructive = label == "Xóa thẻ"
+                    val tint = if (destructive) cs.error else cs.onSurface
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable {
+                                onDismiss()
+                                action()
+                            }
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MsIcon(
+                            glyph, null,
+                            modifier = Modifier.size(22.dp),
+                            tint = tint,
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = M3ETokens.Text.Body.fontSize,
+                                lineHeight = M3ETokens.Text.Body.lineHeight,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = tint,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Xac nhan xoa the tu menu (iOS alert "Xóa thẻ này?"). */
+@Composable
+fun CardDeleteConfirm(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Xóa thẻ này?") },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) {
+                Text(
+                    "Xóa",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Hủy") }
+        },
+    )
 }
