@@ -301,6 +301,11 @@ private fun sliceGeometry(
     return out
 }
 
+/** Entrance donut da chay trong session nay chua (iOS v95 DonutEntranceStore). */
+private object DonutEntranceStore {
+    var played = false
+}
+
 @Composable
 fun EnergyDonut(
     total: Double,
@@ -309,12 +314,16 @@ fun EnergyDonut(
     modifier: Modifier = Modifier,
 ) {
     val grey = MaterialTheme.colorScheme.outlineVariant
-    // Khi data doi: ve lai tu dau kem wobble thay vi nhay cung —
-    // port tu iOS c5b64c6. Animatable de snapTo(0) roi replay.
-    val tAnim = remember { Animatable(0f) }
-    LaunchedEffect(slices) {
-        tAnim.snapTo(0f)
-        tAnim.animateTo(1f, animationSpec = tween(1460, easing = M3EMotion.emphasized))
+    // (A7, port iOS v95) Entrance donut chi chay 1 lan/session: lan dau
+    // mo tab Dien luoi thi ve dan 1.46s; doi sub-tab mount lai thi
+    // settled ngay (t = 1), khong ve lai tu dau — do la "lag" user cam
+    // nhan khi chuyen segment. Data doi sau entrance: ve settled.
+    val tAnim = remember { Animatable(if (DonutEntranceStore.played) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!DonutEntranceStore.played) {
+            DonutEntranceStore.played = true
+            tAnim.animateTo(1f, animationSpec = tween(1460, easing = M3EMotion.emphasized))
+        }
     }
     val t = tAnim.value
     // v72: expand/desat — iOS animate ca 2 ve cung target bang cung lo xo
