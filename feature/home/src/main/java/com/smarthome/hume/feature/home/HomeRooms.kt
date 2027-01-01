@@ -227,7 +227,7 @@ private fun RoomCard(
                             M3EIcons.room(room.iconKey), null,
                             tint = if (room.lightOn) cs.onPrimary
                             else cs.onSurfaceVariant,
-                            modifier = Modifier.size(M3ETokens.Icon.Standard),
+                            modifier = Modifier.size((24f * s).dp),
                         )
                     }
                     // Nhiet do sat icon; do chinh xac chuoi de chon co chu lon nhat
@@ -407,7 +407,7 @@ private fun RoomCard(
                             softWrap = false,
                             maxLines = 1,
                             constraints = Constraints(maxWidth = maxWpx),
-                        ).hasVisualOverflow) (12f * s).coerceAtLeast(9f).sp else M3ETokens.Text.BodySmall.fontSize
+                        ).hasVisualOverflow) (12f * s).coerceAtLeast(9f).sp else (12f * s).coerceAtLeast(9f).sp
                         val sizedSubStyle = subStyle.copy(fontSize = subFontSize)
                         if (room.roomPowerW > 0) {
                             Row(
