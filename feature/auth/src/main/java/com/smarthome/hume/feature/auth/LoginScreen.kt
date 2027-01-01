@@ -2,6 +2,8 @@ package com.smarthome.hume.feature.auth
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -36,9 +38,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.smarthome.hume.core.model.isLocalHaUrl
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3EIcons
@@ -75,6 +82,39 @@ fun LoginScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    var awaitingLocalNetworkPermission by remember { mutableStateOf(false) }
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        awaitingLocalNetworkPermission = false
+        LocalNetworkPermissionPromptState.requestedThisProcess = true
+        if (granted) {
+            viewModel.onLogin()
+        } else {
+            viewModel.onLocalNetworkPermissionDenied()
+        }
+    }
+
+    // Android 17: phai cap ACCESS_LOCAL_NETWORK truoc khi mo TCP toi HA
+    // qua WiFi nha; chua cap thi ket noi local timeout du mang/HA binh
+    // thuong. Chi xin khi form hop le va co dia chi local de tranh hoi
+    // quyen thua cho dang nhap chi dung domain/VPN.
+    fun submitLogin() {
+        val needsLocalNetwork =
+            state.localUrl.isNotBlank() || isLocalHaUrl(state.remoteUrl)
+        if (
+            state.canSubmit &&
+            needsLocalNetwork &&
+            !context.hasLocalNetworkPermission() &&
+            !awaitingLocalNetworkPermission
+        ) {
+            awaitingLocalNetworkPermission = true
+            localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+        } else {
+            viewModel.onLogin()
+        }
+    }
 
     Surface(modifier = modifier.fillMaxSize(), color = LocalHumeExtraColors.current.pageBackground) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -183,7 +223,12 @@ fun LoginScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     when (state.entryMode) {
-                        TokenEntryMode.Manual -> ManualTokenField(state, viewModel, focus)
+                        TokenEntryMode.Manual -> ManualTokenField(
+                            state = state,
+                            viewModel = viewModel,
+                            focus = focus,
+                            onSubmit = ::submitLogin,
+                        )
                         TokenEntryMode.Scan -> {
                             QrScanner(
                                 onScanned = viewModel::onScanResult,
@@ -297,7 +342,7 @@ fun LoginScreen(
 
                 Spacer(Modifier.height(20.dp))
                 Button(
-                    onClick = viewModel::onLogin,
+                    onClick = ::submitLogin,
                     enabled = state.canSubmit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -334,6 +379,7 @@ private fun ManualTokenField(
     state: LoginUiState,
     viewModel: LoginViewModel,
     focus: androidx.compose.ui.focus.FocusManager,
+    onSubmit: () -> Unit,
 ) {
     M3ETextField(
         value = state.token,
@@ -355,7 +401,7 @@ private fun ManualTokenField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
             focus.clearFocus()
-            viewModel.onLogin()
+            onSubmit()
         }),
         modifier = Modifier.fillMaxWidth(),
     )

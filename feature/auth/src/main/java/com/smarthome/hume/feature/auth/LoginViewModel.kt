@@ -66,6 +66,16 @@ class LoginViewModel(
     fun onDismissError() = _uiState.update { it.copy(error = null) }
     fun onDismissNotice() = _uiState.update { it.copy(notice = null) }
 
+    /** Android 17 chan LAN neu chua cap ACCESS_LOCAL_NETWORK. */
+    fun onLocalNetworkPermissionDenied() = _uiState.update {
+        it.copy(
+            isLoading = false,
+            error = "Cần cấp quyền mạng nội bộ để kết nối Home Assistant qua WiFi nhà. " +
+                "Hãy cấp quyền rồi bấm Kết nối lại; nếu hộp thoại không hiện nữa, vào " +
+                "Cài đặt → Ứng dụng → Hume → Quyền → Thiết bị ở gần.",
+        )
+    }
+
     /** URL hop le: trong duoc (neu duong kia co), khong thi phai bat dau bang http(s)://. */
     private fun urlError(label: String, url: String): String? {
         val t = url.trim()

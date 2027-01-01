@@ -6,16 +6,22 @@ import android.net.Network
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -28,10 +34,14 @@ import com.smarthome.hume.core.ha.ZoneArrivalManager
 import com.smarthome.hume.core.datastore.ThemeSettings
 import com.smarthome.hume.core.ha.HistoryFetcher
 import com.smarthome.hume.core.model.AuthSession
+import com.smarthome.hume.core.model.isLocalHaUrl
 import com.smarthome.hume.core.storage.HumeSettings
 import com.smarthome.hume.core.ui.theme.HumeM3ETheme
 import com.smarthome.hume.core.ui.theme.M3ESeed
+import com.smarthome.hume.feature.auth.LOCAL_NETWORK_PERMISSION
+import com.smarthome.hume.feature.auth.LocalNetworkPermissionPromptState
 import com.smarthome.hume.feature.auth.LoginScreen
+import com.smarthome.hume.feature.auth.hasLocalNetworkPermission
 import com.smarthome.hume.ui.root.M3ERootScreen
 
 class MainActivity : ComponentActivity() {
@@ -126,6 +136,26 @@ class MainActivity : ComponentActivity() {
             // (Doc chung file "hume_settings"/"hume_secrets" voi SettingsStore cu.)
             val session by graph.authRepository.session.collectAsState(initial = AuthSession())
             val settings by app.settingsStore.settings.collectAsState(initial = HumeSettings())
+            var connectAfterLocalNetworkPermission by remember { mutableStateOf(false) }
+            val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                LocalNetworkPermissionPromptState.requestedThisProcess = true
+                if (!granted) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Cần cấp quyền mạng nội bộ để kết nối qua WiFi nhà. " +
+                            "Vào Cài đặt → Ứng dụng → Hume → Quyền → Thiết bị ở gần.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                if (connectAfterLocalNetworkPermission) {
+                    connectAfterLocalNetworkPermission = false
+                    // Tu choi quyen local van cho VPN/domain chay; chi WiFi
+                    // nha bi Android 17 chan cho den khi user cap quyen.
+                    app.haRepository.connect()
+                }
+            }
             LaunchedEffect(session.isLoggedIn) {
                 if (session.isLoggedIn) {
                     // Dong bo lai SettingsStore cu (tokenFlow cua no khong tu refresh).
@@ -133,8 +163,22 @@ class MainActivity : ComponentActivity() {
                     app.haRepository.configure(session.localUrl, session.remoteUrl, session.token)
                     // Duong lay lich su rieng (timeout dai) cho bieu do 7 ngay.
                     HistoryFetcher.configure(app.haRepository.endpoint, session.token)
-                    app.haRepository.connect()
+                    val needsLocalNetwork =
+                        session.localUrl.isNotBlank() || isLocalHaUrl(session.remoteUrl)
+                    if (
+                        needsLocalNetwork &&
+                        !hasLocalNetworkPermission() &&
+                        !LocalNetworkPermissionPromptState.requestedThisProcess
+                    ) {
+                        // Phien da luu tu ban cu: xin quyen truoc lan ket noi
+                        // local dau tien, khong de probe/WS timeout am tham.
+                        connectAfterLocalNetworkPermission = true
+                        localNetworkPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
+                    } else {
+                        app.haRepository.connect()
+                    }
                 } else {
+                    connectAfterLocalNetworkPermission = false
                     // Vua dang xuat (hoac session het han): ngat socket cu ngay.
                     app.haRepository.disconnect()
                 }
