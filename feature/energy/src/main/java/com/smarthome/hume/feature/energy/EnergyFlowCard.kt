@@ -1,10 +1,10 @@
 package com.smarthome.hume.feature.energy
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -27,11 +27,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +65,7 @@ import com.smarthome.hume.core.ui.components.RippleDot
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.components.blink
 import com.smarthome.hume.core.ui.components.pressMorph
@@ -492,33 +495,31 @@ private fun FlowArea(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (hasFlow) {
-                val pingT = rememberInfiniteTransition(label = "flping")
-                val pScale by pingT.animateFloat(
-                    initialValue = 1f,
-                    targetValue = 1.9f,
-                    animationSpec = infiniteRepeatable(
-                        animation = keyframes {
-                            durationMillis = 2200
-                            1f at 0
-                            1.9f at 1760 with LinearEasing
-                            1.9f at 2200
-                        },
-                    ),
-                    label = "pingScale",
+                // Dot 2C: hub nhan throughput (iOS HubView powerKw =
+                // nhanh lon nhat trong 4 nhanh, chu ky 3,2s -> 0,9s
+                // smoothstep/6kW). Pha tich luy nhu RippleDot core de
+                // doi toc do khong nhay pha; scale/alpha giu nguyen
+                // (1 -> 1,9 trong 80% chu ky, alpha 0,7 -> 0).
+                val throughputKw = maxOf(
+                    kotlin.math.abs(flow.prodKw), kotlin.math.abs(flow.gridKw),
+                    kotlin.math.abs(flow.consKw), kotlin.math.abs(flow.battKw),
                 )
-                val pAlpha by pingT.animateFloat(
-                    initialValue = 0.7f,
-                    targetValue = 0f,
-                    animationSpec = infiniteRepeatable(
-                        animation = keyframes {
-                            durationMillis = 2200
-                            0.7f at 0
-                            0f at 1760
-                            0f at 2200
-                        },
-                    ),
-                    label = "pingAlpha",
-                )
+                val pingPhase = remember { Animatable(0f) }
+                LaunchedEffect(throughputKw) {
+                    val x = (throughputKw / 6.0).coerceIn(0.0, 1.0)
+                    val smooth = x * x * (3 - 2 * x)
+                    val periodSec = (3.2 - 2.3 * smooth).toFloat()
+                    var last = withFrameNanos { it }
+                    while (true) {
+                        val now = withFrameNanos { it }
+                        val dt = (now - last) / 1_000_000_000f
+                        last = now
+                        pingPhase.snapTo((pingPhase.value + dt / periodSec) % 1f)
+                    }
+                }
+                val pingT = (pingPhase.value / 0.8f).coerceIn(0f, 1f)
+                val pScale = 1f + 0.9f * pingT
+                val pAlpha = 0.7f * (1f - pingT)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -738,9 +739,12 @@ private fun FlowNode(
             modifier = Modifier.padding(top = 1.dp),
         ) {
             // Don vi linh hoat (2026-09-30, user): < 1000W hien W, >= 1000W hien kW.
-            val (num, unit) = powerNumUnit(valueKw * 1000)
-            Text(
-                num,
+            val unit = powerNumUnit(valueKw * 1000).second
+            // Dot 2C: cong suat node cuon so (iOS NumberFlow throttle 1s),
+            // don vi theo gia tri hien tai nhu iOS.
+            NumberFlowText(
+                value = valueKw * 1000,
+                format = { powerNumUnit(it).first },
                 style = MaterialTheme.typography.titleMedium.copy(
                     // 2026-11-18: gia tri 16 -> 14sp (token Text.Body)
                     // de ha chieu cao node; van Semibold + tnum.
@@ -749,8 +753,6 @@ private fun FlowNode(
                     fontFeatureSettings = "tnum",
                     lineHeight = M3ETokens.Text.Body.lineHeight,
                 ),
-                maxLines = 1,
-                softWrap = false,
                 modifier = Modifier.alignByBaseline(),
             )
             Text(
@@ -809,8 +811,10 @@ private fun FlowNodeKwhRow(
             )
             Spacer(Modifier.width(M3ETokens.Spacing.Xs))
         }
-        Text(
-            String.format(Locale.US, "%.1f", kwh),
+        // Dot 2C: kWh node cuon so (iOS NumberFlow, ke ca 2 dong sac/xa pin).
+        NumberFlowText(
+            value = kwh,
+            format = { String.format(Locale.US, "%.1f", it) },
             // 2026-11-18: gia tri kWh 14 -> 12sp (token Text.BodySmall)
             // de ha chieu cao node; moi dong kWh tiet kiem 2,5dp
             // (node Pin co 2 dong -> 5dp).
@@ -821,8 +825,6 @@ private fun FlowNodeKwhRow(
                 fontFeatureSettings = "tnum",
             ),
             color = cs.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
             modifier = Modifier.alignByBaseline(),
         )
         Text(

@@ -31,7 +31,6 @@ import com.smarthome.hume.core.model.BatteryUi
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.NumberFlowText
-import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.components.borderBeam
 import com.smarthome.hume.core.ui.components.toSmartPower
 import com.smarthome.hume.core.ui.components.WavyBatteryBar
@@ -57,6 +56,10 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
     // text khong phai duration — chi 3 chuoi nay duoc hien thang).
     val bigTime = parseDurationBig(battery.timeText)
         ?: battery.timeText?.takeIf { it == "—" || it == "Đã đầy" || it == "Đã cạn" }
+    // Dot 2B: tong phut cho NumberFlow gio lon (iOS .numberFlow tren
+    // bigTime, HomeBatteryCard.swift:203); null khi bigTime la
+    // chuoi khong so ("—"/"Đã đầy"/"Đã cạn") -> giu Text thuong.
+    val bigMinutes = parseDurationMinutes(battery.timeText)
 
     // lineHeight: iOS KHONG dat lineHeight o dau ca (M3EType chi co
     // Font.custom(size, weight) — M3ETheme.swift; grep 0 hit "lineHeight"
@@ -167,6 +170,9 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
+                    // Dot 1 da co NumberFlow; dot 2B kiem lai +
+                    // throttle 0 nhu iOS HomeBatteryCard.swift:185-188.
+                    throttleMs = 0,
                 )
             }
         }
@@ -179,14 +185,33 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                bigTime,
-                style = MaterialTheme.typography.displayMedium.copy(lineHeight = TextUnit.Unspecified),
-                fontWeight = FontWeight.Light,
-                letterSpacing = (-0.5).sp,
-                color = cs.onSurface,
-                maxLines = 1,
-            )
+            if (bigMinutes != null) {
+                // Dot 2B: gio lon NumberFlow theo tong phut, format
+                // lai dung "Hh Mm"/"Mm" nhu parseDurationBig; style
+                // displayMedium Light + tracking -0.5 (nhung vao
+                // style.copy vi NumberFlowText khong co param
+                // letterSpacing rieng) giu nguyen Text cu.
+                NumberFlowText(
+                    value = bigMinutes.toDouble(),
+                    format = { formatDurationBig(it.toInt()) },
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        lineHeight = TextUnit.Unspecified,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    fontWeight = FontWeight.Light,
+                    color = cs.onSurface,
+                    throttleMs = 0,
+                )
+            } else {
+                Text(
+                    bigTime,
+                    style = MaterialTheme.typography.displayMedium.copy(lineHeight = TextUnit.Unspecified),
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-0.5).sp,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                )
+            }
             Spacer(Modifier.weight(1f))
             battery.endTime?.let { et ->
                 Column(horizontalAlignment = Alignment.End) {
@@ -198,14 +223,33 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                     )
-                    Text(
-                        et,
-                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = TextUnit.Unspecified),
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        modifier = Modifier.padding(top = 2.dp),
-                        maxLines = 1,
-                    )
+                    // Dot 2B: gio ket thuc NumberFlow (iOS
+                    // .numberFlow tren endTime, HomeBatteryCard
+                    // .swift:217): encode "HH:mm" thanh phut
+                    // trong ngay, format lai %02d:%02d dung chuoi cu.
+                    // et luon HH:mm 24h (AppHomeRepository) nen parse
+                    // chac; parse loi thi fallback Text nguyen van.
+                    val endMinutes = parseClockMinutes(et)
+                    if (endMinutes != null) {
+                        NumberFlowText(
+                            value = endMinutes.toDouble(),
+                            format = { formatClockMinutes(it.toInt()) },
+                            style = MaterialTheme.typography.headlineSmall.copy(lineHeight = TextUnit.Unspecified),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            modifier = Modifier.padding(top = 2.dp),
+                            throttleMs = 0,
+                        )
+                    } else {
+                        Text(
+                            et,
+                            style = MaterialTheme.typography.headlineSmall.copy(lineHeight = TextUnit.Unspecified),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            modifier = Modifier.padding(top = 2.dp),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -239,19 +283,20 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                 )
-                // So % animate overshoot 1.2s khi data ve — port tu iOS
-                // OvershootNumber(duration: 1.2) trong HomeBatteryCard.
-                OvershootNumber(
+                // Dot 2B: legend NumberFlow thang (iOS
+                // HomeBatteryCard.swift:236, throttle 0), bo
+                // OvershootNumber trung gian.
+                NumberFlowText(
                     value = reserve.toDouble(),
-                    format = { "${it.toInt()}%" },
-                    durationMs = 1200,
-                    chaosId = "batt-reserve",
+                    format = { "${it.toInt().coerceIn(0, 100)}%" },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = TextUnit.Unspecified,
                     ),
+                    fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     modifier = Modifier.padding(start = M3ETokens.Spacing.Xs),
+                    throttleMs = 0,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,17 +324,19 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                 )
-                OvershootNumber(
+                // Dot 2B: legend NumberFlow thang (iOS
+                // HomeBatteryCard.swift:249, throttle 0).
+                NumberFlowText(
                     value = usage.toDouble(),
-                    format = { "${it.toInt()}%" },
-                    durationMs = 1200,
-                    chaosId = "batt-usage",
+                    format = { "${it.toInt().coerceIn(0, 100)}%" },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = TextUnit.Unspecified,
                     ),
+                    fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     modifier = Modifier.padding(start = M3ETokens.Spacing.Xs),
+                    throttleMs = 0,
                 )
             }
         }
@@ -333,7 +380,31 @@ private fun parseDurationMinutes(timeText: String?): Int? {
 
 private fun parseDurationBig(timeText: String?): String? {
     val mins = parseDurationMinutes(timeText) ?: return null
-    val h = mins / 60
-    val m = mins % 60
+    return formatDurationBig(mins)
+}
+
+/** Tong phut -> "Hh Mm" / "Mm" (format gio lon, dung ca NumberFlow). */
+private fun formatDurationBig(mins: Int): String {
+    val safe = mins.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
     return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+/** "HH:mm" 24h -> phut trong ngay (0..1439); null neu khong dung dang. */
+private fun parseClockMinutes(clock: String): Int? {
+    val parts = clock.split(":")
+    if (parts.size != 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h * 60 + m
+}
+
+/** Phut trong ngay -> "HH:mm" %02d:%02d (format gio ket thuc NumberFlow). */
+private fun formatClockMinutes(mins: Int): String {
+    val safe = mins.coerceIn(0, 1439)
+    val h = (safe / 60).toString().padStart(2, '0')
+    val m = (safe % 60).toString().padStart(2, '0')
+    return "$h:$m"
 }

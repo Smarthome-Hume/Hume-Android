@@ -85,6 +85,7 @@ import com.smarthome.hume.core.model.SolarDay
 import com.smarthome.hume.core.ui.camera.CameraFeedCard
 import com.smarthome.hume.core.ui.components.blink
 import com.smarthome.hume.core.ui.components.MarqueeText
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.WeekChartD
@@ -974,8 +975,11 @@ fun SolarWeekCard(state: HomeUiState, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                "%.1f".format(Locale.US, todayShown),
+            // Dot 2B: so hom nay NumberFlow (iOS HomeSolarCard.swift:34,
+            // throttle 0 nhu iOS); style/mau/baseline giu nguyen Text cu.
+            NumberFlowText(
+                value = todayShown.toDouble(),
+                format = { "%.1f".format(Locale.US, it) },
                 // (2026-11-17) lineHeight tu nhien 39,0 thay vi M3 40 (-1,0dp).
                 style = MaterialTheme.typography.headlineLarge.copy(
                     lineHeight = TextUnit.Unspecified,
@@ -983,6 +987,7 @@ fun SolarWeekCard(state: HomeUiState, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 modifier = Modifier.alignByBaseline(),
+                throttleMs = 0,
             )
             Text(
                 "kWh",

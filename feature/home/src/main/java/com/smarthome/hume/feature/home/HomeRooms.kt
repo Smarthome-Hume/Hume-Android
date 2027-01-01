@@ -86,6 +86,7 @@ import com.smarthome.hume.core.ui.components.DeviceIcon
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.M3ESwitch
 import com.smarthome.hume.core.ui.components.pressMorph
@@ -623,14 +624,18 @@ fun RoomSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
                         EnvTile(
                             icon = Icons.Outlined.Thermostat, label = "Nhiệt độ",
-                            value = room.tempC?.let { "%.1f°".format(Locale.US, it) } ?: "—",
+                            // Dot 2B: so EnvTile NumberFlow (format giu
+                            // nguyen chuoi cu); null -> "—" nhu cu.
+                            value = room.tempC,
+                            format = { "%.1f°".format(Locale.US, it) },
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
                         )
                         EnvTile(
                             icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
-                            value = room.humidityPct?.let { "%.0f%%".format(it) } ?: "—",
+                            value = room.humidityPct,
+                            format = { "%.0f%%".format(it.coerceIn(0.0, 100.0)) },
                             // A16 (iOS v94): icon do am theo primary nhu nhiet do.
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
@@ -759,19 +764,47 @@ fun RoomSheet(
                                 fontScale = 1f,
                             ),
                         ) {
-                            Text(
-                                // (GAP-27) Sheet luon kem power, ke ca 0W —
-                                // iOS HomeRooms.swift:401-404.
-                                "${room.deviceCount} thiết bị · ${room.devicesOn} đang bật · " +
-                                    formatRoomPowerText(room.roomPowerW),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFeatureSettings = "",
-                                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                                ),
-                                fontWeight = FontWeight.Medium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(top = M3ETokens.Spacing.Xs, bottom = M3ETokens.Spacing.Xs),
+                            // Dot 2B: sub sheet NumberFlow (iOS
+                            // .numberFlow tren chuoi ghep, HomeRooms
+                            // .swift:733) — tach 3 phan so, chu
+                            // noi giu nguyen "N thiết bị · M đang bật
+                            // · X" (GAP-27: sheet luon kem power ke ca
+                            // 0W). Style/mau/padding nhu Text cu.
+                            val subStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontFeatureSettings = "",
+                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                             )
+                            Row(
+                                modifier = Modifier.padding(
+                                    top = M3ETokens.Spacing.Xs,
+                                    bottom = M3ETokens.Spacing.Xs,
+                                ),
+                            ) {
+                                NumberFlowText(
+                                    value = room.deviceCount.toDouble(),
+                                    format = { "${it.toInt().coerceAtLeast(0)} thiết bị · " },
+                                    style = subStyle,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurfaceVariant,
+                                    throttleMs = 0,
+                                )
+                                NumberFlowText(
+                                    value = room.devicesOn.toDouble(),
+                                    format = { "${it.toInt().coerceAtLeast(0)} đang bật · " },
+                                    style = subStyle,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurfaceVariant,
+                                    throttleMs = 0,
+                                )
+                                NumberFlowText(
+                                    value = room.roomPowerW,
+                                    format = { formatRoomPowerText(it.coerceAtLeast(0.0)) },
+                                    style = subStyle,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurfaceVariant,
+                                    throttleMs = 0,
+                                )
+                            }
                         }
                     }
                 }
@@ -789,7 +822,9 @@ fun RoomSheet(
 private fun EnvTile(
     icon: ImageVector,
     label: String,
-    value: String,
+    // Dot 2B: value so + format de NumberFlow; null -> "—" nhu cu.
+    value: Double?,
+    format: (Double) -> String,
     container: Color,
     onContainer: Color,
     modifier: Modifier = Modifier,
@@ -815,18 +850,31 @@ private fun EnvTile(
             }
             Spacer(Modifier.width(M3ETokens.Spacing.Md))
             Column {
-                Text(
-                    value,
-                    // (GAP-30) EnvTile value titleMedium, nhu iOS
-                    // HomeRooms.swift:490 (comment iOS :473 ghi titleLarge
-                    // la sai so voi code).
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = M3ETokens.Text.StatValue.fontSize,
-                        lineHeight = M3ETokens.Text.StatValue.lineHeight,
-                    ),
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                // (GAP-30) EnvTile value titleMedium, nhu iOS
+                // HomeRooms.swift:490 (comment iOS :473 ghi titleLarge
+                // la sai so voi code).
+                val valueStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = M3ETokens.Text.StatValue.fontSize,
+                    lineHeight = M3ETokens.Text.StatValue.lineHeight,
                 )
+                if (value != null) {
+                    // Dot 2B: so EnvTile NumberFlow, throttle mac
+                    // dinh 1000ms (cam bien moi truong cap nhat cham).
+                    NumberFlowText(
+                        value = value,
+                        format = format,
+                        style = valueStyle,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                    )
+                } else {
+                    Text(
+                        "—",
+                        style = valueStyle,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                    )
+                }
                 Text(
                     label,
                     // (Viec 5) lineHeight tu nhien thay vi M3 16sp
@@ -901,20 +949,20 @@ private fun ClimateCard(
                     haptic()
                     onTemp(c.entityId, (target - 1).coerceIn(16.0, 31.0))
                 }
-                Text(
-                    // (GAP-28) Port iOS HomeRooms.swift:539-542: "21°C" font titleLarge.
-                    // (Viec 5) lineHeight tu nhien thay vi M3 28sp
-                    // (iOS titleLarge 22pt tu nhien ~26,8): chi dong nhat
-                    // chu, khong doi chieu cao the (nut stepper 42dp ap dao).
-                    "%.0f°C".format(target),
+                // Dot 2B: nhiet stepper NumberFlow throttleMs = 0
+                // (phan hoi tay tuc thi; iOS HomeRooms.swift:872-875
+                // throttle: 0). (GAP-28) "21°C" font titleLarge;
+                // (Viec 5) lineHeight tu nhien thay vi M3 28sp.
+                NumberFlowText(
+                    value = target,
+                    format = { "%.0f°C".format(it) },
                     style = MaterialTheme.typography.titleLarge.copy(
                         lineHeight = M3ETokens.naturalLineHeight(22.sp),
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.padding(horizontal = M3ETokens.RoomSheet.TempPaddingH),
+                    throttleMs = 0,
                 )
                 StepperButton(Icons.Outlined.Add, enabled = c.isOn) {
                     haptic()

@@ -74,7 +74,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
@@ -84,6 +83,7 @@ import kotlin.math.abs
 import com.smarthome.hume.core.model.DeviceUi
 import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -1175,22 +1175,32 @@ fun LightExpandedView(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.size(M3ETokens.Spacing.Md))
-            Text(
-                "${brightness.toInt()}%",
-                // (Viec 5) lineHeight tu nhien thay vi M3 20sp
-                // (iOS labelLarge 14pt tu nhien ~17,1): chi dong nhat
-                // chu, khong doi chieu cao hang (Slider M3 48dp ap dao —
-                // xem bao cao: iOS Slider ~31pt, phan thua 17dp nay can
-                // quyet dinh rieng truoc khi cat).
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = M3ETokens.Text.ButtonText.fontSize,
-                    lineHeight = M3ETokens.Text.ButtonText.lineHeight,
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                textAlign = TextAlign.End,
+            // Dot 2B: % sang NumberFlow (iOS .numberFlow tren
+            // Int(brightness * 100), RoomExpandedCards.swift:723-724),
+            // throttleMs = 0 de theo tay keo slider tuc thi.
+            // NumberFlowText khong co textAlign nen boc Box 44dp can
+            // phai — giu dung khung + vi tri Text cu (TextAlign.End
+            // trong width 44dp), khong them phan tu hien thi.
+            Box(
                 modifier = Modifier.width(44.dp),
-            )
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                NumberFlowText(
+                    value = brightness.toDouble(),
+                    format = { "${it.toInt().coerceIn(0, 100)}%" },
+                    // (Viec 5) lineHeight tu nhien thay vi M3 20sp
+                    // (iOS labelLarge 14pt tu nhien ~17,1): chi dong
+                    // nhat chu, khong doi chieu cao hang (Slider M3
+                    // 48dp ap dao).
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = M3ETokens.Text.ButtonText.fontSize,
+                        lineHeight = M3ETokens.Text.ButtonText.lineHeight,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    throttleMs = 0,
+                )
+            }
         }
         // Mau sac — hue slider (track gradient) + mau hien tai.
         // (2026-11-18) Khoi phuc: khe khoi mau sac 5->8dp (iOS 8pt; khoi mau 32dp / hue 28dp giu).

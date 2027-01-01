@@ -74,6 +74,7 @@ import com.smarthome.hume.core.model.domain.SecurityMode
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.Ms
+import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
@@ -430,8 +431,13 @@ private fun SecPill(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
-                Text(
-                    ps,
+                // Dot 2B: trang thai dai marquee 1 dong (iOS
+                // HomePills.swift:185) thay wrap 2 dong + ellipsis;
+                // fadeColor = nen pill (bg dang animate idle/pressed)
+                // de fade 2 mep khong halo. Pill cao co dinh 60dp nen
+                // chieu cao ngoai khong doi.
+                MarqueeText(
+                    text = ps,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = M3ETokens.Text.ChipText.fontSize,
                         lineHeight = M3ETokens.Text.ChipText.lineHeight,
@@ -439,9 +445,8 @@ private fun SecPill(
                     ),
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 1.dp),
+                    fadeColor = bg,
                 )
             }
         }
@@ -453,6 +458,9 @@ private fun SecPill(
             iconBackground = picBg,
             iconTint = picFg,
             modifier = pillModifier,
+            // Dot 2B: chi pill an ninh marquee trang thai dai
+            // (iOS HomePills.swift:185); fade theo nen pill bg.
+            statusFadeColor = bg,
         )
     }
 }
@@ -465,6 +473,10 @@ private fun CompactPillContent(
     iconBackground: Color,
     iconTint: Color,
     modifier: Modifier = Modifier,
+    // Dot 2B: non-null = status marquee + fade 2 mep theo mau nen
+    // pill nay (chi SecPill truyen); null = Text ellipsis nhu cu
+    // (BulbPill khong doi).
+    statusFadeColor: Color? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -495,16 +507,27 @@ private fun CompactPillContent(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                status,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 1.dp),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (statusFadeColor != null) {
+                MarqueeText(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 1.dp),
+                    fadeColor = statusFadeColor,
+                )
+            } else {
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 1.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

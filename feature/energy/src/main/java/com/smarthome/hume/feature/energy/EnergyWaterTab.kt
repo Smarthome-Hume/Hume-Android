@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.WaterUiState
 import com.smarthome.hume.core.ui.components.M3ECard
+import com.smarthome.hume.core.ui.components.MarqueeText
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.WeekChartD
@@ -121,8 +123,10 @@ private fun WaterWeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) 
             // kieu bug iOS 22:14 25/10 ("10." / "6"); don vi can baseline
             // voi gia tri (alignByBaseline, khong dung Alignment.Bottom).
             Row {
-                Text(
-                    temp1(w.todayLiters),
+                // Dot 2C: lit cuon so (iOS NumberFlow throttle 0).
+                NumberFlowText(
+                    value = w.todayLiters,
+                    format = { temp1(it) },
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = M3ETokens.Text.HeroNumber.fontSize,
@@ -131,9 +135,8 @@ private fun WaterWeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) 
                         letterSpacing = (-0.3).sp,
                     ),
                     color = cs.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.alignByBaseline(),
+                    throttleMs = 0L,
                 )
                 Text(
                     "L",
@@ -157,15 +160,16 @@ private fun WaterWeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) 
                     softWrap = false,
                     modifier = Modifier.alignByBaseline(),
                 )
-                Text(
-                    temp1(w.tempC),
+                // Dot 2C: nhiet do cuon so (iOS NumberFlow throttle 0).
+                NumberFlowText(
+                    value = w.tempC,
+                    format = { temp1(it) },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         lineHeight = M3ETokens.Text.Body.lineHeight,
                     ),
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.alignByBaseline(),
+                    throttleMs = 0L,
                 )
                 Text(
                     "°C",
@@ -269,8 +273,10 @@ private fun WaterTdsCard(w: WaterUiState, risePlayed: MutableSet<String>) {
         // Khe title->TDS 14->10dp = 0,60 x title 17 (Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
         Row {
-            Text(
-                "${tds.toInt()}",
+            // Dot 2C: TDS cuon so (iOS NumberFlow throttle 0).
+            NumberFlowText(
+                value = tds,
+                format = { "${it.toInt()}" },
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = M3ETokens.Text.HeroNumber.fontSize,
@@ -280,6 +286,7 @@ private fun WaterTdsCard(w: WaterUiState, risePlayed: MutableSet<String>) {
                 ),
                 color = cs.onSurface,
                 modifier = Modifier.alignByBaseline(),
+                throttleMs = 0L,
             )
             Text(
                 "ppm TDS",
@@ -438,14 +445,16 @@ private fun WaterSensorCard(
             Column(modifier = Modifier
                 .weight(1f)
                 .padding(start = M3ETokens.Spacing.Md)) {
-                Text(
-                    name,
+                // Dot 2C: ten cam bien marquee + fade theo mau nen the
+                // (iOS MarqueeText) thay ellipsis.
+                MarqueeText(
+                    text = name,
                     style = MaterialTheme.typography.labelLarge.copy(
                         lineHeight = M3ETokens.Text.ButtonText.lineHeight,
                     ),
                     color = if (active) containerOn else cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                    fadeColor = cardBg,
                 )
                 Text(
                     ago,

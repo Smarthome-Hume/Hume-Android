@@ -41,6 +41,9 @@ import kotlin.math.sin
  * cham canh bao 8pt goc tren-phai (padding 10) pulse chu ky 1,1s
  * (opacity 0,35 + 0,65 x sin). Ve bang drawWithContent + sweep
  * gradient xoay, chi invalidate lop ve.
+ * Reduce Motion (ANIMATOR_DURATION_SCALE = 0): beam tinh o goc 0,
+ * cham khong pulse (opacity 1) — trang thai van doc duoc, khong
+ * chay vong frame.
  */
 @Composable
 fun Modifier.borderBeam(
@@ -51,6 +54,7 @@ fun Modifier.borderBeam(
     strokeWidth: Dp = 1.5.dp,
     showDot: Boolean = false,
 ): Modifier {
+    val reduceMotion = rememberReduceMotion()
     val angle = remember { Animatable(0f) }
     // Thoi gian tich luy (giay) cho pulse cua cham — cung vong frame
     // voi goc quay de khong them animation rieng.
@@ -63,7 +67,8 @@ fun Modifier.borderBeam(
             tween(durationMillis = 350, easing = LinearEasing),
         )
     }
-    LaunchedEffect(active, degreesPerSecond) {
+    LaunchedEffect(active, degreesPerSecond, reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
         // Chi chay vong frame khi dang bat hoac dang fade ra.
         if (!active && alpha.value <= 0.01f) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -93,7 +98,7 @@ fun Modifier.borderBeam(
         with(drawContext.canvas) {
             save()
             translate(size.width / 2f, size.height / 2f)
-            rotate(angle.value)
+            rotate(if (reduceMotion) 0f else angle.value)
             translate(-size.width / 2f, -size.height / 2f)
             drawRoundRect(
                 brush = sweep,
@@ -109,8 +114,12 @@ fun Modifier.borderBeam(
         }
         if (showDot) {
             // Cham pulse 1,1s ease-in-out (sin) nhu iOS BorderBeam.swift:56.
-            val pulse = 0.35f + 0.65f *
-                (0.5f + 0.5f * sin(2f * PI.toFloat() * elapsed.value / 1.1f))
+            val pulse = if (reduceMotion) {
+                1f
+            } else {
+                0.35f + 0.65f *
+                    (0.5f + 0.5f * sin(2f * PI.toFloat() * elapsed.value / 1.1f))
+            }
             val dotR = 4.dp.toPx() // cham 8dp
             val pad = 10.dp.toPx()
             drawCircle(
@@ -125,8 +134,9 @@ fun Modifier.borderBeam(
 /** Cham nhap nhay canh bao (A5: SOC duoi du tru / bao dong). */
 @Composable
 fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReduceMotion()
     val transition = rememberInfiniteTransition(label = "blinkDot")
-    val alpha by transition.animateFloat(
+    val animatedAlpha by transition.animateFloat(
         initialValue = 1f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
@@ -135,6 +145,7 @@ fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
         ),
         label = "blinkAlpha",
     )
+    val alpha = if (reduceMotion) 1f else animatedAlpha
     Box(
         modifier
             .size(size)
@@ -144,9 +155,15 @@ fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * (A17 + v111) Cham trang thai inverter: 3 vong ping lech pha, net 1.5dp.
- * Toc do theo cong suat qua inverter: period 3.2s (nghi) -> 0.9s (tai
- * cao) smoothstep, pha tich luy lien tuc khong nhay pha khi doi toc do.
+ * (A17 + v111) Cham trang thai inverter: 3 vong ping lech pha 1/3 chu
+ * ky, net 1.5dp. Toc do + opacity theo cong suat qua inverter
+ * (smoothstep s theo throughput): period 3,2s (nghi) -> 0,9s (tai
+ * cao), opacity dinh 0,45 + 0,35*s (0,45 -> 0,80, sang hon khi manh,
+ * iOS PingRing), mo dan (1-phase) va fade-in ngan dau vong
+ * min(1, phase*8) de khong pop. Pha tich luy lien tuc, doi toc do
+ * khong nhay pha.
+ * Reduce Motion: 1 vong tinh opacity 0,35 quanh cham, khong lan,
+ * khong chay vong frame (iOS PingRing reduceMotion).
  */
 @Composable
 fun RippleDot(
@@ -155,11 +172,14 @@ fun RippleDot(
     dotSize: Dp = 8.dp,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = rememberReduceMotion()
+    val t = (throughputW / 5000.0).coerceIn(0.0, 1.0)
+    val smooth = (t * t * (3 - 2 * t)).toFloat()
+    val periodSec = 3.2 - (3.2 - 0.9) * smooth
+    val peakOpacity = 0.45f + 0.35f * smooth
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(throughputW) {
-        val t = (throughputW / 5000.0).coerceIn(0.0, 1.0)
-        val smooth = t * t * (3 - 2 * t)
-        val periodSec = 3.2 - (3.2 - 0.9) * smooth
+    LaunchedEffect(throughputW, reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -172,14 +192,25 @@ fun RippleDot(
         Canvas(Modifier.size(dotSize * 3)) {
             val maxR = size.minDimension / 2f
             val dotR = dotSize.toPx() / 2f
-            for (i in 0..2) {
-                val p = (phase.value + i / 3f) % 1f
-                val r = dotR + (maxR - dotR) * p
+            if (reduceMotion) {
                 drawCircle(
-                    color = color.copy(alpha = (1f - p) * 0.55f),
-                    radius = r,
+                    color = color.copy(alpha = color.alpha * 0.35f),
+                    radius = dotR * 1.15f,
                     style = Stroke(width = 1.5.dp.toPx()),
                 )
+            } else {
+                for (i in 0..2) {
+                    val p = (phase.value + i / 3f) % 1f
+                    val r = dotR + (maxR - dotR) * p
+                    drawCircle(
+                        color = color.copy(
+                            alpha = color.alpha * peakOpacity * (1f - p) *
+                                min(1f, p * 8f),
+                        ),
+                        radius = r,
+                        style = Stroke(width = 1.5.dp.toPx()),
+                    )
+                }
             }
             drawCircle(color = color, radius = dotR)
         }

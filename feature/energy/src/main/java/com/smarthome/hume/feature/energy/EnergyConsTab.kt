@@ -54,6 +54,7 @@ import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.EnergyWeekPoint
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.MarqueeText
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.components.toSmartVndParts
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
@@ -70,6 +71,7 @@ import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 
 /** Chu so nghin nho, giu so nguyen giong demo (18.450 VND). */
@@ -398,8 +400,11 @@ private fun PowerRow(
             )
             // iOS PowerRowView: so labelLarge + "W" labelSmall, spacing 2, can baseline.
             Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Xxs)) {
-                Text(
-                    "${if (watts < 0) "−" else ""}${abs(watts).roundToInt()}",
+                // Dot 2C: cong suat 4 hang cuon so (iOS .numberFlow),
+                // throttle mac dinh 1s cho so live.
+                NumberFlowText(
+                    value = watts,
+                    format = { "${if (it < 0) "−" else ""}${abs(it).roundToInt()}" },
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = M3ETokens.Text.ButtonText.lineHeight,
@@ -633,20 +638,29 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                             startPadding = M3ETokens.Spacing.CardGap,
+                            // Dot 2C: fade 2 mep theo mau nen the
+                            // (M3ECard mac dinh surfaceContainerHighest).
+                            fadeColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         )
                         // cot % rong co dinh, can phai -> cac hang dóng thẳng
-                        Text(
-                            "${(s.fraction * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSel) FontWeight.SemiBold
-                                    else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
-                            ).tnum(),
-                            maxLines = 1,
-                            textAlign = TextAlign.End,
+                        // Dot 2C: % cuon so (iOS .numberFlow, throttle 0);
+                        // Box giu can phai trong cot 44dp nhu Text cu.
+                        Box(
                             modifier = Modifier.width(44.dp),
-                        )
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            NumberFlowText(
+                                value = s.fraction * 100,
+                                format = { "${it.roundToInt()}%" },
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSel) FontWeight.SemiBold
+                                        else FontWeight.Normal,
+                                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+                                ).tnum(),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                throttleMs = 0L,
+                            )
+                        }
                     }
                 }
             }
@@ -817,19 +831,25 @@ private fun DeviceRow(
         }
         val v = d.value
         Column(horizontalAlignment = Alignment.End) {
-            val (num, unit) = if (mode == DeviceMode.Power) {
-                v.toSmartPowerParts()
+            val unit = if (mode == DeviceMode.Power) {
+                v.toSmartPowerParts().second
             } else {
-                kwh1(v) to "kWh"
+                "kWh"
             }
-            Text(
-                num,
+            // Dot 2C: gia tri thiet bi cuon so (iOS .numberFlow);
+            // cong suat live throttle 1s, nang luong throttle 0.
+            NumberFlowText(
+                value = v,
+                format = {
+                    if (mode == DeviceMode.Power) it.toSmartPowerParts().first
+                    else kwh1(it)
+                },
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
                     lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
                 ).tnum(),
-                textAlign = TextAlign.End,
+                color = MaterialTheme.colorScheme.primary,
+                throttleMs = if (mode == DeviceMode.Power) 1000L else 0L,
             )
             Text(
                 unit,
@@ -850,14 +870,16 @@ private fun DeviceRow(
                     .padding(start = M3ETokens.Spacing.Md)
                     .widthIn(min = 64.dp),
             ) {
-                Text(
-                    cost.toVnd(),
+                // Dot 2C: chi phi cuon so (iOS NumberFlow throttle 0).
+                NumberFlowText(
+                    value = cost.toDouble(),
+                    format = { it.roundToLong().toVnd() },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        color = LocalHumeExtraColors.current.success,
                         lineHeight = M3ETokens.Text.Body.lineHeight,
                     ).tnum(),
-                    textAlign = TextAlign.End,
+                    color = LocalHumeExtraColors.current.success,
+                    throttleMs = 0L,
                 )
                 Text(
                     "VND",
@@ -954,14 +976,17 @@ private fun LowBatteryCard(state: EnergyUiState, risePlayed: MutableSet<String>)
                         )
                     }
                     Spacer(Modifier.width(M3ETokens.Spacing.Md))
-                    Text(
-                        "${b.pct.roundToInt()}%",
+                    // Dot 2C: % pin yeu cuon so (iOS .numberFlow).
+                    NumberFlowText(
+                        value = b.pct,
+                        format = { "${it.roundToInt()}%" },
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = M3ETokens.Text.Body.lineHeight,
                         ).tnum(),
                         color = if (b.pct <= 20) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurface,
+                        throttleMs = 0L,
                     )
                 }
             }

@@ -37,13 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.BatteryControl
@@ -56,6 +50,7 @@ import com.smarthome.hume.core.ui.components.M3ESwitch
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.toSmartPowerParts
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
@@ -97,7 +92,7 @@ fun EnergySolarTab(
                     )
                 },
                 title = "Sạc pin",
-                subtitle = "${state.chargeControls.size} điều khiển",
+                controlCount = state.chargeControls.size,
                 open = ui.chargeOpen,
                 onToggle = vm::toggleCharge,
                 riseKey = "sol-chg",
@@ -125,7 +120,7 @@ fun EnergySolarTab(
                     )
                 },
                 title = "Xả pin",
-                subtitle = "${state.dischargeControls.size} điều khiển",
+                controlCount = state.dischargeControls.size,
                 open = ui.dischargeOpen,
                 onToggle = vm::toggleDischarge,
                 riseKey = "sol-dis",
@@ -194,8 +189,10 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             Row(
                 modifier = Modifier.alignByBaseline(),
             ) {
-                Text(
-                    String.format("%.1f", state.loadTotalKw),
+                // Dot 2C: tong tai cuon so (iOS NumberFlow).
+                NumberFlowText(
+                    value = state.loadTotalKw,
+                    format = { String.format("%.1f", it) },
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
@@ -232,15 +229,30 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = M3ETokens.Spacing.Sm),
                 )
-                Text(
-                    "${String.format("%.1f", t.kw)} kW",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.SemiBold,
+                // Dot 2C: so tang cuon so (iOS NumberFlow + " kW" baseline).
+                Row {
+                    NumberFlowText(
+                        value = t.kw,
+                        format = { String.format("%.1f", it) },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontFeatureSettings = "tnum",
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                    ),
-                )
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Text(
+                        " kW",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
             }
             Spacer(Modifier.height(5.dp))
             // demo: width = v/tong (khong phai v/max)
@@ -282,13 +294,16 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                     lineHeight = M3ETokens.Text.CardTitle.lineHeight,
                 ),
             )
-            Text(
-                "SOC ${state.battery.soc.roundToInt()}%",
+            // Dot 2C: SOC cuon so (iOS NumberFlow throttle 0).
+            NumberFlowText(
+                value = state.battery.soc,
+                format = { "SOC ${it.roundToInt()}%" },
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    color = extra.success,
                     lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                 ),
+                color = extra.success,
+                throttleMs = 0L,
             )
         }
         Spacer(Modifier.height(M3ETokens.Spacing.Sm))
@@ -318,14 +333,21 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
             MiniBox(
                 "Công suất",
-                miniVal(kotlin.math.abs(state.battery.powerW).toSmartPowerParts()),
+                listOf(
+                    Triple(
+                        kotlin.math.abs(state.battery.powerW),
+                        { v: Double -> v.toSmartPowerParts().first },
+                        kotlin.math.abs(state.battery.powerW).toSmartPowerParts().second,
+                    ),
+                ),
                 Modifier.weight(1f),
             )
             MiniBox(
                 "Dòng · Áp",
-                miniVal(
-                    state.battery.currentA.roundToInt().toString() to "A",
-                    state.battery.voltageV.roundToInt().toString() to "V"),
+                listOf(
+                    Triple(state.battery.currentA, { v: Double -> "${v.roundToInt()}" }, "A"),
+                    Triple(state.battery.voltageV, { v: Double -> "${v.roundToInt()}" }, "V"),
+                ),
                 Modifier.weight(1f),
             )
         }
@@ -333,35 +355,29 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
             MiniBox(
                 "Sạc giới hạn",
-                miniVal(state.battery.chargeLimitA.roundToInt().toString() to "A"),
+                listOf(Triple(state.battery.chargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
                 Modifier.weight(1f),
             )
             MiniBox(
                 "Xả giới hạn",
-                miniVal(state.battery.dischargeLimitA.roundToInt().toString() to "A"),
+                listOf(Triple(state.battery.dischargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
                 Modifier.weight(1f),
             )
         }
     }
 }
 
-/** Gia tri + don vi kieu demo .mini .v small (11sp/600 onSurfaceVariant). */
+/**
+ * MiniBox: gia tri + don vi kieu demo .mini .v small (11sp/600
+ * onSurfaceVariant). Dot 2C: moi gia tri cuon so NumberFlow
+ * (iOS MiniBox parts), don vi can baseline, dau " · " giua cac cap.
+ */
 @Composable
-private fun miniVal(vararg parts: Pair<String, String>): AnnotatedString =
-    buildAnnotatedString {
-        parts.forEachIndexed { i, (num, unit) ->
-            if (i > 0) append(" · ")
-            append(num)
-            withStyle(SpanStyle(
-                fontSize = M3ETokens.Text.Caption.fontSize,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )) { append(" $unit") }
-        }
-    }
-
-@Composable
-private fun MiniBox(label: String, value: AnnotatedString, modifier: Modifier = Modifier) {
+private fun MiniBox(
+    label: String,
+    parts: List<Triple<Double, (Double) -> String, String>>,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(M3ETokens.Corner.SmallBox))
@@ -378,15 +394,41 @@ private fun MiniBox(label: String, value: AnnotatedString, modifier: Modifier = 
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-                lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
-            ),
-            modifier = Modifier.padding(top = 3.dp),
-        )
+        Row(modifier = Modifier.padding(top = 3.dp)) {
+            parts.forEachIndexed { i, (value, format, unit) ->
+                if (i > 0) {
+                    Text(
+                        " · ",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                            lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                        ),
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
+                NumberFlowText(
+                    value = value,
+                    format = format,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                        lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                    ),
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    " $unit",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = M3ETokens.Text.Caption.fontSize,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+        }
     }
 }
 
@@ -396,7 +438,7 @@ private fun MiniBox(label: String, value: AnnotatedString, modifier: Modifier = 
 private fun Expander(
     icon: @Composable () -> Unit,
     title: String,
-    subtitle: String,
+    controlCount: Int,
     open: Boolean,
     onToggle: () -> Unit,
     riseKey: String,
@@ -455,14 +497,17 @@ private fun Expander(
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    subtitle,
+                // Dot 2C: "N dieu khien" cuon so (iOS .numberFlow).
+                NumberFlowText(
+                    value = controlCount.toDouble(),
+                    format = { "${it.roundToInt()} điều khiển" },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = M3ETokens.Text.Caption.fontSize,
                         lineHeight = M3ETokens.Text.Caption.lineHeight,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),
+                    throttleMs = 0L,
                 )
             }
             // 2026-11-18 (user 11:22): boc mui ten VUONG BO TRON GOC
@@ -571,17 +616,24 @@ private fun Stepper(value: Double, unit: String, onChange: (Double) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap),
     ) {
         StepperBtn("−") { local = (shown - 1).coerceAtLeast(0.0) }
-        Text(
-            "${shown.roundToInt()}$unit",
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-                lineHeight = M3ETokens.Text.Body.lineHeight,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
+        // Dot 2C: stepper cuon so throttle 0 (iOS StepperView) de bam
+        // la so chay ngay; Box giu can giua + min 56dp nhu Text cu.
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier.widthIn(min = 56.dp),
-        )
+        ) {
+            NumberFlowText(
+                value = shown,
+                format = { "${it.roundToInt()}$unit" },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    lineHeight = M3ETokens.Text.Body.lineHeight,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                throttleMs = 0L,
+            )
+        }
         StepperBtn("+") { local = shown + 1 }
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.delay
-import kotlin.math.pow
 import kotlin.random.Random
 
 /**
@@ -65,7 +64,8 @@ object ChaosCoordinator {
 
 /**
  * Text so tu dong dem tu 0 len [value] khi xuat hien (hieu ung loading trang),
- * easing emphasized decelerate `1-(1-t)^3`.
+ * easing numberRoll (cubic-bezier .28,1.22,.32,1 nhu NumberFlow iOS).
+ * Reduce Motion: hien ngay gia tri that.
  *
  * - [delayMs]: tre truoc khi bat dau (de stagger nhieu so).
  * - Khi [value] doi (data moi) → dem lai tu so dang hien.
@@ -91,26 +91,31 @@ fun CountUpText(
     durationMs: Long = 800,
     delayMs: Long = 0,
 ) {
-    var displayed by remember { mutableDoubleStateOf(0.0) }
+    val reduceMotion = rememberReduceMotion()
+    val anim = remember { Animatable(if (reduceMotion) value.toFloat() else 0f) }
     var started by remember { mutableStateOf(false) }
 
-    // LaunchedEffect tu cancel khi [value] doi → tuong duong iOS task?.cancel().
-    LaunchedEffect(value) {
-        val from: Double
+    // LaunchedEffect tu cancel khi [value] doi → tuong duong iOS task?.cancel();
+    // Animatable giu gia tri dang hien nen dem lai tu do, khong nhay ve 0.
+    LaunchedEffect(value, reduceMotion) {
+        if (reduceMotion) {
+            anim.snapTo(value.toFloat())
+            return@LaunchedEffect
+        }
         if (!started) {
-            // onAppear: tre de stagger roi dem 0 → value
+            // onAppear: tre de stagger roi dem 0 → value (gia tri moi
+            // nhat neu data ve trong luc tre — khong capture cu).
             started = true
             if (delayMs > 0) delay(delayMs)
-            from = 0.0
-        } else {
-            // onChange: dem lai tu so dang hien
-            from = displayed
         }
-        animateCountUp(from = from, to = value, durationMs = durationMs) { displayed = it }
+        anim.animateTo(
+            value.toFloat(),
+            tween(durationMs.toInt(), easing = M3EMotion.numberRoll),
+        )
     }
 
     Text(
-        text = format(displayed),
+        text = format(if (reduceMotion) value else anim.value.toDouble()),
         modifier = modifier,
         style = style.tnum(),
         color = color,
@@ -148,15 +153,19 @@ fun OvershootNumber(
     durationMs: Long = 1000,
     chaosId: String? = null,
     fontFamily: FontFamily? = null,
+    throttleMs: Long = 1000,
 ) {
     // (A3, iOS v105-v110) Overshoot/Chaos da bi iOS xoa, thay bang
-    // NumberFlow cuon digit. Giu API cu de moi call site thanh NumberFlow.
+    // NumberFlow cuon digit. Giu API cu de moi call site thanh NumberFlow;
+    // huong throttle trung binh + Reduce Motion cua NumberFlowText.
+    // [durationMs]/[chaosId] giu cho tuong thich call site, khong con tac dung.
     NumberFlowText(
         value = value,
         format = format,
         style = if (fontFamily != null) style.copy(fontFamily = fontFamily) else style,
         modifier = modifier,
         color = if (color == Color.Unspecified) LocalContentColor.current else color,
+        throttleMs = throttleMs,
     )
 }
 
@@ -214,67 +223,4 @@ fun ChaoticNumber(
         style = style.tnum(),
         color = color,
     )
-}
-
-// ---------------------------------------------------------------------------
-// Helpers (private) — buoc chay tay nhu iOS, LaunchedEffect lo cancel
-// ---------------------------------------------------------------------------
-
-/** Dem [from] → [to] voi easing emphasized decelerate `1-(1-t)^3`. */
-private suspend fun animateCountUp(
-    from: Double,
-    to: Double,
-    durationMs: Long,
-    steps: Int = 30,
-    onFrame: (Double) -> Unit,
-) {
-    if (steps <= 0 || durationMs <= 0) {
-        onFrame(to)
-        return
-    }
-    val stepMs = durationMs / steps
-    for (i in 1..steps) {
-        val t = i.toDouble() / steps
-        val eased = 1.0 - (1.0 - t).pow(3.0)
-        onFrame(from + (to - from) * eased)
-        delay(stepMs)
-    }
-    onFrame(to)
-}
-
-/** Overshoot: 0 → peak (45%, ease-out bac 2) → target (55%, ease-out bac 3). */
-private suspend fun runOvershoot(
-    target: Double,
-    durationMs: Long,
-    onFrame: (Double) -> Unit,
-) {
-    val peak = maxOf(100.0, target * 1.25)
-    val p1 = 15
-    for (i in 1..p1) {
-        val t = i.toDouble() / p1
-        onFrame(peak * (1.0 - (1.0 - t).pow(2.0)))
-        delay((durationMs * 0.45 / p1).toLong())
-    }
-    val p2 = 20
-    for (i in 1..p2) {
-        val t = i.toDouble() / p2
-        onFrame(peak + (target - peak) * (1.0 - (1.0 - t).pow(3.0)))
-        delay((durationMs * 0.55 / p2).toLong())
-    }
-    onFrame(target)
-}
-
-/** Animate muot tuyen tinh cho cac update sau overshoot (0.25s, 12 steps). */
-private suspend fun animateSmooth(
-    from: Double,
-    to: Double,
-    onFrame: (Double) -> Unit,
-    steps: Int = 12,
-    totalMs: Long = 250,
-) {
-    for (i in 1..steps) {
-        onFrame(from + (to - from) * i / steps)
-        delay(totalMs / steps)
-    }
-    onFrame(to)
 }

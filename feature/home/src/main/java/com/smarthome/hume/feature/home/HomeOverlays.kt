@@ -39,6 +39,7 @@ import com.smarthome.hume.core.model.DeviceUi
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
 /** Sheet den dang sang — the noi giong RoomSheet/PackSheet (fix 3d): container M3 trong suot + RectangleShape, the cach deu 3 canh 8dp, bo 20dp ca 4 goc, top gap 183dp. */
@@ -180,14 +181,20 @@ fun LightsSheet(
                                 modifier = Modifier.size(28.dp),
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                "${lights.size} đèn đang sáng",
+                            // Dot 2B: dem den title NumberFlow (iOS
+                            // .numberFlow tren onDevices.count,
+                            // HomeSheets.swift:123); format ghep
+                            // nguyen chuoi cu, style/mau khong doi.
+                            NumberFlowText(
+                                value = lights.size.toDouble(),
+                                format = { "${it.toInt().coerceAtLeast(0)} đèn đang sáng" },
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontSize = M3ETokens.Text.SheetTitle.fontSize,
                                     lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
                                 ),
                                 fontWeight = FontWeight.Medium,
                                 color = cs.onSurface,
+                                throttleMs = 0,
                             )
                         }
                     }

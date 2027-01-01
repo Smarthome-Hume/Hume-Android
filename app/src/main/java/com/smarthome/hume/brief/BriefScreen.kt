@@ -59,17 +59,23 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.m3eScreenBottomPadding
 import com.smarthome.hume.core.ui.components.M3ESectionLabel
 import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.MarqueeText
+import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.toSmartVndParts
 import com.smarthome.hume.core.ui.components.toVnd
 import com.smarthome.hume.core.ui.theme.M3ETokens
+
+/** Format so Brief kieu vi (dau phay thap phan) — giu nguyen format countUp cu. */
+private fun briefNum(v: Double, decimals: Int): String =
+    String.format(Locale("vi"), "%.${decimals}f", v)
 
 /** Trang Brief sang: mo bang vuot phai tren navbar, dong bang vuot phai->trai / nut back he thong. */
 @Composable
@@ -407,16 +413,34 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                                 ),
                                 color = cs.onSurface,
                             )
-                            Text(
-                                "${d.weather.tempMin}° – ${d.weather.tempMax}°C · Độ ẩm ${d.weather.humidity}%",
-                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                            )
+                            // Dot 2C: do am cuon so (iOS .numberFlow),
+                            // phan con lai tinh, can baseline.
+                            Row {
+                                Text(
+                                    "${d.weather.tempMin}° – ${d.weather.tempMax}°C · Độ ẩm ",
+                                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                                    modifier = Modifier.alignByBaseline(),
+                                )
+                                NumberFlowText(
+                                    value = d.weather.humidity.toDouble(),
+                                    format = { "${it.roundToInt()}%" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.alignByBaseline(),
+                                    throttleMs = 0L,
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("PV dự kiến", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                            Text(
-                                "≈ ${countUpText(d.weather.pvEstimateKwh, 1, tabKey)} kWh",
-                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.primary,
+                            // Dot 2C: PV du kien NumberFlow (iOS BriefCountUp
+                            // prefix/suffix trong format, throttle 0).
+                            NumberFlowText(
+                                value = d.weather.pvEstimateKwh,
+                                format = { "≈ ${briefNum(it, 1)} kWh" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold, color = cs.primary,
+                                throttleMs = 0L,
                             )
                         }
                     }
@@ -454,14 +478,16 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatBox(
                             icon = Ms.bolt, label = "MUA EVN",
-                            big = "${countUpText(d.gridImportKwh, 1, tabKey)}",
+                            bigValue = d.gridImportKwh,
+                            bigFormat = { briefNum(it, 1) },
                             unit = "kWh",
                             sub = "≈ ${(d.gridCostVnd).toVnd()} gồm VAT",
                             modifier = Modifier.weight(1f),
                         )
                         StatBox(
                             icon = Ms.solar_power, label = "PV SẢN XUẤT",
-                            big = "${countUpText(d.pvKwh, 1, tabKey)}",
+                            bigValue = d.pvKwh,
+                            bigFormat = { briefNum(it, 1) },
                             unit = "kWh",
                             sub = "Tự chủ ${d.selfSufficiencyPct}%",
                             modifier = Modifier.weight(1f),
@@ -478,10 +504,16 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                     ) {
                         MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Lũy kế kỳ này: ${(d.billingCostVnd).toVnd()} · ${countUpText(d.billingKwh, 1, tabKey)} kWh",
-                            style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
-                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                        // Dot 2C: kWh luy ke NumberFlow, prefix/suffix
+                        // trong format nhu iOS BriefCountUp.
+                        NumberFlowText(
+                            value = d.billingKwh,
+                            format = { "Lũy kế kỳ này: ${(d.billingCostVnd).toVnd()} · ${briefNum(it, 1)} kWh" },
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                            ),
+                            color = cs.onPrimaryContainer,
+                            throttleMs = 0L,
                         )
                     }
                 }
@@ -635,17 +667,18 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.height(IntrinsicSize.Min),
                     ) {
-                        val (costBig, costUnit) = countUpDouble(m.costVnd.toDouble(), tabKey).toSmartVndParts()
                         StatBox(
                             icon = Ms.electric_meter, label = "TIỀN ĐIỆN DỰ KIẾN",
-                            big = costBig,
-                            unit = costUnit,
-                            sub = "${countUpText(m.gridKwh, 1, tabKey)} kWh",
+                            bigValue = m.costVnd.toDouble(),
+                            bigFormat = { it.toSmartVndParts().first },
+                            unit = m.costVnd.toDouble().toSmartVndParts().second,
+                            sub = "${briefNum(m.gridKwh, 1)} kWh",
                             modifier = Modifier.weight(1f),
                         )
                         StatBox(
                             icon = Ms.solar_power, label = "PV CẢ THÁNG",
-                            big = countUpText(m.pvKwh, 0, tabKey),
+                            bigValue = m.pvKwh,
+                            bigFormat = { briefNum(it, 0) },
                             unit = "kWh",
                             sub = "≈ ${(m.savedVnd).toVnd()} tiết kiệm",
                             modifier = Modifier.weight(1f),
@@ -689,7 +722,17 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
                                 modifier = Modifier.weight(1f),
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("${countUpText(f.kwh, 1, tabKey)} kWh", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.width(76.dp))
+                            // Dot 2C: kWh tang NumberFlow, Box giu cot
+                            // 76dp can phai nhu iOS frame trailing.
+                            Box(modifier = Modifier.width(76.dp), contentAlignment = Alignment.CenterEnd) {
+                                NumberFlowText(
+                                    value = f.kwh,
+                                    format = { "${briefNum(it, 1)} kWh" },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
+                                    throttleMs = 0L,
+                                )
+                            }
                         }
                         if (i < m.floors.lastIndex) Spacer(Modifier.height(10.dp))
                     }
@@ -731,7 +774,7 @@ private fun BriefCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun StatBox(icon: String, label: String, big: String, unit: String, sub: String, modifier: Modifier = Modifier) {
+private fun StatBox(icon: String, label: String, bigValue: Double, bigFormat: (Double) -> String, unit: String, sub: String, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier
@@ -752,18 +795,19 @@ private fun StatBox(icon: String, label: String, big: String, unit: String, sub:
             }
         }
         Spacer(Modifier.height(6.dp))
-        // Gia tri marquee khi tran khung, don vi giu co dinh (khong bi ep vo layout).
-        // Nguyen tac: baseline don vi = baseline gia tri (alignByBaseline).
+        // Dot 2C: gia tri cuon so NumberFlow (iOS BriefStatBox, throttle 0),
+        // don vi giu co dinh. Nguyen tac: baseline don vi = baseline gia tri.
         Row {
-            MarqueeText(
-                text = big,
-                fontSize = MaterialTheme.typography.titleLarge.fontSize,
+            NumberFlowText(
+                value = bigValue,
+                format = bigFormat,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 color = cs.onSurface,
                 modifier = Modifier
                     .weight(1f)
                     .alignByBaseline(),
+                throttleMs = 0L,
             )
             Spacer(Modifier.width(4.dp))
             Text(
@@ -811,7 +855,14 @@ private fun DeviceRow(dev: BriefDeviceStat, max: Double, index: Int, tabKey: Any
                 // cuon ve), chi cuon khi tran, vua khung thi dung yen.
                 MarqueeText(dev.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                Text("${countUpText(dev.kwh, 1, tabKey)} kWh", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, maxLines = 1, softWrap = false)
+                // Dot 2C: top tieu thu NumberFlow (iOS BriefCountUp).
+                NumberFlowText(
+                    value = dev.kwh,
+                    format = { "${briefNum(it, 1)} kWh" },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurfaceVariant,
+                    throttleMs = 0L,
+                )
             }
             Spacer(Modifier.height(6.dp))
             AnimBar(fraction = (dev.kwh / max).toFloat(), tabKey = tabKey, color = cs.primary)
@@ -851,7 +902,13 @@ private fun UnmeasuredRow(kwh: Double, max: Double, tabKey: Any) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Thiết bị khác", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                Text("${countUpText(kwh, 1, tabKey)} kWh", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, maxLines = 1, softWrap = false)
+                NumberFlowText(
+                    value = kwh,
+                    format = { "${briefNum(it, 1)} kWh" },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurfaceVariant,
+                    throttleMs = 0L,
+                )
             }
             Spacer(Modifier.height(6.dp))
             AnimBar(fraction = (kwh / max).toFloat(), tabKey = tabKey, color = cs.onSurfaceVariant)
@@ -903,25 +960,6 @@ private fun StaggerCard(index: Int, tabKey: Any, content: @Composable () -> Unit
             Spacer(Modifier.height(14.dp))
         }
     }
-}
-
-/** Dem so chay len kieu M3E khi mo tab. */
-@Composable
-private fun countUpDouble(target: Double, tabKey: Any): Double {
-    var started by remember(tabKey, target) { mutableStateOf(false) }
-    val p by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(M3EMotion.NumberRollMs, easing = M3EMotion.numberRoll), label = "countUp",
-    )
-    LaunchedEffect(tabKey, target) { started = true }
-    return target * p
-}
-
-@Composable
-private fun countUpText(target: Double, decimals: Int, tabKey: Any): String {
-    val v = countUpDouble(target, tabKey)
-    val pattern = "%.${decimals}f"
-    return String.format(Locale("vi"), pattern, v)
 }
 
 private fun briefIcon(key: String): String = when (key) {
