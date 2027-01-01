@@ -89,6 +89,8 @@ import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.components.rememberNeighborPress
 import com.smarthome.hume.core.ui.theme.M3ETokens
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.mutableIntStateOf
 import java.util.Locale
 
 /**
@@ -113,44 +115,134 @@ fun RoomGrid(
     notifications: List<HomeNotification>,
     onRoom: (RoomUi) -> Unit,
     onToggleLight: (String) -> Unit,
-    // (GAP-30) Nhan 1 lan duy nhat voi TOAN BO light.* cua phong —
-    // port iOS toggleRoomLights (HomeRooms.swift:241-248, 1 lenh
-    // light.turn_on/off voi entity_id = danh sach). Null = caller chua
-    // co method batch, fallback goi onToggleLight tung den nhu cu.
     onToggleLights: ((List<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
-        rooms.chunked(2).forEachIndexed { ri, row ->
+    // A4 + v111 (iOS v107-v111): keo-tha sap xep the phong (giu nhac len
+    // scale 1.03, bam ngon 1:1, the khac ne muot, luu khi tha) + mat do
+    // hang tu do bang pinch 2/3/4 cot. Thu tu + mat do luu SharedPreferences.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("hume_room_grid", 0) }
+    var columns by remember {
+        mutableIntStateOf(prefs.getInt("columns", 2).coerceIn(2, 4))
+    }
+    var order by remember(rooms.map { it.key }) {
+        val saved = prefs.getString("order", "")?.split(",")?.filter { it.isNotEmpty() } ?: emptyList()
+        mutableStateOf(
+            rooms.sortedBy { r -> saved.indexOf(r.key).let { if (it < 0) Int.MAX_VALUE else it } }
+        )
+    }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var cellSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    val haptic = rememberHaptic()
+    Column(
+        modifier.pointerInput(Unit) {
+            androidx.compose.foundation.gestures.detectTransformGestures { _, _, zoom, _ ->
+                val next = when {
+                    zoom > 1.15f -> (columns - 1).coerceAtLeast(2)
+                    zoom < 0.87f -> (columns + 1).coerceAtMost(4)
+                    else -> columns
+                }
+                if (next != columns) {
+                    columns = next
+                    prefs.edit().putInt("columns", next).apply()
+                }
+            }
+        },
+        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
+    ) {
+        order.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
-                row.forEachIndexed { ci, room ->
-                    RoomCard(
-                        room = room,
-                        onOpen = { onRoom(room) },
-                        onToggleLight = {
-                            // (GAP-30) iOS lightIds (HomeRooms.swift:147-149):
-                            // TOAN BO light.* cua phong; callee quyet dinh
-                            // turn_on/off theo anyOn roi gui 1 lenh duy nhat.
-                            val ids = room.devices.filter {
-                                it.entityId.startsWith("light.")
-                            }.map { it.entityId }
-                            if (ids.isNotEmpty()) {
-                                if (onToggleLights != null) {
-                                    onToggleLights(ids)
-                                } else {
-                                    // Fallback tam: chua co method batch o
-                                    // ViewModel/repo (nam ngoai file nay).
-                                    room.devices.filter {
-                                        it.entityId.startsWith("light.") &&
-                                            it.isOn == room.lightOn
-                                    }.forEach { onToggleLight(it.entityId) }
+                row.forEach { room ->
+                    val isDrag = dragKey == room.key
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .onGloballyPositioned {
+                                cellSize = androidx.compose.ui.geometry.Size(
+                                    it.size.width.toFloat(), it.size.height.toFloat(),
+                                )
+                            }
+                            .graphicsLayer {
+                                if (isDrag) {
+                                    translationX = dragOffset.x
+                                    translationY = dragOffset.y
+                                    scaleX = 1.03f
+                                    scaleY = 1.03f
+                                    shadowElevation = 24f
                                 }
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                            .pointerInput(room.key) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragKey = room.key
+                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                        haptic()
+                                    },
+                                    onDragEnd = {
+                                        prefs.edit().putString(
+                                            "order", order.joinToString(",") { it.key },
+                                        ).apply()
+                                        dragKey = null
+                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        dragKey = null
+                                        dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount
+                                        if (cellSize.width > 0f) {
+                                            val from = order.indexOfFirst { it.key == room.key }
+                                            val colShift = kotlin.math.round(
+                                                dragOffset.x / cellSize.width,
+                                            ).toInt()
+                                            val rowShift = kotlin.math.round(
+                                                dragOffset.y / cellSize.height,
+                                            ).toInt()
+                                            val to = (from + rowShift * columns + colShift)
+                                                .coerceIn(0, order.lastIndex)
+                                            if (to != from) {
+                                                val list = order.toMutableList()
+                                                val moved = list.removeAt(from)
+                                                list.add(to, moved)
+                                                order = list
+                                                dragOffset -= androidx.compose.ui.geometry.Offset(
+                                                    colShift * cellSize.width,
+                                                    rowShift * cellSize.height,
+                                                )
+                                                haptic()
+                                            }
+                                        }
+                                    },
+                                )
+                            },
+                    ) {
+                        RoomCard(
+                            room = room,
+                            onOpen = { if (dragKey == null) onRoom(room) },
+                            onToggleLight = {
+                                val ids = room.devices.filter {
+                                    it.entityId.startsWith("light.")
+                                }.map { it.entityId }
+                                if (ids.isNotEmpty()) {
+                                    if (onToggleLights != null) {
+                                        onToggleLights(ids)
+                                    } else {
+                                        room.devices.filter {
+                                            it.entityId.startsWith("light.") &&
+                                                it.isOn == room.lightOn
+                                        }.forEach { onToggleLight(it.entityId) }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
