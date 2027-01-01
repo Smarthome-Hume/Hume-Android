@@ -72,6 +72,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.model.HomeUiState
@@ -176,8 +178,13 @@ fun HomeHeader(
                         model = ImageRequest.Builder(context)
                             .data(avatarUrl)
                             .apply {
+                                // Coil 3: setHeader -> httpHeaders(NetworkHeaders).
                                 if (!avatarToken.isNullOrBlank()) {
-                                    setHeader("Authorization", "Bearer $avatarToken")
+                                    httpHeaders(
+                                        NetworkHeaders.Builder()
+                                            .set("Authorization", "Bearer $avatarToken")
+                                            .build(),
+                                    )
                                 }
                             }
                             .build(),

@@ -30,6 +30,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    // Coil 3: NetworkHeaders/httpHeaders (header Authorization cho avatar HA)
+    // nam o artifact network-core, coil-compose khong keo theo.
+    implementation("io.coil-kt.coil3:coil-network-core:3.7.0")
     implementation(project(":core:ui"))
     implementation(project(":core:data"))
     implementation(project(":core:model"))
