@@ -18,6 +18,7 @@ import javax.net.ssl.SSLHandshakeException
  */
 class HaAuthValidator(
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build(),
