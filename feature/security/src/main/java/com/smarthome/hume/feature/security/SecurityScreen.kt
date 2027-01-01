@@ -746,7 +746,6 @@ private fun SensorGrid(
             },
             preview = { templateId ->
                 SensorCard(
-                    templateId = templateId,
                     s = SensorUi(
                         entityId = "binary_sensor.sample",
                         name = "Cảm biến mẫu",
@@ -755,7 +754,8 @@ private fun SensorGrid(
                         isOn = true,
                         lastChange = "Vừa xong",
                     ),
-                    Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
+                    templateId = templateId,
                 )
             },
         )
