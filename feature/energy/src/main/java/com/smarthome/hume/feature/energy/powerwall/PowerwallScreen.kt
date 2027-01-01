@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.energy.powerwall
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
