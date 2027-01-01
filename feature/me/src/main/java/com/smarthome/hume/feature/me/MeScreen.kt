@@ -656,7 +656,7 @@ private fun FontCard(current: String, onOpen: () -> Unit) {
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .pressMorph(pressedScale = 0.97f, onClick = onOpen)
-            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = 10.dp) // iOS MeFontCard padding 16/10,
+            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = 10.dp), // iOS MeFontCard padding 16/10
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -891,7 +891,7 @@ private fun MeAvatarCard(
                 .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .pressMorph(pressedScale = 0.88f, onClick = onChange)
-                .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
+                .padding(horizontal = 14.dp, vertical = 8.dp), // iOS pill 14/8
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -908,7 +908,7 @@ private fun MeAvatarCard(
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .pressMorph(pressedScale = 0.88f, onClick = onRemove)
-                    .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
+                    .padding(horizontal = 14.dp, vertical = 8.dp), // iOS pill 14/8
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -926,7 +926,7 @@ private fun MeAvatarCard(
                 .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .pressMorph(pressedScale = 0.88f, onClick = onLogout)
-                .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
+                .padding(horizontal = 14.dp, vertical = 8.dp), // iOS pill 14/8
             contentAlignment = Alignment.Center,
         ) {
             Text(
