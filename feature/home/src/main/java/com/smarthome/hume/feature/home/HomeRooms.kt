@@ -383,7 +383,7 @@ private fun RoomCard(
                     // The hep (4/dong): rut gon chu de khong ellipsis
                     // an mat phan bat/cong suat.
                     val countPart = if (s < 0.65f && room.roomPowerW > 0) {
-                        "${room.deviceCount}·${room.devicesOn} bật"
+                        "${room.deviceCount} · ${room.devicesOn} bật"
                     } else if (s < 0.65f) {
                         "${room.deviceCount} tb · ${room.devicesOn} bật"
                     } else {
