@@ -233,6 +233,7 @@ fun LightsSheet(
                                         keyOf = { it.key },
                                         defaultColumns = 2,
                                         spacing = 10.dp,
+                                        estimatedCardHeight = 109.dp,
                                         onCardEditMenuAnchored = { key, rect ->
                                             menuKey = key
                                             menuAnchor = rect
@@ -396,24 +397,26 @@ fun LightsSheet(
             }
             // Spacer TRONG SUOT duoi the: day the cach mep duoi dung 8dp.
             Spacer(Modifier.height(sheetMargin))
+            // Menu sua the compose TRONG sheet de Popup nam tren
+            // sheet (ngoai ModalBottomSheet bi cua so Dialog che).
+            menuKey?.let { key ->
+                com.smarthome.hume.core.ui.components.CardEditMenu(
+                    anchor = menuAnchor,
+                    onDismiss = { menuKey = null },
+                    onEdit = { editKey = key },
+                    onChangeTemplate = {
+                        templateTargetKey = key
+                        showLibrary = true
+                    },
+                    onAdd = {
+                        templateTargetKey = null
+                        showLibrary = true
+                    },
+                    onPageEdit = { editMode = true },
+                    onDelete = { deleteKey = key },
+                )
+            }
         }
-    }
-    menuKey?.let { key ->
-        com.smarthome.hume.core.ui.components.CardEditMenu(
-            anchor = menuAnchor,
-            onDismiss = { menuKey = null },
-            onEdit = { editKey = key },
-            onChangeTemplate = {
-                templateTargetKey = key
-                showLibrary = true
-            },
-            onAdd = {
-                templateTargetKey = null
-                showLibrary = true
-            },
-            onPageEdit = { editMode = true },
-            onDelete = { deleteKey = key },
-        )
     }
     deleteKey?.let { key ->
         com.smarthome.hume.core.ui.components.CardDeleteConfirm(

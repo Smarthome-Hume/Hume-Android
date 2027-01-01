@@ -1480,6 +1480,12 @@ fun RoomSheet(
                                     menuDeviceKey = key
                                     menuDeviceAnchor = rect
                                 },
+                                // Cell compact 2/dong cao ~109dp
+                                // (pad 13*2 + disc 38 + ten 27 +
+                                // trang thai 18): giu cho chieu cao
+                                // ngay frame dau, sheet khong do
+                                // thieu roi no giua animation mo.
+                                estimatedCardHeight = 109.dp,
                             ) { item ->
                               Box {
                                 val raw = item.device
@@ -1668,6 +1674,27 @@ fun RoomSheet(
             // container vao mep duoi). Vuot dong van hoat dong ca tren
             // vung nay vi no nam trong container cua sheet.
             Spacer(Modifier.height(sheetMargin))
+            // Menu sua the compose TRONG sheet: Popup phai thuoc
+            // cua so Dialog cua sheet moi nam TREN sheet; compose
+            // ngoai ModalBottomSheet thi Popup o cua so activity,
+            // bi sheet che (user 23:27).
+            menuDeviceKey?.let { key ->
+                com.smarthome.hume.core.ui.components.CardEditMenu(
+                    anchor = menuDeviceAnchor,
+                    onDismiss = { menuDeviceKey = null },
+                    onEdit = { editDeviceKey = key },
+                    onChangeTemplate = {
+                        templateTargetKey = key
+                        showDeviceLibrary = true
+                    },
+                    onAdd = {
+                        templateTargetKey = null
+                        showDeviceLibrary = true
+                    },
+                    onPageEdit = { devicesEditMode = true },
+                    onDelete = { deleteDeviceKey = key },
+                )
+            }
         }
     }
     // v118 muc 7: sua ten/icon/nhiet do/do am/dieu hoa ngay trong
@@ -1733,23 +1760,6 @@ fun RoomSheet(
                 customVersion++
                 showRoomEdit = false
             },
-        )
-    }
-    menuDeviceKey?.let { key ->
-        com.smarthome.hume.core.ui.components.CardEditMenu(
-            anchor = menuDeviceAnchor,
-            onDismiss = { menuDeviceKey = null },
-            onEdit = { editDeviceKey = key },
-            onChangeTemplate = {
-                templateTargetKey = key
-                showDeviceLibrary = true
-            },
-            onAdd = {
-                templateTargetKey = null
-                showDeviceLibrary = true
-            },
-            onPageEdit = { devicesEditMode = true },
-            onDelete = { deleteDeviceKey = key },
         )
     }
     deleteDeviceKey?.let { key ->

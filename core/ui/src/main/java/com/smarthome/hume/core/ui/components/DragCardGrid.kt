@@ -25,7 +25,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -79,6 +79,15 @@ fun <T> DragCardGrid(
     onCardEditMenu: ((String) -> Unit)? = null,
     /** Ban neo the: key + khung the toa do cua so (px) cho menu v119. */
     onCardEditMenuAnchored: ((String, Rect) -> Unit)? = null,
+    /**
+     * Chieu cao the uoc luong cho frame dau (0 = khong uoc luong,
+     * hanh vi cu). Luoi trong sheet moi mo: frame dau chua do duoc
+     * be rong/chieu cao tu nhien nen luoi cao 0, sheet do thieu
+     * chieu cao roi no ra giua animation mo -> khut/delay cam nhan
+     * (user 23:00 + 23:27). Uoc luong dung de giu cho chieu cao
+     * luoi + o dich ngay frame dau; do that xong tu sua lai.
+     */
+    estimatedCardHeight: Dp = 0.dp,
     cellContent: @Composable (T) -> Unit,
 ) {
     val context = LocalContext.current
@@ -217,6 +226,7 @@ fun <T> DragCardGrid(
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
     val spacingPx = with(density) { spacing.toPx() }
+    val estimatedPx = with(density) { estimatedCardHeight.toPx() }
     val minCardPx = with(density) { 76.dp.toPx() }
     val handlePx = handleHeight?.let { with(density) { it.toPx() } }
     val maxDensity = (if (gridWidthPx > 0f) {
@@ -273,7 +283,7 @@ fun <T> DragCardGrid(
     // rong chia deu theo mat do hang, cao = the cao nhat hang.
     // frames cho cu chi = o dich (iOS slotFrames dung lai sau moi
     // lan sap xep), khong lay frame dang animate de tranh phan hoi.
-    val targetRects = remember(rows, naturalHeights, gridWidthPx, spacingPx) {
+    val targetRects = remember(rows, naturalHeights, gridWidthPx, spacingPx, estimatedPx) {
         if (gridWidthPx <= 0f) {
             emptyMap()
         } else {
@@ -283,7 +293,7 @@ fun <T> DragCardGrid(
                 val cardW = (gridWidthPx - spacingPx * (row.size - 1)) /
                     row.size.coerceAtLeast(1)
                 val rowH = row.maxOfOrNull {
-                    (naturalHeights[it] ?: 0).toFloat()
+                    (naturalHeights[it]?.toFloat() ?: estimatedPx)
                 } ?: 0f
                 row.forEachIndexed { i, k ->
                     val x = i * (cardW + spacingPx)
@@ -297,7 +307,18 @@ fun <T> DragCardGrid(
     val targetHeightPx = targetRects.values.maxOfOrNull { it.bottom } ?: 0f
     LaunchedEffect(targetRects) { frames = targetRects }
     // Chieu cao luoi spring theo dich (hang them/bot, co/gian).
-    val heightAnim = remember { Animatable(0f) }
+    // Khoi tao theo uoc luong (neu co) de sheet do dung chieu cao
+    // ngay frame dau, khong do thieu roi no giua animation mo.
+    val heightAnim = remember {
+        Animatable(
+            if (estimatedPx > 0f && rows.isNotEmpty()) {
+                rows.size * estimatedPx +
+                    (rows.size - 1).coerceAtLeast(0) * spacingPx
+            } else {
+                0f
+            },
+        )
+    }
     var heightSnapped by remember { mutableStateOf(false) }
     LaunchedEffect(targetHeightPx) {
         if (!heightSnapped) {
@@ -320,7 +341,7 @@ fun <T> DragCardGrid(
         modifier
             .nestedScroll(nestedConnection, nestedDispatcher)
             .onGloballyPositioned {
-                gridOrigin = it.positionInRoot()
+                gridOrigin = it.positionInWindow()
                 gridWidthPx = it.size.width.toFloat()
             }
             // Menu v115 dang mo, ngon tay van dang giu: tieu thu o
@@ -598,7 +619,8 @@ fun <T> DragCardGrid(
                     settleSeq = settleSeq,
                     onSettleDone = { if (settleKey == cardKey) settleKey = null },
                     isRowTallest = target.height.roundToInt() ==
-                        (naturalHeights[cardKey] ?: 0),
+                        (naturalHeights[cardKey]
+                            ?: estimatedPx.roundToInt()),
                     onNaturalHeight = { h ->
                         if (naturalHeights[cardKey] != h) {
                             naturalHeights = naturalHeights + (cardKey to h)
