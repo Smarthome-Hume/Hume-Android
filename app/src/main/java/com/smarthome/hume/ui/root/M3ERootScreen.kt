@@ -733,7 +733,7 @@ private fun M3ENavBar(
                         .clearAndSetSemantics {
                             contentDescription = item.tab.label
                             role = Role.Tab
-                            selected = isSel
+                            this.selected = isSel
                             onClick {
                                 onSelect(i)
                                 true
