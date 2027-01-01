@@ -1261,6 +1261,9 @@ private fun GaugeTemplateChart(
 // bieu do tuan nhung khai kind section thi 5 mau phai boc THAT ca
 // preview lan the da ap — truoc day chi doi dem (compact) nen preview
 // giong het nhau. standard/minimal = noi dung tran nhu iOS.
+// Noi dung PHAI xep doc (Column), khong Box: muc Ho so phat 2 node
+// anh em (tieu de muc + the), Box xep chong lam the de mat tieu de,
+// chi nho mau chu den o goc bo tren trai the (anh user 02/01).
 // =====================================================================
 
 @Composable
@@ -1285,7 +1288,7 @@ fun SectionTemplateShell(
                     .background(cs.primary),
             )
             Spacer(Modifier.width(12.dp))
-            Box(Modifier.weight(1f)) { content() }
+            Column(Modifier.weight(1f)) { content() }
         }
         "band" -> Column(
             modifier = modifier
@@ -1303,7 +1306,7 @@ fun SectionTemplateShell(
                     .clip(CircleShape)
                     .background(cs.primary.copy(alpha = 0.55f)),
             )
-            Box(Modifier.padding(horizontal = 10.dp)) { content() }
+            Column(Modifier.padding(horizontal = 10.dp)) { content() }
         }
         "list" -> Column(
             modifier = modifier
@@ -1321,7 +1324,7 @@ fun SectionTemplateShell(
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
-        else -> Box(modifier) { content() }
+        else -> Column(modifier) { content() }
     }
 }
 
