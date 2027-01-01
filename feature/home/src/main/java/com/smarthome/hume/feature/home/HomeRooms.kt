@@ -55,7 +55,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1236,20 +1235,6 @@ fun RoomSheet(
     // Thiet bi dang mo rong (tap don vao cum icon+ten) — 1 the mo 1 luc,
     // nho theo entityId nhu iOS expandedDevice (HomeRooms.swift).
     var expandedDeviceId by remember { mutableStateOf<String?>(null) }
-    // Mo sheet tuc thi (user 22:52: animation mo the phong delay
-    // lau): luoi thiet bi la phan compose nang nhat frame dau
-    // (DragCardGrid compose MOI the + BoxWithConstraints tung cell
-    // + do chieu cao tu nhien nhieu pass) — compose ngay trong
-    // frame dau cua Dialog chan main thread, sheet chua kip truot
-    // da dung. Hoan luoi 2 frame: vo sheet + header + env/climate
-    // truot len ngay, luoi vao trong luc truot (animation M3
-    // ~400ms) nhu iOS sheet hien truoc noi dung nang sau.
-    var devicesReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        withFrameNanos { }
-        devicesReady = true
-    }
     val listState = rememberLazyListState()
     // Vi tri item cua thiet bi trong LazyColumn (N-07: header da doi ra
     // dai co dinh nen khong con item header): env(0) + climate?(1) +
@@ -1444,18 +1429,6 @@ fun RoomSheet(
                     // A9+v111: thiet bi DragCardGrid (keo-tha, mat do
                     // 2/3/4, resize); the mo rong chiem tron dong tren.
                     item {
-                      if (!devicesReady) {
-                        // Giu cho chieu cao uoc luong (cell ~116dp,
-                        // 2/dong) de sheet khong nhay cao khi luoi vao.
-                        val estRows = ((room.devices.size +
-                            addedDevices.size) + 1) / 2
-                        Spacer(
-                            Modifier.height(
-                                (estRows * 116 +
-                                    (estRows - 1).coerceAtLeast(0) * 10).dp,
-                            ),
-                        )
-                      } else {
                         Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
                             val expandedDev = room.devices.firstOrNull {
                                 it.entityId == expandedDeviceId
@@ -1589,7 +1562,6 @@ fun RoomSheet(
                                 )
                             }
                         }
-                      }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }

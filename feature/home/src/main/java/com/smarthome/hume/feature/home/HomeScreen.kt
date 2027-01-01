@@ -91,6 +91,8 @@ import com.smarthome.hume.core.ui.components.TemplateLibraryHost
 import com.smarthome.hume.core.ui.components.cardOverrideOf
 import com.smarthome.hume.core.ui.components.defaultTemplateId
 import com.smarthome.hume.core.ui.components.saveCardTemplate
+import com.smarthome.hume.core.ui.components.CardDeleteBadge
+import com.smarthome.hume.core.ui.components.hideCard
 import com.smarthome.hume.core.ui.components.unhideAllCards
 import com.smarthome.hume.core.ui.components.saveSectionTitle
 import com.smarthome.hume.core.ui.components.sectionTitleOf
@@ -157,6 +159,9 @@ fun HomeScreen(
         mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     }
     var sectionTemplateVersion by remember { mutableIntStateOf(0) }
+    var sectionHiddenVersion by remember { mutableIntStateOf(0) }
+    val sectionsEditing = com.smarthome.hume.core.ui.components
+        .PageEditState.isEditing("home_sections")
     val tips = buildSuggestTips(state)
     val aiState by viewModel.aiState.collectAsState()
     val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
@@ -317,7 +322,15 @@ fun HomeScreen(
                     // cum ngoai khi phong da nhac.
                     item {
                         com.smarthome.hume.core.ui.components.DragCardGrid(
-                            items = listOf("solar", "battery", "rooms"),
+                            items = listOf("solar", "battery", "rooms")
+                                .filter { key ->
+                                    key == "rooms" ||
+                                        remember(sectionHiddenVersion, key) {
+                                            cardOverrideOf(
+                                                context, "home_sections", key,
+                                            )?.hidden != true
+                                        }
+                                },
                             surfaceKey = "home_sections",
                             keyOf = { it },
                             defaultColumns = 1,
@@ -338,14 +351,35 @@ fun HomeScreen(
                                 )?.templateId
                             }
                             when (section) {
-                                "solar" -> SolarWeekCard(
-                                    state, templateId = sectionTemplate,
-                                )
-                                "battery" -> BatteryCard(
-                                    state.battery,
-                                    onClick = onOpenPowerwall,
-                                    templateId = sectionTemplate,
-                                )
+                                "solar", "battery" -> Box {
+                                    if (section == "solar") {
+                                        SolarWeekCard(
+                                            state,
+                                            templateId = sectionTemplate,
+                                        )
+                                    } else {
+                                        BatteryCard(
+                                            state.battery,
+                                            onClick = onOpenPowerwall,
+                                            templateId = sectionTemplate,
+                                        )
+                                    }
+                                    if (sectionsEditing) {
+                                        CardDeleteBadge(
+                                            onClick = {
+                                                hideCard(
+                                                    context,
+                                                    "home_sections",
+                                                    section,
+                                                )
+                                                sectionHiddenVersion++
+                                            },
+                                            modifier = Modifier.align(
+                                                Alignment.TopEnd,
+                                            ),
+                                        )
+                                    }
+                                }
                                 else -> Column {
                                     // Dot 3: an giu title muc vao che do
                                     // sua trang; trong che do sua, cham
@@ -404,6 +438,15 @@ fun HomeScreen(
                                                             state.rooms
                                                                 .map { it.key },
                                                         )
+                                                        unhideAllCards(
+                                                            context,
+                                                            "home_sections",
+                                                            listOf(
+                                                                "solar",
+                                                                "battery",
+                                                            ),
+                                                        )
+                                                        sectionHiddenVersion++
                                                         restoreRoomsRequest++
                                                     },
                                                 )
@@ -556,6 +599,10 @@ fun HomeScreen(
                         onChangeTemplate = { sectionTemplateTarget = key },
                         onPageEdit = {
                             com.smarthome.hume.core.ui.components.PageEditState.enterSurface("home_sections")
+                        },
+                        onDelete = {
+                            hideCard(context, "home_sections", key)
+                            sectionHiddenVersion++
                         },
                     )
                 }
