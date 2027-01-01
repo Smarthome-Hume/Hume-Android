@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.combine
  */
 class AuthRepository(
     private val sessionStore: SessionStore,
-    private val validator: HaAuthValidator = HaAuthValidator(),
+    context: android.content.Context? = null,
+    private val validator: HaAuthValidator = HaAuthValidator(context),
 ) {
     /** Phien tam chi giu trong RAM khi user khong tick "Ghi nho dang nhap". */
     private val memorySession = MutableStateFlow<AuthSession?>(null)

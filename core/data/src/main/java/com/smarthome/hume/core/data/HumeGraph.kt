@@ -16,7 +16,7 @@ class HumeGraph private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     val sessionStore: SessionStore by lazy { SessionStore(appContext) }
-    val authRepository: AuthRepository by lazy { AuthRepository(sessionStore) }
+    val authRepository: AuthRepository by lazy { AuthRepository(sessionStore, appContext) }
     val themeStore: ThemeStore by lazy { ThemeStore(appContext) }
     val fabMenuStore: FabMenuStore by lazy { FabMenuStore(appContext) }
     val aiSettingsStore: AiSettingsStore by lazy { AiSettingsStore(appContext) }

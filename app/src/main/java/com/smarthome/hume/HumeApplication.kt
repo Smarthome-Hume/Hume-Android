@@ -30,7 +30,7 @@ class HumeApplication : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var roomStore: com.smarthome.hume.data.RoomStore
         private set
-    val haRepository = HomeAssistantRepository()
+    val haRepository = HomeAssistantRepository(this)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /**

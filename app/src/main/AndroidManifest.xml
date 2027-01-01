@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Brief sang: thoi tiet theo vi tri (chi can do chinh xac cap thanh pho). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- GAP-42 ZoneArrival: GeofencingClient BAT BUOC ACCESS_FINE_LOCATION

@@ -17,12 +17,25 @@ import javax.net.ssl.SSLHandshakeException
  * GET {url}/api/ kem Bearer token -> 200 + {"message":"API running"}.
  */
 class HaAuthValidator(
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val context: android.content.Context? = null,
+) {
+    private val baseClient = OkHttpClient.Builder()
         .proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
-        .build(),
-) {
+        .build()
+
+    /**
+     * Dia chi LAN: bind socket theo mang WiFi vat ly (xem LanNetwork)
+     * de khong bi route VPN/per-app cua process chan SYN. Dia chi
+     * remote https giu client mac dinh (internet qua mang mac dinh).
+     */
+    private fun clientFor(url: String): OkHttpClient {
+        if (!LanNetwork.isPrivateHost(url)) return baseClient
+        val factory = LanNetwork.wifiSocketFactory(context) ?: return baseClient
+        android.util.Log.i("HaAuth", "validate $url via wifi-bound socket")
+        return baseClient.newBuilder().socketFactory(factory).build()
+    }
     suspend fun validate(rawUrl: String, rawToken: String): AuthResult = withContext(Dispatchers.IO) {
         val url = normalizeUrl(rawUrl)
             ?: return@withContext AuthResult.Error("Địa chỉ máy chủ chưa đúng. Ví dụ: http://192.168.1.10:8123")
@@ -36,7 +49,7 @@ class HaAuthValidator(
                 .header("Authorization", "Bearer $token")
                 .get()
                 .build()
-            android.util.Log.i("HaAuth", "validate $url"); client.newCall(req).execute().use { resp ->
+            android.util.Log.i("HaAuth", "validate $url"); clientFor(url).newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 return@withContext when {
                     resp.code == 200 && isApiRunning(body) -> AuthResult.Success
@@ -78,7 +91,7 @@ class HaAuthValidator(
             val token = rawToken.trim()
             if (token.isEmpty()) return@withContext ""
             try {
-                val userId = client.newCall(
+                val userId = clientFor(url).newCall(
                     Request.Builder()
                         .url("$url/api/auth/current_user")
                         .header("Authorization", "Bearer $token")
@@ -90,7 +103,7 @@ class HaAuthValidator(
                     obj["id"]?.toString()?.trim('"').orEmpty()
                 }
                 if (userId.isEmpty()) return@withContext ""
-                client.newCall(
+                clientFor(url).newCall(
                     Request.Builder()
                         .url("$url/api/states")
                         .header("Authorization", "Bearer $token")

@@ -24,7 +24,9 @@ enum class HaEndpointMode { LOCAL, REMOTE }
  * invalidate(): goi khi doi mang / bat-tat VPN / that bai ket noi
  * de lan resolve ke tiep probe lai tu dau.
  */
-class HaEndpointResolver {
+class HaEndpointResolver(
+    private val context: android.content.Context? = null,
+) {
 
     @Volatile var localUrl: String = ""
     @Volatile var remoteUrl: String = ""
@@ -101,7 +103,16 @@ class HaEndpointResolver {
      */
     private fun probeOk(base: String): Boolean = runCatching {
         val req = Request.Builder().url(base.trimEnd('/') + "/api/").get().build()
-        probeClient.newCall(req).execute().use { it.code == 200 || it.code == 401 }
+        // LAN: bind WiFi nhu validate dang nhap (LanNetwork), remote
+        // https giu client mac dinh.
+        val client = if (com.smarthome.hume.core.network.LanNetwork.isPrivateHost(base)) {
+            com.smarthome.hume.core.network.LanNetwork.wifiSocketFactory(context)
+                ?.let { probeClient.newBuilder().socketFactory(it).build() }
+                ?: probeClient
+        } else {
+            probeClient
+        }
+        client.newCall(req).execute().use { it.code == 200 || it.code == 401 }
     }.getOrDefault(false)
 
     companion object {

@@ -54,7 +54,9 @@ private const val TAG = "HumeHA"
 /** One point of /api/history/period, used by ChartDialog. */
 data class HistoryPoint(val timeMs: Long, val value: Double)
 
-class HomeAssistantRepository {
+class HomeAssistantRepository(
+    context: android.content.Context? = null,
+) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -82,7 +84,7 @@ class HomeAssistantRepository {
     private var subscribeEntitiesUnsupported = false
 
     /** Chon duong noi HA: local (WireGuard/WiFi) uu tien, rot ve remote (Cloudflare). */
-    val endpoint = HaEndpointResolver()
+    val endpoint = HaEndpointResolver(context)
     private var token = ""
 
     /** True while the app wants a live socket. Used to decide whether to auto-reconnect. */
