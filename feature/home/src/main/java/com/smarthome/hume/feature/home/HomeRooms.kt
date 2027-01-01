@@ -187,6 +187,12 @@ private fun RoomCard(
             // Cap be rong (v112 iOS): the hep 3-4/dong thi icon/spacer/
             // nhiet do thu theo, khong tran thanh phan.
             val narrow = maxWidth < 150.dp
+            // NGUYEN TAC TU RESIZE (user 18:31): moi thanh phan trong
+            // the scale theo ti le be rong the so voi the chuan 176dp
+            // (2/dong), san 0,55. The hep thi icon/chu/khoang cach
+            // cung thu theo ti le, khong thanh phan nao giu nguyen
+            // kich thuoc chuan gay tran/che noi dung.
+            val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
             Column {
                 // Hang tren: icon phong trai + nhiet do DAY PHAI (A8, iOS
                 // v89: mep phai so cach mep phai the = icon cach mep trai
@@ -199,7 +205,7 @@ private fun RoomCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(if (narrow) 36.dp else M3ETokens.Icon.IconBoxLarge)
+                            .size((48f * s).dp)
                             .clip(CircleShape)
                             .background(
                                 if (room.lightOn) cs.primary else cs.surfaceContainer,
@@ -242,7 +248,7 @@ private fun RoomCard(
                                 maxWidth.roundToPx()
                             }
                             // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
-                            val temperatureFontSize = (if (narrow) listOf(21, 19, 17, 15) else listOf(26, 24, 22, 20, 18, 16, 14, 12))
+                            val temperatureFontSize = listOf(26, 24, 22, 20, 18, 16, 14, 12).map { (it * s).toInt().coerceAtLeast(12) }.distinct()
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,
@@ -275,7 +281,7 @@ private fun RoomCard(
                     }
                 }
                 // Khoang cach icon-ten phong 25dp (iOS: Spacer().frame(height: 25))
-                Spacer(Modifier.height(if (narrow) 12.dp else 24.dp))
+                Spacer(Modifier.height((24f * s).dp))
                 // (2026-11-17) Ten phong ghim fontScale = 1f nhu subtitle:
                 // iOS Font.custom 14pt cung, khong scale theo Dynamic Type
                 // (o fontScale 1,15 ten dai nhat 144,4dp > slot 140dp va
@@ -290,7 +296,7 @@ private fun RoomCard(
                         text = room.name,
                         // 16:31 user: ten phong be lai vua the (14->13sp).
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
+                            fontSize = (13f * s).coerceAtLeast(11f).sp,
                         ),
                         fontWeight = FontWeight.SemiBold,
                         color = if (room.lightOn) cs.onPrimaryContainer
