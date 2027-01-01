@@ -3,6 +3,7 @@ package com.smarthome.hume.feature.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -542,7 +543,7 @@ private fun BulbPill(
     count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    squashState: State<Float>,
+    squashState: Animatable<Float, AnimationVector1D>,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
