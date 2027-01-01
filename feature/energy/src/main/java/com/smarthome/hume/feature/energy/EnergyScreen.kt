@@ -238,7 +238,9 @@ fun EnergyScreen(
                 // A6: chu segment 15sp nhu iOS v106/v108.
                 // User 15:21: chu segment be lai (iOS 15pt -> 14sp tren Android).
                 fontSize = 14.sp,
-                itemPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+                // selectTab tu rung + staging fade pane: tat rung noi bo
+                // cua EsubGroup de khong rung kep (nhu onSelect iOS).
+                hapticOnSelect = false,
                 onSelect = ::selectTab,
                 modifier = Modifier
                     .fillMaxWidth()

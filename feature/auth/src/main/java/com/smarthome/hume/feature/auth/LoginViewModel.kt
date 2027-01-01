@@ -17,18 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** 3 cach nhap token. */
-enum class TokenEntryMode { Manual, Qr, Scan }
-
-/** IP mac dinh cho duong noi bo (user khong sua thi dung luon). */
-const val DEFAULT_LOCAL_URL = "http://192.168.102.22:8123"
-
-/** Domain mac dinh cho duong tu xa qua Cloudflare. */
-const val DEFAULT_REMOTE_URL = "https://haiha93.xyz"
+/** 2 cach nhap token nhu iOS (khong co che do hien ma QR chua token). */
+enum class TokenEntryMode { Manual, Scan }
 
 data class LoginUiState(
-    val localUrl: String = DEFAULT_LOCAL_URL,
-    val remoteUrl: String = DEFAULT_REMOTE_URL,
+    // URL trong + placeholder dung iOS o LoginScreen, khong dien san
+    // dia chi nha; chi prefill gia tri da luu tu lan dang nhap truoc.
+    val localUrl: String = "",
+    val remoteUrl: String = "",
     val token: String = "",
     val tokenVisible: Boolean = false,
     val entryMode: TokenEntryMode = TokenEntryMode.Manual,
@@ -39,19 +35,6 @@ data class LoginUiState(
 ) {
     val canSubmit: Boolean get() =
         (localUrl.isNotBlank() || remoteUrl.isNotBlank()) && token.isNotBlank() && !isLoading
-
-    /**
-     * Payload JSON cho ma QR: thiet bi khac quet de dang nhap.
-     * null khi chua du URL + token.
-     */
-    val qrPayload: String? get() =
-        if ((localUrl.isNotBlank() || remoteUrl.isNotBlank()) && token.isNotBlank()) {
-            JSONObject()
-                .put("localUrl", localUrl.trim())
-                .put("remoteUrl", remoteUrl.trim())
-                .put("token", token.trim())
-                .toString()
-        } else null
 }
 
 class LoginViewModel(
@@ -66,8 +49,8 @@ class LoginViewModel(
             val saved = authRepository.session.first()
             _uiState.update {
                 it.copy(
-                    localUrl = saved.localUrl.ifBlank { DEFAULT_LOCAL_URL },
-                    remoteUrl = saved.remoteUrl.ifBlank { DEFAULT_REMOTE_URL },
+                    localUrl = saved.localUrl,
+                    remoteUrl = saved.remoteUrl,
                 )
             }
         }
@@ -82,7 +65,6 @@ class LoginViewModel(
     fun onRememberMeChange(v: Boolean) = _uiState.update { it.copy(rememberMe = v) }
     fun onDismissError() = _uiState.update { it.copy(error = null) }
     fun onDismissNotice() = _uiState.update { it.copy(notice = null) }
-    fun onCopiedQr() = _uiState.update { it.copy(notice = "Đã sao chép nội dung mã QR.") }
 
     /** URL hop le: trong duoc (neu duong kia co), khong thi phai bat dau bang http(s)://. */
     private fun urlError(label: String, url: String): String? {

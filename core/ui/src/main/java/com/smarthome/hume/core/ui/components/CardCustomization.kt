@@ -2,7 +2,9 @@ package com.smarthome.hume.core.ui.components
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -33,10 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -219,33 +231,35 @@ data class CardTemplate(
     val id: String,
     val kind: String,
     val label: String,
+    /** Mo ta mau (registry iOS CardTemplate.desc). */
+    val desc: String = "",
 )
 
 object CardTemplates {
     val all: List<CardTemplate> = listOf(
-        CardTemplate("light.standard", "light", "Chuẩn"),
-        CardTemplate("light.compact", "light", "Gọn"),
-        CardTemplate("light.minimal", "light", "Tối giản"),
-        CardTemplate("device.standard", "device", "Chuẩn"),
-        CardTemplate("device.compact", "device", "Gọn"),
-        CardTemplate("device.minimal", "device", "Tối giản"),
-        CardTemplate("climate.standard", "ac", "Chuẩn"),
-        CardTemplate("climate.compact", "ac", "Gọn"),
-        CardTemplate("camera.standard", "camera", "Chuẩn"),
-        CardTemplate("camera.compact", "camera", "Gọn"),
-        CardTemplate("sensor.standard", "sensor", "Chuẩn"),
-        CardTemplate("sensor.compact", "sensor", "Gọn"),
-        CardTemplate("sensor.minimal", "sensor", "Tối giản"),
-        CardTemplate("room.standard", "room", "Chuẩn"),
-        CardTemplate("room.compact", "room", "Gọn"),
-        CardTemplate("room.minimal", "room", "Tối giản"),
-        CardTemplate("chart.bar", "chart", "Cột tuần"),
-        CardTemplate("chart.pill", "chart", "Cột pill"),
-        CardTemplate("chart.line", "chart", "Đường"),
-        CardTemplate("chart.donut", "chart", "Donut"),
-        CardTemplate("chart.gauge", "chart", "Đồng hồ"),
-        CardTemplate("section.standard", "section", "Chuẩn"),
-        CardTemplate("section.compact", "section", "Gọn"),
+        CardTemplate("light.standard", "light", "Chuẩn", "Icon, toggle, tên và trạng thái như hiện tại"),
+        CardTemplate("light.compact", "light", "Gọn", "Disc nhỏ, đệm chặt, trạng thái rút gọn"),
+        CardTemplate("light.minimal", "light", "Tối giản", "Chỉ icon, tên và toggle"),
+        CardTemplate("device.standard", "device", "Chuẩn", "Icon, toggle, tên và trạng thái như hiện tại"),
+        CardTemplate("device.compact", "device", "Gọn", "Disc nhỏ, đệm chặt, trạng thái rút gọn"),
+        CardTemplate("device.minimal", "device", "Tối giản", "Chỉ icon, tên và toggle"),
+        CardTemplate("climate.standard", "ac", "Chuẩn", "Trạng thái điều hòa và nhiệt độ"),
+        CardTemplate("climate.compact", "ac", "Gọn", "Một dòng trạng thái + nhiệt độ"),
+        CardTemplate("camera.standard", "camera", "Chuẩn", "Icon camera và trạng thái luồng"),
+        CardTemplate("camera.compact", "camera", "Gọn", "Icon nhỏ và trạng thái rút gọn"),
+        CardTemplate("sensor.standard", "sensor", "Chuẩn", "Icon, tên, thời gian và pill trạng thái"),
+        CardTemplate("sensor.compact", "sensor", "Gọn", "Disc nhỏ, thời gian rút gọn"),
+        CardTemplate("sensor.minimal", "sensor", "Tối giản", "Icon, tên và chấm trạng thái"),
+        CardTemplate("room.standard", "room", "Chuẩn", "Icon phòng, nhiệt độ, tên và số thiết bị bật"),
+        CardTemplate("room.compact", "room", "Gọn", "Bố cục cấp trung bất kể mật độ hàng"),
+        CardTemplate("room.minimal", "room", "Tối giản", "Bố cục dọc cấp hẹp, meta chỉ số bật"),
+        CardTemplate("chart.bar", "chart", "Cột tuần", "Cột theo ngày, đường trung bình (mẫu hiện tại)"),
+        CardTemplate("chart.pill", "chart", "Cột pill", "Cột capsule, hôm nay nổi bật"),
+        CardTemplate("chart.line", "chart", "Đường", "Đường xu hướng theo ngày"),
+        CardTemplate("chart.donut", "chart", "Donut", "Vòng tỉ trọng hôm nay trong tuần"),
+        CardTemplate("chart.gauge", "chart", "Đồng hồ", "Cung đo hôm nay so với ngày cao nhất"),
+        CardTemplate("section.standard", "section", "Chuẩn", "Thẻ mục như hiện tại"),
+        CardTemplate("section.compact", "section", "Gọn", "Thẻ mục đệm chặt"),
     )
 
     fun forKind(kind: String): List<CardTemplate> {
@@ -258,6 +272,9 @@ object CardTemplates {
 
     fun byId(id: String?): CardTemplate? =
         if (id == null) null else all.firstOrNull { it.id == id }
+
+    /** Mau mac dinh cua chung loai (iOS defaultTemplate): mau dau danh sach. */
+    fun defaultForKind(kind: String): CardTemplate? = forKind(kind).firstOrNull()
 }
 
 // =====================================================================
@@ -275,6 +292,12 @@ data class CardEditField(
     val label: String,
     val entityId: String,
     val valueText: String,
+    /**
+     * Entity da biet de chon thay nhap tay (iOS knownEntities tu
+     * entityCache; Android be mat loc tu entityStates, toi da 60).
+     * Rong = khong hien menu chon.
+     */
+    val knownEntities: List<String> = emptyList(),
 )
 
 private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
@@ -398,6 +421,8 @@ fun CardEditSheet(
     onSave: (name: String, iconKey: String?, bindings: Map<String, String>) -> Unit,
     onDelete: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
+    /** Mo thu vien mau cho chinh the nay (iOS menu "Doi mau the"). */
+    onChangeTemplate: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     // Khóa state theo nội dung đầu vào: caller recompose với list mới
@@ -516,6 +541,78 @@ fun CardEditSheet(
                     color = cs.error,
                 )
             }
+            if (field.knownEntities.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                var menuOpen by remember(stateKey, field.key) {
+                    mutableStateOf(false)
+                }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(cs.primaryContainer)
+                            .clickable { menuOpen = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Chọn entity đã biết",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = M3ETokens.Text.BodySmall.fontSize,
+                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        MsIcon(
+                            M3EIcons.ChevronDown, null,
+                            modifier = Modifier.size(18.dp),
+                            tint = cs.onPrimaryContainer,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.heightIn(max = 360.dp),
+                    ) {
+                        field.knownEntities.forEach { entity ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        entity,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (entity == value) {
+                                            cs.primary
+                                        } else {
+                                            cs.onSurface
+                                        },
+                                        fontWeight = if (entity == value) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    bindings = bindings + (field.key to entity)
+                                    menuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onChangeTemplate != null) {
+            Spacer(Modifier.height(24.dp))
+            M3EButton(
+                text = "Đổi mẫu thẻ",
+                onClick = onChangeTemplate,
+                modifier = Modifier.fillMaxWidth(),
+                variant = M3EButtonVariant.Secondary,
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -639,6 +736,12 @@ fun TemplateLibrarySheet(
     onDismiss: () -> Unit,
     onPick: (CardTemplate) -> Unit,
     preview: @Composable (CardTemplate) -> Unit,
+    /**
+     * Mau the dang dung (iOS currentTemplateId): danh dau
+     * "Dang dung" + vien primary. Null khi them the moi.
+     * Be mat truyen override.templateId ?: mau mac dinh chung loai.
+     */
+    currentTemplateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val templates = CardTemplates.forKind(kind)
@@ -666,11 +769,22 @@ fun TemplateLibrarySheet(
         }
 
         templates.forEach { template ->
+            val isCurrent = template.id == currentTemplateId
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(M3ETokens.Corner.Card))
                     .background(cs.surfaceContainer)
+                    .then(
+                        if (isCurrent) {
+                            Modifier.border(
+                                2.dp, cs.primary,
+                                RoundedCornerShape(M3ETokens.Corner.Card),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable {
                         onPick(template)
                         onDismiss()
@@ -709,11 +823,31 @@ fun TemplateLibrarySheet(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
+                    if (isCurrent) {
+                        MsIcon(
+                            M3EIcons.Check, null,
+                            modifier = Modifier.size(18.dp),
+                            tint = cs.primary,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            "Đang dùng",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = M3ETokens.Text.BodySmall.fontSize,
+                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                        )
+                    }
+                }
+                if (template.desc.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        template.id,
+                        template.desc,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = M3ETokens.Text.Caption.fontSize,
-                            lineHeight = M3ETokens.Text.Caption.lineHeight,
+                            fontSize = M3ETokens.Text.BodySmall.fontSize,
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                         ),
                         color = cs.onSurfaceVariant,
                     )
@@ -721,5 +855,234 @@ fun TemplateLibrarySheet(
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+// =====================================================================
+// Bieu do theo template (iOS TemplateChartView): cung du lieu tuan,
+// 5 mau chart.bar/pill/line/donut/gauge. Don vi chi hien o tooltip
+// cot (bar) nhu WeekChartD; donut/gauge hien so hom nay + nhan don vi.
+// =====================================================================
+
+@Composable
+fun TemplateChartView(
+    templateId: String?,
+    values: List<Float>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    unit: String = "kWh",
+) {
+    if (values.isEmpty()) return
+    when (templateId) {
+        "chart.pill" -> PillBarChart(values = values, labels = labels, modifier = modifier)
+        "chart.line" -> LineTemplateChart(values, labels, modifier)
+        "chart.donut" -> DonutTemplateChart(values, unit, modifier)
+        "chart.gauge" -> GaugeTemplateChart(values, unit, modifier)
+        else -> WeekChartD(vals = values, labels = labels, modifier = modifier, unit = unit)
+    }
+}
+
+@Composable
+private fun LineTemplateChart(
+    values: List<Float>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
+    Column(modifier.fillMaxWidth()) {
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val step = if (values.size > 1) {
+                size.width / (values.size - 1)
+            } else {
+                size.width
+            }
+            val points = values.mapIndexed { i, v ->
+                Offset(i * step, size.height - size.height * (v / maxV))
+            }
+            for (i in 0 until points.lastIndex) {
+                drawLine(
+                    color = cs.primary,
+                    start = points[i],
+                    end = points[i + 1],
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            points.forEachIndexed { i, pt ->
+                drawCircle(
+                    color = if (i == points.lastIndex) {
+                        cs.primary
+                    } else {
+                        cs.primaryContainer
+                    },
+                    radius = 4.dp.toPx(),
+                    center = pt,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth()) {
+            labels.forEach { label ->
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DonutTemplateChart(
+    values: List<Float>,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val total = values.sum().coerceAtLeast(0.001f)
+    val today = values.lastOrNull() ?: 0f
+    val frac = (today / total).coerceIn(0f, 1f)
+    Row(
+        modifier = modifier.fillMaxWidth().height(140.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(120.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(120.dp)) {
+                val stroke = 16.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = cs.primaryContainer,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke),
+                )
+                drawArc(
+                    color = cs.primary,
+                    startAngle = -90f,
+                    sweepAngle = 360f * frac,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+            Text(
+                "%.0f%%".format(frac * 100),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Hôm nay",
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                "%.1f %s".format(today, unit),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            Text(
+                "Tuần %.1f %s".format(total, unit),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GaugeTemplateChart(
+    values: List<Float>,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
+    val today = values.lastOrNull() ?: 0f
+    val frac = (today / maxV).coerceIn(0f, 1f)
+    Column(
+        modifier = modifier.fillMaxWidth().height(140.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(width = 180.dp, height = 104.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Canvas(Modifier.size(width = 180.dp, height = 104.dp)) {
+                val stroke = 16.dp.toPx()
+                val inset = stroke / 2
+                // Cung nua tren: duong kinh 180, tam o day khung.
+                val arcSize = Size(size.width - stroke, (size.width - stroke))
+                drawArc(
+                    color = cs.primaryContainer,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = cs.primary,
+                    startAngle = 180f,
+                    sweepAngle = 180f * frac,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                // Cham dau cung theo frac (kiem chung hinh hoc bang
+                // toa do, khong chi dua vao sweep).
+                val angle = PI * (1.0 - frac)
+                val radius = (size.width - stroke) / 2
+                val center = Offset(size.width / 2, inset + radius)
+                drawCircle(
+                    color = cs.primary,
+                    radius = 5.dp.toPx(),
+                    center = Offset(
+                        center.x + (radius * cos(angle)).toFloat(),
+                        center.y - (radius * sin(angle)).toFloat(),
+                    ),
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "%.1f".format(today),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 28.sp,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                Text(
+                    "$unit hôm nay",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Cao nhất tuần %.1f %s".format(maxV, unit),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
     }
 }

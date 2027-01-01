@@ -10,7 +10,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -74,7 +73,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -95,7 +93,7 @@ import com.smarthome.hume.core.ui.R as UiR
 import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.ProfileAvatar
 import com.smarthome.hume.core.ui.avatar.UserAvatar
-import com.smarthome.hume.core.ui.components.M3EConnectedButtonGroup
+import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3EMotion
@@ -213,6 +211,34 @@ fun MeScreen(
         if (pickerAvailable) pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         else getVideo.launch("video/*")
     }
+    // Hinh nen: chon 1 anh tu thu vien, dat chung sang/toi (iOS
+    // MeWallpaperCard PhotoPicker -> WallpaperManager.setImage .both).
+    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let {
+            scope.launch {
+                val res = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+                    .setImageBoth(context, it)
+                res.onFailure { e ->
+                    Toast.makeText(context, e.message ?: "Không lưu được hình nền", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    val getWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let {
+            scope.launch {
+                val res = com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+                    .setImageBoth(context, it)
+                res.onFailure { e ->
+                    Toast.makeText(context, e.message ?: "Không lưu được hình nền", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    fun launchWallpaperPicker() {
+        if (pickerAvailable) pickWallpaper.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        else getWallpaper.launch("image/*")
+    }
 
     // Full-bleed tran duoi status bar trong suot (2026-09-30): khong
     // statusBarsPadding o modifier; inset status bar la Spacer dau tien
@@ -237,12 +263,14 @@ fun MeScreen(
         // v111 iOS me.sections: section keo sap xep doc, khoa 1/dong,
         // chi nhan giu-keo o dai tieu de tren cung (handleHeight) de
         // khong xung dot o nhap API key/token trong the AI/Camera.
-        // Android khong co section wallpaper nhu iOS.
+        // Thu tu 9 section nhu iOS (wallpaper giua custom va font);
+        // may da luu thu tu cu chua co wallpaper thi DragCardGrid tu
+        // xep section moi xuong cuoi, user keo lai duoc.
         com.smarthome.hume.core.ui.components.DragCardGrid(
             items = listOfNotNull(
                 "avatar", "ai", "camera",
                 if (roomStore != null) "rooms" else null,
-                "theme", "seed", "custom", "font",
+                "theme", "seed", "custom", "wallpaper", "font",
             ),
             surfaceKey = "me_sections",
             keyOf = { it },
@@ -294,7 +322,7 @@ fun MeScreen(
                 "theme" -> {
             ThemeModeCard(
                 mode = darkMode,
-                onSelect = { haptic(); vm.setDarkMode(it) },
+                onSelect = { vm.setDarkMode(it) },
             )
                 }
                 "seed" -> {
@@ -360,6 +388,13 @@ fun MeScreen(
                         CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
                     }
                 }
+            }
+                }
+                "wallpaper" -> {
+            // Card 8 iOS: hinh nen (thu vien anh), sau mau tuy chinh,
+            // truoc font chu.
+            Box(Modifier.padding(top = 12.dp)) {
+                WallpaperCard(onPick = { launchWallpaperPicker() })
             }
                 }
                 "font" -> {
@@ -531,6 +566,84 @@ fun MeScreen(
     }
 }
 
+// ---------- hinh nen ----------
+
+/**
+ * The hinh nen (port iOS MeWallpaperCard v109): mot hang gon — tieu de
+ * + mo ta trai, nut Go (chi khi da co hinh nen) + pill Chon anh phai.
+ * Anh dat chung sang/toi qua WallpaperStore, root ap ngay.
+ */
+@Composable
+private fun WallpaperCard(onPick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = rememberHaptic()
+    LaunchedEffect(Unit) {
+        com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reload(context)
+    }
+    val wallpaper by com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state.collectAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(cs.surfaceContainerHighest)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Hình nền",
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Chọn ảnh từ thư viện làm hình nền cho app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        if (wallpaper.hasAny) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                    .pressMorph(pressedScale = 0.88f) {
+                        haptic()
+                        scope.launch {
+                            com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reset(context)
+                        }
+                    }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Gỡ",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.error,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                .background(cs.primaryContainer)
+                .pressMorph(pressedScale = 0.94f) { haptic(); onPick() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Chọn ảnh",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onPrimaryContainer,
+            )
+        }
+    }
+}
+
 // ---------- font chu (Google Fonts) ----------
 
 /** The font chu: hien font hien tai, bam mo sheet chon font de tai ve. */
@@ -543,18 +656,18 @@ private fun FontCard(current: String, onOpen: () -> Unit) {
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .pressMorph(pressedScale = 0.97f, onClick = onOpen)
-            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
+            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = 10.dp) // iOS MeFontCard padding 16/10,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(36.dp) // iOS MeFontCard: disc 36pt
                 .clip(RoundedCornerShape(M3ETokens.Corner.Small))
                 .background(cs.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             // text_fields khong co trong font subset -> dung language (2026-09-30).
-            MsIcon(Ms.language, contentDescription = null, tint = cs.onPrimaryContainer)
+            MsIcon(Ms.language, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -759,7 +872,7 @@ private fun MeAvatarCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(M3ETokens.Spacing.Md),
+            .padding(horizontal = 14.dp, vertical = M3ETokens.Spacing.Md), // iOS MeAvatarCard padding 14/12
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProfileAvatar(
@@ -767,7 +880,7 @@ private fun MeAvatarCard(
             avatar = avatar,
             haAvatarUrl = null,
             onTap = {},
-            size = 52.dp,
+            size = 44.dp, // iOS MeAvatarCard: avatar 44pt
         )
         Spacer(Modifier.width(14.dp))
         // (2026-09-30, user: bo chu "Anh dai dien" — chi giu avatar + nut Doi/Go)
@@ -778,7 +891,7 @@ private fun MeAvatarCard(
                 .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .pressMorph(pressedScale = 0.88f, onClick = onChange)
-                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.CardGap),
+                .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -795,7 +908,7 @@ private fun MeAvatarCard(
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .pressMorph(pressedScale = 0.88f, onClick = onRemove)
-                    .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.CardGap),
+                    .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -813,7 +926,7 @@ private fun MeAvatarCard(
                 .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .pressMorph(pressedScale = 0.88f, onClick = onLogout)
-                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.CardGap),
+                .padding(horizontal = 14.dp, vertical = 8.dp) // iOS pill 14/8,
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -829,18 +942,16 @@ private fun MeAvatarCard(
 // ---------- giao dien ----------
 
 /**
- * Card chon che do hien thi: He thong / Sang / Toi (segmented M3E).
+ * Card chon che do hien thi: He thong / Sang / Toi.
  * Luu vao ThemeStore.darkMode (null = theo he thong).
+ * Segment duy nhat EsubGroup nam truc tiep trong the — v117 iOS bo lop
+ * nen boc quanh segmented (user 18:54), Android bo ca cum nut
+ * neighbor-press flex-grow rieng.
  */
 @Composable
 private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
-    // demo .ac-modes: nen surfaceHighest bo 24dp padding 14dp;
-    // 3 che do moi cai boc nen rieng (surfaceContainer, selected = primaryContainer)
-    // + animation press scale + flex-grow spring giong cum dieu hoa.
     val cs = MaterialTheme.colorScheme
     val options = listOf(null, false, true)
-    val labels = listOf("Hệ thống", "Sáng", "Tối")
-    val icons = listOf("settings_suggest", "light_mode", "dark_mode")
     Column(
         Modifier
             .fillMaxWidth()
@@ -850,68 +961,14 @@ private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
             .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
     ) {
         Text("Chế độ hiển thị", style = MaterialTheme.typography.titleSmall)
-        // Cum 3 che do: nen surfaceContainerHigh bo 24, moi option nen rieng
-        // (iOS MeThemeModeCard: surfaceContainerHigh — KHONG dung
-        // extra.surfaceHighest, M3ERawTokens thieu indigo/lime nen fallback
-        // ve Cam = nau 35302A, sai khi seed la Indigo).
-        Row(
-            Modifier
+        EsubGroup(
+            items = listOf("Hệ thống", "Sáng", "Tối"),
+            selectedIndex = options.indexOf(mode),
+            onSelect = { onSelect(options[it]) },
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Popup))
-                .background(cs.surfaceContainerHigh)
-                .padding(M3ETokens.Spacing.Md),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEachIndexed { i, opt ->
-                val selected = mode == opt
-                var pressed by remember { mutableStateOf(false) }
-                val bg by animateColorAsState(
-                    if (selected) cs.primaryContainer else cs.surfaceContainer,
-                    tween(300), label = "tmBg",
-                )
-                val fg by animateColorAsState(
-                    if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    tween(300), label = "tmFg",
-                )
-                // flex-grow spring: selected/pressed no ra nhu .rmm.press-main
-                val grow by animateFloatAsState(
-                    if (pressed) 1.45f else 1f,
-                    spring(dampingRatio = 0.6f, stiffness = 400f), label = "tmGrow",
-                )
-                val scale by animateFloatAsState(
-                    if (pressed) 0.9f else 1f,
-                    spring(dampingRatio = 0.6f, stiffness = 400f), label = "tmScale",
-                )
-                Box(
-                    Modifier
-                        .weight(grow)
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(bg)
-                        .pointerInput(opt) {
-                            detectTapGestures(
-                                onPress = {
-                                    pressed = true
-                                    tryAwaitRelease()
-                                    pressed = false
-                                },
-                                onTap = { onSelect(opt) },
-                            )
-                        }
-                        .padding(vertical = 14.dp, horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        labels[i],
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.SemiBold,
-                        color = fg,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+                .padding(top = 8.dp),
+        )
     }
 }
 
@@ -1239,7 +1296,7 @@ private fun SeedDot(
     // ring ::after: inset -7px => khung ngoai 72dp, border 2px mau seed
     Box(
         Modifier
-            .size(46.dp) // A11 iOS v109: seed dot gon 44->36
+            .size(44.dp) // iOS SeedDot: khung cham 44, dot ve 36 (v109)
             .then(
                 if (selected) Modifier.border(M3ETokens.Border.Medium, color, CircleShape)
                 else Modifier
@@ -1264,7 +1321,7 @@ private fun SeedDot(
                 contentDescription = seedNames[seed],
                 tint = Color.White,
                 modifier = Modifier
-                    .size(21.dp)
+                    .size(20.dp)
                     .scale(checkScale)
                     .alpha(checkAlpha),
             )

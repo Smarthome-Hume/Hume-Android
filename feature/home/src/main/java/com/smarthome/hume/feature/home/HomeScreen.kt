@@ -87,6 +87,10 @@ import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.components.unhideAllCards
 import com.smarthome.hume.core.ui.components.saveSectionTitle
 import com.smarthome.hume.core.ui.components.sectionTitleOf
@@ -142,6 +146,9 @@ fun HomeScreen(
     var restoreRoomsRequest by remember { mutableIntStateOf(0) }
     var renameRoomsOpen by remember { mutableStateOf(false) }
     var roomsTitleVersion by remember { mutableIntStateOf(0) }
+    // Doi mau the muc mat troi/pin (section.compact dem chat).
+    var sectionTemplateTarget by remember { mutableStateOf<String?>(null) }
+    var sectionTemplateVersion by remember { mutableIntStateOf(0) }
     val tips = buildSuggestTips(state)
     val aiState by viewModel.aiState.collectAsState()
     val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
@@ -308,12 +315,27 @@ fun HomeScreen(
                             defaultColumns = 1,
                             maxDensityCap = 1,
                             spacing = 14.dp,
+                            onCardEditMenu = { key ->
+                                if (key == "solar" || key == "battery") {
+                                    sectionTemplateTarget = key
+                                }
+                            },
                         ) { section ->
+                            val sectionTemplate = remember(
+                                sectionTemplateVersion, section,
+                            ) {
+                                cardOverrideOf(
+                                    context, "home_sections", section,
+                                )?.templateId
+                            }
                             when (section) {
-                                "solar" -> SolarWeekCard(state)
+                                "solar" -> SolarWeekCard(
+                                    state, templateId = sectionTemplate,
+                                )
                                 "battery" -> BatteryCard(
                                     state.battery,
                                     onClick = onOpenPowerwall,
+                                    templateId = sectionTemplate,
                                 )
                                 else -> Column {
                                     // Dot 3: an giu title muc vao che do
@@ -554,6 +576,33 @@ fun HomeScreen(
                         onDismiss = { viewModel.openLights(false) },
                         onToggle = { viewModel.toggle(it) },
                         entityStates = entityStates,
+                    )
+                }
+                // Thu vien mau the muc (mat troi/pin), danh dau
+                // mau dang dung, preview bang chinh the du lieu that.
+                sectionTemplateTarget?.let { target ->
+                    TemplateLibraryHost(
+                        kind = "section",
+                        onDismiss = { sectionTemplateTarget = null },
+                        currentTemplateId = cardOverrideOf(
+                            context, "home_sections", target,
+                        )?.templateId ?: defaultTemplateId("section"),
+                        onPick = { templateId ->
+                            saveCardTemplate(
+                                context, "home_sections", target, templateId,
+                            )
+                            sectionTemplateVersion++
+                            sectionTemplateTarget = null
+                        },
+                        preview = { templateId ->
+                            if (target == "solar") {
+                                SolarWeekCard(state, templateId = templateId)
+                            } else {
+                                BatteryCard(
+                                    state.battery, templateId = templateId,
+                                )
+                            }
+                        },
                     )
                 }
                 // Dot 3: doi ten title muc "Phong" (persist).

@@ -441,7 +441,11 @@ fun <T> DragCardGrid(
                         Box(
                             Modifier.onGloballyPositioned { coords ->
                                 val h = coords.size.height
-                                if (h > 0 && rowHeightPx == null &&
+                                // Chan do phai: the fillMaxHeight trong
+                                // hang chua ep cao co the gian het man
+                                // hinh, ghi vao la hang gian vinh vien.
+                                val capPx = with(density) { 340.dp.toPx() }
+                                if (h > 0 && h <= capPx && rowHeightPx == null &&
                                     naturalHeights[key] != h
                                 ) {
                                     naturalHeights =

@@ -64,8 +64,7 @@ import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.m3eScreenBottomPadding
 import com.smarthome.hume.core.ui.components.M3ESectionLabel
-import com.smarthome.hume.core.ui.components.pressMorph
-import com.smarthome.hume.core.ui.components.MarqueeText
+import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -147,6 +146,15 @@ fun BriefScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     AiPill()
+                    // Spinner khi dang refresh (iOS header ProgressView small).
+                    if (refreshing) {
+                        Spacer(Modifier.weight(1f))
+                        CircularProgressIndicator(
+                            color = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
                 Text(
                     when (tab) {
@@ -164,9 +172,9 @@ fun BriefScreen(
         // duoi tab, khong che tab; noi dung scroll mo dan khi chui xuong
         // duoi. Giong scrim vung header trang Nha.
         val density = LocalDensity.current
-        // Uoc luong chieu cao tab (~62dp) de frame dau khong nhay hinh;
+        // Uoc luong chieu cao tab (64dp = segment 48 + padding doc 8x2) de frame dau khong nhay hinh;
         // onSizeChanged se hieu chinh ve gia tri thuc.
-        var tabBarH by remember { mutableStateOf(62.dp) }
+        var tabBarH by remember { mutableStateOf(64.dp) }
         // Fade cao hon tab 14dp = dung khoang cach chuan giua cac the:
         // the dau cach tab 14dp, nam ngay mep trong suot cua fade.
         // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
@@ -223,24 +231,23 @@ fun BriefScreen(
                     .height(fadeH)
                     .background(Brush.verticalGradient(*fadeStops.toTypedArray())),
             )
-            // Tab (connected button group M3E) ve SAU lop fade: fade nam duoi
-            // tab, khong che tab.
-            Row(
+            // Tab segment ve SAU lop fade: fade nam duoi tab, khong che
+            // tab. Segment duy nhat EsubGroup (iOS M3EBriefView dung
+            // EsubGroup native 48pt, padding ngang 16 / doc 8) — bo
+            // BriefTab tu dung rieng.
+            EsubGroup(
+                items = listOf(
+                    "Hôm qua",
+                    "Tháng ${monthly?.monthLabel?.substringBefore('/') ?: ""}".trim(),
+                ),
+                selectedIndex = tab,
+                onSelect = { tab = it },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .onSizeChanged { tabBarH = with(density) { it.height.toDp() } }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-                    .background(cs.surfaceContainer)
-                    .padding(4.dp),
-            ) {
-                BriefTab("Hôm qua", selected = tab == 0, onClick = { tab = 0 }, modifier = Modifier.weight(1f))
-                BriefTab(
-                    "Tháng ${monthly?.monthLabel?.substringBefore('/') ?: ""}".trim(),
-                    selected = tab == 1, onClick = { tab = 1 }, modifier = Modifier.weight(1f),
-                )
-            }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
     // Snackbar loi: noi o day, cach day 28 + ngang 24 (iOS
@@ -286,28 +293,6 @@ private fun AiPill() {
         MsIcon(Ms.auto_awesome, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text("AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
-    }
-}
-
-@Composable
-private fun BriefTab(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    // Giong he EsubGroup (tab Tieu thu/Dien mat troi): tab chon =
-    // primaryContainer + onPrimaryContainer, doi mau tuc thi (khong animate
-    // gay nhap nhay), khong shadow/vien mo; press morph khi nhan.
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-            .background(if (selected) cs.primaryContainer else Color.Transparent)
-            .pressMorph(0.94f, onClick)
-            .padding(vertical = 9.dp),
-    ) {
-        Text(
-            text, style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        )
     }
 }
 
@@ -375,16 +360,14 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
         ) { card ->
             when (card) {
                 "insight" -> {
-            // AI nhan dinh
+            // AI nhan dinh (iOS v104: ca trang Brief chi glass, khong
+            // mau — Android M3E dung surface trung tinh nhu the khac,
+            // khong nen primaryContainer).
             StaggerCard(0, tabKey) {
-                M3ECard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = cs.primaryContainer,
-                    contentPadding = M3ETokens.Spacing.PageMargin,
-                ) {
-                    M3ESectionLabel("NHẬN ĐỊNH", light = true)
+                BriefCard {
+                    M3ESectionLabel("NHẬN ĐỊNH")
                     Spacer(Modifier.height(8.dp))
-                    Text(d.aiInsight, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
+                    Text(d.aiInsight, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onSurface)
                 }
             }
                 }
@@ -499,10 +482,10 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .background(cs.primaryContainer)
+                            .background(cs.surfaceContainer)
                             .padding(12.dp),
                     ) {
-                        MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                        MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(10.dp))
                         // Dot 2C: kWh luy ke NumberFlow, prefix/suffix
                         // trong format nhu iOS BriefCountUp.
@@ -512,7 +495,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                             style = MaterialTheme.typography.labelMedium.copy(
                                 lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                             ),
-                            color = cs.onPrimaryContainer,
+                            color = cs.onSurface,
                             throttleMs = 0L,
                         )
                     }
@@ -617,7 +600,8 @@ private fun MonthlySectionHeader(month: String, status: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("TỔNG HỢP $month".uppercase(), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+        // iOS MonthlySectionHeader: "THANG m" (month da gom "Thang ...").
+        Text(month.uppercase(), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
         Box(
             Modifier
                 .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
@@ -648,13 +632,10 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
         ) { card ->
             when (card) {
                 "summary" -> {
+            // iOS v104 glass-only: surface trung tinh, khong nen mau.
             StaggerCard(0, tabKey) {
-                M3ECard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = cs.primaryContainer,
-                    contentPadding = M3ETokens.Spacing.PageMargin,
-                ) {
-                    Text(m.aiSummary, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onPrimaryContainer)
+                BriefCard {
+                    Text(m.aiSummary, style = MaterialTheme.typography.bodyMedium, lineHeight = M3ETokens.Text.Body.lineHeight, color = cs.onSurface)
                 }
             }
                 }
@@ -692,14 +673,14 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                                .background(cs.primaryContainer)
+                                .background(cs.surfaceContainer)
                                 .padding(12.dp),
                         ) {
-                            MsIcon(Ms.home, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                            MsIcon(Ms.home, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 "Thực tế cả nhà tiêu thụ: ≈ ${(m.homeCostVnd).toVnd()} · Tiết kiệm ${m.savingsPct}% nhờ PV",
-                                style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer,
+                                style = MaterialTheme.typography.labelMedium, color = cs.onSurface,
                                 lineHeight = M3ETokens.Text.BodySmall.lineHeight,
                             )
                         }
@@ -715,7 +696,7 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
                     val max = m.floors.maxOfOrNull { it.kwh } ?: 1.0
                     m.floors.forEachIndexed { i, f ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, modifier = Modifier.width(64.dp))
+                            Text(f.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(64.dp))
                             AnimBar(
                                 fraction = (f.kwh / max).toFloat(), tabKey = tabKey, height = 10.dp,
                                 color = if (i == 0) M3ETokens.StatusColors.Weather.Rank0 else cs.primary,
@@ -850,10 +831,9 @@ private fun DeviceRow(dev: BriefDeviceStat, max: Double, index: Int, tabKey: Any
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                // Ten dai ("A/C phòng ngủ chính") tran cot ten: chay marquee
-                // kieu legend donut (nghi 1.5s -> cuon het -> nghi 1.2s ->
-                // cuon ve), chi cuon khi tran, vua khung thi dung yen.
-                MarqueeText(dev.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, modifier = Modifier.weight(1f))
+                // iOS BriefDeviceRow: ten 1 dong cat duoi (truncation
+                // tail), khong marquee.
+                Text(dev.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 // Dot 2C: top tieu thu NumberFlow (iOS BriefCountUp).
                 NumberFlowText(

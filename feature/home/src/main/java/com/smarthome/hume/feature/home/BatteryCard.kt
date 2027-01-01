@@ -45,7 +45,13 @@ import com.smarthome.hume.core.ui.theme.M3ETokens
  * - Legend: "Du tru 20%" | "Su dung 2%"
  */
 @Composable
-fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun BatteryCard(
+    battery: BatteryUi,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    /** Mau the muc: section.compact dem chat. */
+    templateId: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val soc = battery.soc.coerceIn(0, 100)
     val reserve = battery.reservePct
@@ -81,7 +87,11 @@ fun BatteryCard(battery: BatteryUi, modifier: Modifier = Modifier, onClick: (() 
     val lowSoc = battery.isLowSoc
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
-        contentPadding = M3ETokens.Spacing.Xl,
+        contentPadding = if (templateId == "section.compact") {
+            14.dp
+        } else {
+            M3ETokens.Spacing.Xl
+        },
         modifier = modifier.fillMaxWidth().borderBeam(
             active = lowSoc || battery.isCharging,
             color = if (lowSoc) cs.tertiary else cs.primary,

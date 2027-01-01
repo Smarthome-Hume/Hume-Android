@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,7 +64,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -84,13 +82,23 @@ import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.components.AddCardTile
+import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.AddedCard
 import com.smarthome.hume.core.ui.components.AddedCardTile
 import com.smarthome.hume.core.ui.components.CardDeleteBadge
 import com.smarthome.hume.core.ui.components.CardEditField
 import com.smarthome.hume.core.ui.components.CardEditSheetHost
 import com.smarthome.hume.core.ui.components.CardOverride
+import com.smarthome.hume.core.ui.components.EditableSectionTitle
 import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.cardKindForEntity
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.isCompactTemplate
+import com.smarthome.hume.core.ui.components.isMinimalTemplate
+import com.smarthome.hume.core.ui.components.knownEntityIds
+import com.smarthome.hume.core.ui.components.knownEntityIdsForKind
+import com.smarthome.hume.core.ui.components.saveCardTemplate
+import com.smarthome.hume.core.ui.components.unhideAllCards
 import com.smarthome.hume.core.ui.components.addAddedCard
 import com.smarthome.hume.core.ui.components.addedCardsOf
 import com.smarthome.hume.core.ui.components.cardOverrideOf
@@ -119,7 +127,6 @@ import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.M3ESwitch
 import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
-import com.smarthome.hume.core.ui.components.rememberNeighborPress
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.mutableIntStateOf
@@ -227,6 +234,8 @@ fun RoomGrid(
     var version by remember { mutableIntStateOf(0) }
     var editKey by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
+    // Doi mau the co san: khoa the dang chon mau (null = them moi).
+    var templateTargetKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(addRequest) {
         if (addRequest > 0) showLibrary = true
     }
@@ -260,6 +269,7 @@ fun RoomGrid(
                 if (room != null) {
                     RoomCard(
                         room = effectiveRoom(room, overrides[room.key], entityStates),
+                        templateId = overrides[room.key]?.templateId,
                         onOpen = { onRoom(room) },
                         onToggleLight = {
                             val ids = room.devices.filter {
@@ -340,6 +350,12 @@ fun RoomGrid(
                             entityId = b["temp"] ?: room.tempEntityId ?: "",
                             valueText = eff.tempC
                                 ?.let { "%.1f°".format(Locale.US, it) } ?: "—",
+                            knownEntities = knownEntityIds(
+                                entityStates.keys, listOf("sensor."),
+                                hint = "temperature",
+                                currentEntityId = b["temp"]
+                                    ?: room.tempEntityId ?: "",
+                            ),
                         ),
                         CardEditField(
                             key = "humidity",
@@ -348,6 +364,12 @@ fun RoomGrid(
                                 ?: room.humidityEntityId ?: "",
                             valueText = eff.humidityPct
                                 ?.let { "%.0f%%".format(it) } ?: "—",
+                            knownEntities = knownEntityIds(
+                                entityStates.keys, listOf("sensor."),
+                                hint = "humidity",
+                                currentEntityId = b["humidity"]
+                                    ?: room.humidityEntityId ?: "",
+                            ),
                         ),
                         CardEditField(
                             key = "climate",
@@ -366,6 +388,10 @@ fun RoomGrid(
                                     " · %.1f°".format(Locale.US, t)
                                 } ?: "")
                             } ?: "Chưa gắn",
+                            knownEntities = knownEntityIds(
+                                entityStates.keys, listOf("climate."),
+                                currentEntityId = climateId,
+                            ),
                         ),
                     ),
                     iconKeys = roomCardIconKeys,
@@ -388,6 +414,11 @@ fun RoomGrid(
                         version++
                         editKey = null
                     },
+                    onChangeTemplate = {
+                        editKey = null
+                        templateTargetKey = room.key
+                        showLibrary = true
+                    },
                 )
             }
             addedCard != null -> {
@@ -402,6 +433,10 @@ fun RoomGrid(
                             entityId = addedCard.entityIdOrEmpty,
                             valueText = entityValueText(
                                 entityStates[addedCard.entityIdOrEmpty],
+                            ),
+                            knownEntities = knownEntityIdsForKind(
+                                entityStates.keys, "room",
+                                addedCard.entityIdOrEmpty,
                             ),
                         ),
                     ),
@@ -427,6 +462,11 @@ fun RoomGrid(
                         version++
                         editKey = null
                     },
+                    onChangeTemplate = {
+                        editKey = null
+                        templateTargetKey = "added:${addedCard.id}"
+                        showLibrary = true
+                    },
                 )
             }
             else -> Unit // khoa cu (the da xoa): khong mo sheet
@@ -434,10 +474,40 @@ fun RoomGrid(
     }
     // Thu vien mau phong: preview bang chinh RoomCard du lieu gia.
     if (showLibrary) {
+        val targetKey = templateTargetKey
+        val targetAdded = added.firstOrNull { "added:${it.id}" == targetKey }
         TemplateLibraryHost(
             kind = "room",
-            onDismiss = { showLibrary = false },
+            onDismiss = {
+                showLibrary = false
+                templateTargetKey = null
+            },
+            currentTemplateId = when {
+                targetAdded != null -> targetAdded.templateId
+                targetKey != null -> overrides[targetKey]?.templateId
+                    ?: defaultTemplateId("room")
+                else -> null
+            },
             onPick = { templateId ->
+                if (targetAdded != null) {
+                    updateAddedCard(
+                        context, HOME_ROOMS_SURFACE,
+                        targetAdded.copy(templateId = templateId),
+                    )
+                    version++
+                    showLibrary = false
+                    templateTargetKey = null
+                    return@TemplateLibraryHost
+                }
+                if (targetKey != null) {
+                    saveCardTemplate(
+                        context, HOME_ROOMS_SURFACE, targetKey, templateId,
+                    )
+                    version++
+                    showLibrary = false
+                    templateTargetKey = null
+                    return@TemplateLibraryHost
+                }
                 val card = AddedCard(
                     id = UUID.randomUUID().toString(),
                     templateId = templateId,
@@ -453,13 +523,10 @@ fun RoomGrid(
             },
             preview = { templateId ->
                 RoomCard(
+                    templateId = templateId,
                     room = RoomUi(
                         key = "sample",
-                        name = when {
-                            templateId.endsWith("compact") -> "Phòng mẫu · Gọn"
-                            templateId.endsWith("minimal") -> "Phòng mẫu · Tối giản"
-                            else -> "Phòng mẫu"
-                        },
+                        name = "Phòng mẫu",
                         iconKey = "sofa",
                         tempC = 24.5,
                         humidityPct = 58.0,
@@ -500,6 +567,8 @@ internal fun DeviceCardEditSheets(
     editTitle: String,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
+    /** Doi mau the co san/the them theo khoa luoi (entityId/added:id). */
+    onChangeTemplate: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val key = editKey ?: return
@@ -527,6 +596,13 @@ internal fun DeviceCardEditSheets(
                                     append(" · %.0f W".format(it))
                                 }
                             },
+                            knownEntities = knownEntityIdsForKind(
+                                entityStates.keys,
+                                cardKindForEntity(
+                                    b["main"] ?: device.entityId,
+                                ),
+                                b["main"] ?: device.entityId,
+                            ),
                         ),
                     )
                     if (powerId != null) {
@@ -537,6 +613,11 @@ internal fun DeviceCardEditSheets(
                                 entityId = powerId,
                                 valueText = eff.powerW
                                     ?.let { "%.0f W".format(it) } ?: "—",
+                                knownEntities = knownEntityIds(
+                                    entityStates.keys, listOf("sensor."),
+                                    hint = "power",
+                                    currentEntityId = powerId,
+                                ),
                             ),
                         )
                     }
@@ -561,6 +642,12 @@ internal fun DeviceCardEditSheets(
                     onChanged()
                     onDismiss()
                 },
+                onChangeTemplate = onChangeTemplate?.let { cb ->
+                    {
+                        onDismiss()
+                        cb(device.entityId)
+                    }
+                },
             )
         }
         addedCard != null -> {
@@ -575,6 +662,11 @@ internal fun DeviceCardEditSheets(
                         entityId = addedCard.entityIdOrEmpty,
                         valueText = entityValueText(
                             entityStates[addedCard.entityIdOrEmpty],
+                        ),
+                        knownEntities = knownEntityIdsForKind(
+                            entityStates.keys,
+                            cardKindForEntity(addedCard.entityIdOrEmpty),
+                            addedCard.entityIdOrEmpty,
                         ),
                     ),
                 ),
@@ -598,6 +690,12 @@ internal fun DeviceCardEditSheets(
                     onChanged()
                     onDismiss()
                 },
+                onChangeTemplate = onChangeTemplate?.let { cb ->
+                    {
+                        onDismiss()
+                        cb("added:${addedCard.id}")
+                    }
+                },
             )
         }
         else -> Unit // khoa cu (the da xoa): khong mo sheet
@@ -617,12 +715,21 @@ internal fun DeviceTemplateLibrary(
     sampleLabel: String,
     onDismiss: () -> Unit,
     onAdded: (AddedCard) -> Unit,
+    /** Mau dang dung (doi mau the co san); null = them the moi. */
+    currentTemplateId: String? = null,
+    /** Co thi chon mau ap cho the co san thay vi them the moi. */
+    onPickTemplate: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     TemplateLibraryHost(
         kind = kind,
         onDismiss = onDismiss,
+        currentTemplateId = currentTemplateId,
         onPick = { templateId ->
+            if (onPickTemplate != null) {
+                onPickTemplate(templateId)
+                return@TemplateLibraryHost
+            }
             val card = AddedCard(
                 id = UUID.randomUUID().toString(),
                 templateId = templateId,
@@ -635,13 +742,10 @@ internal fun DeviceTemplateLibrary(
         },
         preview = { templateId ->
             DeviceRow(
-                DeviceUi(
+                templateId = templateId,
+                d = DeviceUi(
                     entityId = "light.sample",
-                    label = when {
-                        templateId.endsWith("compact") -> "$sampleLabel · Gọn"
-                        templateId.endsWith("minimal") -> "$sampleLabel · Tối giản"
-                        else -> sampleLabel
-                    },
+                    label = sampleLabel,
                     sub = "",
                     iconKey = defaultIconKey,
                     isOn = true,
@@ -661,6 +765,8 @@ private fun RoomCard(
     onOpen: () -> Unit,
     onToggleLight: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Mau the phong: gon ep cap trung, toi gian ep cap hep (iOS). */
+    templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
@@ -689,13 +795,25 @@ private fun RoomCard(
           BoxWithConstraints {
             // Cap be rong (v112 iOS): the hep 3-4/dong thi icon/spacer/
             // nhiet do thu theo, khong tran thanh phan.
-            val narrow = maxWidth < 150.dp
+            val templateCompact = templateId.isCompactTemplate()
+            val templateMinimal = templateId.isMinimalTemplate()
+            val narrow = templateMinimal || maxWidth < 150.dp
             // NGUYEN TAC TU RESIZE (user 18:31): moi thanh phan trong
             // the scale theo ti le be rong the so voi the chuan 176dp
             // (2/dong), san 0,55. The hep thi icon/chu/khoang cach
             // cung thu theo ti le, khong thanh phan nao giu nguyen
             // kich thuoc chuan gay tran/che noi dung.
+            // Mau gon/toi gian ep ti le thanh phan xuong cap trung/hep
+            // bat ke mat do hang (iOS tier: compact=.medium disc 36,
+            // minimal=.narrow disc 32 so voi chuan 48).
             val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
+                .let {
+                    when {
+                        templateMinimal -> minOf(it, 0.67f)
+                        templateCompact -> minOf(it, 0.75f)
+                        else -> it
+                    }
+                }
             Column(
                 Modifier.padding(
                     horizontal = (16f * s).dp,
@@ -735,7 +853,11 @@ private fun RoomCard(
                     // vua phan rong, tranh tran o ca nhiet do am tren the hep.
                     val temp = room.tempC
                     if (temp != null) {
-                        val temperatureText = "%.1f°".format(Locale.US, temp)
+                        val temperatureText = if (templateCompact || templateMinimal) {
+                            "%.0f°".format(Locale.US, temp)
+                        } else {
+                            "%.1f°".format(Locale.US, temp)
+                        }
                         val textMeasurer = rememberTextMeasurer()
                         val baseTemperatureStyle = MaterialTheme.typography.headlineLarge.copy(
                             fontWeight = FontWeight.Light,
@@ -774,7 +896,13 @@ private fun RoomCard(
                             // A3 NumberFlow: nhiet do cuon digit nhu iOS.
                             com.smarthome.hume.core.ui.components.NumberFlowText(
                                 value = temp,
-                                format = { "%.1f°".format(Locale.US, it) },
+                                format = {
+                                    if (templateCompact || templateMinimal) {
+                                        "%.0f°".format(Locale.US, it)
+                                    } else {
+                                        "%.1f°".format(Locale.US, it)
+                                    }
+                                },
                                 style = baseTemperatureStyle.copy(
                                     fontSize = temperatureFontSize,
                                     lineHeight = M3ETokens.naturalLineHeight(temperatureFontSize),
@@ -789,7 +917,15 @@ private fun RoomCard(
                     }
                 }
                 // Khoang cach icon-ten phong 25dp (iOS: Spacer().frame(height: 25))
-                Spacer(Modifier.height((24f * s).dp))
+                Spacer(
+                    Modifier.height(
+                        when {
+                            templateMinimal -> 6.dp
+                            templateCompact -> (14f * s).dp
+                            else -> (24f * s).dp
+                        },
+                    ),
+                )
                 // (2026-11-17) Ten phong ghim fontScale = 1f nhu subtitle:
                 // iOS Font.custom 14pt cung, khong scale theo Dynamic Type
                 // (o fontScale 1,15 ten dai nhat 144,4dp > slot 140dp va
@@ -804,7 +940,11 @@ private fun RoomCard(
                         text = room.name,
                         // 16:31 user: ten phong be lai vua the (14->13sp).
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = (13f * s).coerceAtLeast(10f).sp,
+                            fontSize = if (templateMinimal) {
+                                12.sp
+                            } else {
+                                (13f * s).coerceAtLeast(10f).sp
+                            },
                         ),
                         fontWeight = FontWeight.SemiBold,
                         color = if (room.lightOn) cs.onPrimaryContainer
@@ -883,14 +1023,21 @@ private fun RoomCard(
                     val textMeasurer = rememberTextMeasurer()
                     // The hep (4/dong): rut gon chu de khong ellipsis
                     // an mat phan bat/cong suat.
-                    val countPart = if (s < 0.65f && room.roomPowerW > 0) {
+                    val countPart = if (templateMinimal) {
+                        // Toi gian: meta chi cham trang thai + so bat.
+                        "● ${room.devicesOn} bật"
+                    } else if (templateCompact && room.roomPowerW > 0) {
+                        "${room.deviceCount} tb · ${room.devicesOn} bật"
+                    } else if (templateCompact) {
+                        "${room.deviceCount} tb · ${room.devicesOn} bật"
+                    } else if (s < 0.65f && room.roomPowerW > 0) {
                         "${room.deviceCount} · ${room.devicesOn} bật"
                     } else if (s < 0.65f) {
                         "${room.deviceCount} tb · ${room.devicesOn} bật"
                     } else {
                         "${room.deviceCount} thiết bị · ${room.devicesOn} bật"
                     }
-                    val fullSub = if (room.roomPowerW > 0) {
+                    val fullSub = if (!templateMinimal && room.roomPowerW > 0) {
                         countPart + " · " + formatRoomPowerText(room.roomPowerW)
                     } else {
                         countPart
@@ -910,7 +1057,7 @@ private fun RoomCard(
                             constraints = Constraints(maxWidth = maxWpx),
                         ).hasVisualOverflow) (12f * s).coerceAtLeast(9f).sp else (12f * s).coerceAtLeast(9f).sp
                         val sizedSubStyle = subStyle.copy(fontSize = subFontSize)
-                        if (room.roomPowerW > 0) {
+                        if (!templateMinimal && room.roomPowerW > 0) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -994,6 +1141,8 @@ fun RoomSheet(
     var customVersion by remember { mutableIntStateOf(0) }
     var editDeviceKey by remember { mutableStateOf<String?>(null) }
     var showDeviceLibrary by remember { mutableStateOf(false) }
+    var templateTargetKey by remember { mutableStateOf<String?>(null) }
+    var devicesEditMode by remember { mutableStateOf(false) }
     val customV = customVersion
     val roomOverride = remember(customV, room.key) {
         cardOverrideOf(context, HOME_ROOMS_SURFACE, room.key)
@@ -1191,21 +1340,37 @@ fun RoomSheet(
                 }
                 // Dieu hoa (da ap rebind tu form sua the phong)
                 effClimate?.let { c ->
-                    item { ClimateCard(c, onClimateTemp, onHvacMode, onToggleClimate) }
+                    item {
+                        ClimateCard(
+                            c, onClimateTemp, onHvacMode, onToggleClimate,
+                            templateId = deviceOverrides[c.entityId]
+                                ?.templateId,
+                        )
+                    }
                 }
                 // Thiet bi
                 if (room.devices.isNotEmpty() || addedDevices.isNotEmpty()) {
                     item {
-                        Text(
-                            "Thiết bị",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = M3ETokens.Text.Body.fontSize,
-                                lineHeight = M3ETokens.Text.Body.lineHeight,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            // (2026-11-18) Khoi phuc: khe tren tieu de 2->4dp (iOS 4pt).
-                            modifier = Modifier.padding(top = M3ETokens.RoomSheet.DevicesTitleGap),
+                        // An giu title "Thiet bi" -> che do sua trang
+                        // muc nay (badge tru rung, +, Xong, doi ten).
+                        EditableSectionTitle(
+                            defaultTitle = "Thiết bị",
+                            surface = deviceSurface,
+                            editMode = devicesEditMode,
+                            onEnterEditMode = { devicesEditMode = true },
+                            onAdd = {
+                                templateTargetKey = null
+                                showDeviceLibrary = true
+                            },
+                            onDone = { devicesEditMode = false },
+                            onRestore = {
+                                unhideAllCards(
+                                    context, deviceSurface,
+                                    room.devices.map { it.entityId },
+                                )
+                                customVersion++
+                            },
+                            compact = true,
                         )
                     }
                     // A9+v111: thiet bi DragCardGrid (keo-tha, mat do
@@ -1234,6 +1399,9 @@ fun RoomSheet(
                                             expandedDev, entityStates, expandedActions,
                                         )
                                     },
+                                    templateId = deviceOverrides[
+                                        expandedDeviceId
+                                    ]?.templateId,
                                 )
                             }
                             // Dot 3: an the hidden, them the nguoi dung
@@ -1257,6 +1425,7 @@ fun RoomSheet(
                                 keyOf = { it.key },
                                 onCardEditMenu = { editDeviceKey = it },
                             ) { item ->
+                              Box {
                                 val raw = item.device
                                 if (raw != null) {
                                     val d = effectiveDevice(
@@ -1277,6 +1446,9 @@ fun RoomSheet(
                                         expandedContent = {
                                             RoomExpandedContent(d, entityStates, expandedActions)
                                         },
+                                        templateId = deviceOverrides[
+                                            raw.entityId
+                                        ]?.templateId,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 } else if (item.added != null) {
@@ -1301,11 +1473,38 @@ fun RoomSheet(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
+                                if (devicesEditMode) {
+                                    CardDeleteBadge(
+                                        onClick = {
+                                            if (item.added != null) {
+                                                removeAddedCard(
+                                                    context, deviceSurface,
+                                                    item.added.id,
+                                                )
+                                            } else {
+                                                hideCard(
+                                                    context, deviceSurface,
+                                                    item.key,
+                                                )
+                                            }
+                                            customVersion++
+                                        },
+                                        modifier = Modifier.align(
+                                            Alignment.TopStart,
+                                        ),
+                                    )
+                                }
+                              }
                             }
-                            AddCardTile(
-                                label = "Thêm thẻ thiết bị",
-                                onClick = { showDeviceLibrary = true },
-                            )
+                            if (devicesEditMode) {
+                                AddCardTile(
+                                    label = "Thêm thẻ thiết bị",
+                                    onClick = {
+                                        templateTargetKey = null
+                                        showDeviceLibrary = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1426,19 +1625,65 @@ fun RoomSheet(
         editTitle = "Sửa thẻ thiết bị",
         onDismiss = { editDeviceKey = null },
         onChanged = { customVersion++ },
+        onChangeTemplate = { key ->
+            templateTargetKey = key
+            showDeviceLibrary = true
+        },
     )
     if (showDeviceLibrary) {
+        val targetKey = templateTargetKey
+        val targetAdded = addedDevices.firstOrNull {
+            "added:${it.id}" == targetKey
+        }
+        val targetDevice = room.devices.firstOrNull {
+            it.entityId == targetKey
+        }
+        val targetKind = when {
+            targetAdded != null -> cardKindForEntity(
+                targetAdded.entityIdOrEmpty,
+            )
+            targetDevice != null -> cardKindForEntity(targetDevice.entityId)
+            else -> "device"
+        }
         DeviceTemplateLibrary(
             surface = deviceSurface,
-            kind = "device",
+            kind = targetKind,
             defaultName = "Thiết bị mới",
             defaultIconKey = "plug",
             sampleLabel = "Thiết bị mẫu",
-            onDismiss = { showDeviceLibrary = false },
+            onDismiss = {
+                showDeviceLibrary = false
+                templateTargetKey = null
+            },
             onAdded = { card ->
                 customVersion++
                 showDeviceLibrary = false
                 editDeviceKey = "added:${card.id}"
+            },
+            currentTemplateId = when {
+                targetAdded != null -> targetAdded.templateId
+                targetKey != null -> deviceOverrides[targetKey]
+                    ?.templateId ?: defaultTemplateId(targetKind)
+                else -> null
+            },
+            onPickTemplate = if (targetKey != null) {
+                { templateId ->
+                    if (targetAdded != null) {
+                        updateAddedCard(
+                            context, deviceSurface,
+                            targetAdded.copy(templateId = templateId),
+                        )
+                    } else {
+                        saveCardTemplate(
+                            context, deviceSurface, targetKey, templateId,
+                        )
+                    }
+                    customVersion++
+                    showDeviceLibrary = false
+                    templateTargetKey = null
+                }
+            } else {
+                null
             },
         )
     }
@@ -1538,6 +1783,8 @@ private fun ClimateCard(
     onTemp: (String, Double) -> Unit,
     onMode: (String, String) -> Unit,
     onToggle: (String) -> Unit,
+    /** Mau dieu hoa: gon = mot dong stepper/nguon, an cum che do. */
+    templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val target = c.targetTemp ?: 26.0
@@ -1616,16 +1863,20 @@ private fun ClimateCard(
             }
         }
     }
+    if (templateId.isCompactTemplate()) return
     // (2026-11-18) Khoi phuc: khe 2 hop dieu hoa 6->10dp (iOS 10pt).
     Spacer(Modifier.height(M3ETokens.RoomSheet.ClimateGap))
-    // .ac-modes: surfaceHighest, bo 24px, padding 14px
+    // .ac-modes: surfaceHighest, bo 24px. Padding ngang 14dp nhu iOS;
+    // padding doc 14 -> 9dp de tong hop giu 66dp (9+48+9) theo lenh
+    // giam 6dp 18/11 (chip cu 38dp trong hop 14+38+14), trong khi
+    // segment ve chuan 48dp cua he EsubGroup.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(dim)
             .clip(RoundedCornerShape(M3ETokens.Corner.ClimateBox))
             .background(cs.surfaceContainerHighest)
-            .padding(M3ETokens.RoomSheet.ClimatePaddingV),
+            .padding(horizontal = M3ETokens.RoomSheet.ClimatePaddingV, vertical = 9.dp),
     ) {
         ClimateModeGroup(c = c, enabled = c.isOn, onMode = onMode)
     }
@@ -1657,9 +1908,10 @@ private fun StepperButton(
 }
 
 /**
- * Cum che do dieu hoa (.ac-modes .rmm): khong vien, chu 12.5px/700,
- * padding 14px 6px, bo 18px; chon = primaryContainer, KHONG check;
- * neighbor-press (nhan: 1.45, ke ben: 0.82), :active scale(.9) spring.
+ * Cum che do dieu hoa: segment duy nhat EsubGroup (iOS v92+ Picker
+ * segmented native controlSize .large, bo neighbor-press chip tu dung).
+ * Chu 11sp (Caption) de 5 che do vua be ngang sheet; tat dieu hoa thi
+ * enabled=false (hop ngoai da mo 0,35).
  */
 @Composable
 private fun ClimateModeGroup(
@@ -1667,75 +1919,17 @@ private fun ClimateModeGroup(
     enabled: Boolean,
     onMode: (String, String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val haptic = rememberHaptic()
     val modes = c.modes.filter { it in hvacLabels }.takeIf { it.isNotEmpty() }
         ?: listOf("cool", "heat", "auto", "fan_only")
     val selectedMode = c.hvacMode.takeIf { it in modes } ?: modes.first()
-    val np = rememberNeighborPress(modes.size)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    EsubGroup(
+        items = modes.map { hvacLabels[it] ?: it },
+        selectedIndex = modes.indexOf(selectedMode),
+        onSelect = { onMode(c.entityId, modes[it]) },
+        fontSize = M3ETokens.Text.Caption.fontSize,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        modes.forEachIndexed { i, m ->
-            val sel = m == selectedMode
-            var pressed by remember { mutableStateOf(false) }
-            val w by animateFloatAsState(
-                targetValue = np.weightFor(i),
-                animationSpec = tween(350, easing = M3EMotion.spring),
-                label = "rmmW",
-            )
-            val scale by animateFloatAsState(
-                targetValue = if (pressed) 0.9f else 1f,
-                animationSpec = tween(300, easing = M3EMotion.spring),
-                label = "rmmScale",
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(w)
-                    // (2026-11-18) Giam 6dp: chip che do 44->38dp (token); hop modes 14+38+14 = 66dp.
-                    .height(M3ETokens.MinHeight.ModeChip)
-                    .graphicsLayer(scaleX = scale, scaleY = scale)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (sel) cs.primaryContainer else cs.surfaceContainer)
-                    .pointerInput(i, enabled) {
-                        if (!enabled) return@pointerInput
-                        detectTapGestures(
-                            onPress = {
-                                pressed = true
-                                np.press(i)
-                                tryAwaitRelease()
-                                pressed = false
-                                np.release()
-                            },
-                            onTap = {
-                                haptic()
-                                onMode(c.entityId, m)
-                            },
-                        )
-                    }
-                    .padding(horizontal = 6.dp),
-            ) {
-                Text(
-                    hvacLabels[m] ?: m,
-                    // (Viec 5) lineHeight tu nhien thay vi M3 16sp
-                    // (iOS labelSmall 11pt tu nhien ~13,4): chi dong nhat
-                    // chu, khong doi chieu cao the (nut cao co dinh 44dp).
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = M3ETokens.Text.Caption.fontSize,
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (sel) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    )
 }
 
 /**
@@ -1796,6 +1990,12 @@ fun DeviceRow(
     expanded: Boolean = false,
     onToggleExpand: (() -> Unit)? = null,
     expandedContent: @Composable (() -> Unit)? = null,
+    /**
+     * Mau the den/thiet bi/dieu hoa/camera/cam bien (theo domain):
+     * gon disc nho + dem chat + trang thai rut gon, toi gian an
+     * dong trang thai (iOS HomeDeviceGridCell).
+     */
+    templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
@@ -1836,6 +2036,7 @@ fun DeviceRow(
                     expanded = expanded,
                     onToggleExpand = onToggleExpand,
                     expandedContent = expandedContent,
+                    templateId = templateId,
                     modifier = Modifier.fillMaxSize(),
                 )
                 return@BoxWithConstraints
@@ -1844,10 +2045,16 @@ fun DeviceRow(
             // Hep <110dp (4/dong): switch xuong duoi ten nhu iOS cap
             // narrow, khong chen canh disc gay tran.
             val narrow = maxWidth < 110.dp
-            val disc = (38f * s).coerceAtLeast(28f).dp
-            val glyph = (22f * s).coerceAtLeast(16f).dp
-            val padH = (16f * s).coerceAtLeast(10f).dp
-            val padV = (13f * s).coerceAtLeast(8f).dp
+            val templateCompact = templateId.isCompactTemplate()
+            val templateMinimal = templateId.isMinimalTemplate()
+            val disc = ((if (templateCompact) 32f else 38f) * s)
+                .coerceAtLeast(26f).dp
+            val glyph = ((if (templateCompact) 18f else 22f) * s)
+                .coerceAtLeast(15f).dp
+            val padH = ((if (templateCompact) 12f else 16f) * s)
+                .coerceAtLeast(9f).dp
+            val padV = ((if (templateCompact) 10f else 13f) * s)
+                .coerceAtLeast(7f).dp
             val nameSize = (14f * s).coerceAtLeast(11f)
             val statusSize = (12f * s).coerceAtLeast(10f)
             val switchScale = s.coerceIn(0.8f, 1f)
@@ -1861,7 +2068,8 @@ fun DeviceRow(
                         isConfirming -> "Tắt thiết bị này?"
                         contactOpen == true -> "Đang mở"
                         contactOpen == false -> "Đang đóng"
-                        narrow -> if (d.isOn) "Bật" else "Tắt"
+                        narrow || templateCompact ->
+                            if (d.isOn) "Bật" else "Tắt"
                         d.isOn -> "Đang bật"
                         else -> "Đang tắt"
                     },
@@ -1965,20 +2173,24 @@ fun DeviceRow(
                             onToggleExpand?.invoke()
                         },
                 )
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = statusSize.sp,
-                        lineHeight = (statusSize * 1.219f).sp,
-                    ),
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = (3f * s).coerceAtLeast(2f).dp),
-                )
-                if (narrow && !roomLabel.isNullOrBlank()) {
+                if (!templateMinimal || isConfirming) {
+                    Text(
+                        statusText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = statusSize.sp,
+                            lineHeight = (statusSize * 1.219f).sp,
+                        ),
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(
+                            top = (3f * s).coerceAtLeast(2f).dp,
+                        ),
+                    )
+                }
+                if (!templateMinimal && narrow && !roomLabel.isNullOrBlank()) {
                     // Cap narrow: ten phong xuong dong rieng (iOS),
                     // khong chen vao dong trang thai ngan.
                     Text(
@@ -2066,7 +2278,19 @@ fun DeviceRow(
             )
             .background(cs.surfaceContainerHighest)
             // (2026-11-18) Giam 6dp: padding doc DeviceRow 14->13dp (the 13+44+13 = 70dp; ngang 16 giu).
-            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.RoomSheet.DeviceRowPaddingV),
+            // Mau gon: dem chat 12/10 nhu cell luoi.
+            .padding(
+                horizontal = if (templateId.isCompactTemplate()) {
+                    12.dp
+                } else {
+                    M3ETokens.Spacing.Lg
+                },
+                vertical = if (templateId.isCompactTemplate()) {
+                    10.dp
+                } else {
+                    M3ETokens.RoomSheet.DeviceRowPaddingV
+                },
+            ),
     ) {
         // (GAP-29) Tap than the (hang header, ngoai cum icon+ten) huy
         // xac nhan — port iOS HomeRooms.swift:833-837. Tap vao cum
@@ -2103,7 +2327,14 @@ fun DeviceRow(
                     modifier = Modifier
                         // (2026-11-18) Giam 6dp: icon thiet bi 48->44dp, glyph 24->22dp
                         // (token rieng RoomSheet.DeviceRowIconBox/Icon — IconBoxLarge/Standard goc dung chung, khong doi).
-                        .size(M3ETokens.RoomSheet.DeviceRowIconBox)
+                        // Mau gon disc 36 nhu cap trung iOS.
+                        .size(
+                            if (templateId.isCompactTemplate()) {
+                                36.dp
+                            } else {
+                                M3ETokens.RoomSheet.DeviceRowIconBox
+                            },
+                        )
                         .clip(CircleShape)
                         .background(
                             if (d.isOn) cs.primaryContainer
@@ -2131,7 +2362,7 @@ fun DeviceRow(
                     val powerW = d.powerW
                     val roomSuffix =
                         if (!roomLabel.isNullOrBlank()) " · $roomLabel" else ""
-                    Text(
+                    if (!templateId.isMinimalTemplate()) Text(
                         when {
                             contactOpen == true -> "Đang mở"
                             contactOpen == false -> "Đang đóng"

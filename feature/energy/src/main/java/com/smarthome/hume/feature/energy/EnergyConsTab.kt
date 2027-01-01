@@ -47,11 +47,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.model.EnergyDevice
 import com.smarthome.hume.core.model.EnergyPowerKind
 import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.EnergyWeekPoint
+import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -62,8 +64,11 @@ import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.tnum
 import com.smarthome.hume.core.ui.components.toSmartPowerParts
 import com.smarthome.hume.core.ui.components.toVnd
-import com.smarthome.hume.core.ui.components.WeekChartD
-import com.smarthome.hume.core.ui.components.pressMorph
+import com.smarthome.hume.core.ui.components.TemplateChartView
+import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
@@ -95,6 +100,12 @@ fun EnergyConsTab(
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var chartLibraryOpen by remember { mutableStateOf(false) }
+    var chartTemplateVersion by remember { mutableIntStateOf(0) }
+    val weekTemplate = remember(chartTemplateVersion) {
+        cardOverrideOf(context, "energy_electric", "week")?.templateId
+    }
     // v111 iOS energy.electric: the keo sap xep doc, khoa 1/dong.
     com.smarthome.hume.core.ui.components.DragCardGrid(
         items = listOf("week", "cost", "power", "donut", "devices", "lowBattery"),
@@ -104,9 +115,13 @@ fun EnergyConsTab(
         defaultColumns = 1,
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
+        // An giu yen the bieu do tuan -> thu vien mau chart.
+        onCardEditMenu = { key ->
+            if (key == "week") chartLibraryOpen = true
+        },
     ) { card ->
         when (card) {
-            "week" -> WeekCard(state, risePlayed)
+            "week" -> WeekCard(state, risePlayed, weekTemplate)
             "cost" -> CostCard(state, risePlayed)
             "power" -> PowerCard(state, risePlayed)
             "donut" -> DonutCard(state, risePlayed)
@@ -114,12 +129,34 @@ fun EnergyConsTab(
             else -> LowBatteryCard(state, risePlayed)
         }
     }
+    if (chartLibraryOpen) {
+        TemplateLibraryHost(
+            kind = "chart",
+            onDismiss = { chartLibraryOpen = false },
+            currentTemplateId = weekTemplate
+                ?: defaultTemplateId("chart"),
+            onPick = { templateId ->
+                saveCardTemplate(
+                    context, "energy_electric", "week", templateId,
+                )
+                chartTemplateVersion++
+                chartLibraryOpen = false
+            },
+            preview = { templateId ->
+                WeekCard(state, risePlayed, templateId)
+            },
+        )
+    }
 }
 
 // ---------- 1. Nang luong su dung (layout giong SolarWeekCard) ----------
 
 @Composable
-private fun WeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun WeekCard(
+    state: EnergyUiState,
+    risePlayed: MutableSet<String>,
+    templateId: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
     // Headline + cot cuoi lay LIVE tu sensor.energy_home_daily (port iOS
     // EnergyConsumeTab.swift:84-86), khong lay tu state.week (fetch 5 phut)
@@ -179,7 +216,9 @@ private fun WeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         val vals = state.week.map { if (it.isToday) todayVal.toFloat() else it.kwh.toFloat() }
         val labels = state.week.map { it.label }
         if (vals.isNotEmpty()) {
-            WeekChartD(vals = vals, labels = labels)
+            TemplateChartView(
+                templateId = templateId, values = vals, labels = labels,
+            )
         } else {
             Text(
                 "Đang tải dữ liệu…",
@@ -726,48 +765,16 @@ private fun DevicesCard(
                         lineHeight = M3ETokens.Text.CardTitle.lineHeight,
                     ),
                 )
-                Row(
-                    modifier = Modifier
-                        .width(224.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(M3ETokens.Spacing.Xs),
-                    horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Xxs),
-                ) {
-                    DeviceMode.entries.forEach { m ->
-                        val isSel = ui.deviceMode == m
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (isSel) MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent,
-                                )
-                                .pressMorph(pressedScale = 0.94f) { vm.setDeviceMode(m) }
-                                .padding(
-                                    vertical = M3ETokens.Spacing.Sm,
-                                    horizontal = M3ETokens.Spacing.CardGap,
-                                ),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    if (m == DeviceMode.Power) "Công suất" else "Năng lượng",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
-                                    ),
-                                    color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    // demo .dvsegi{white-space:nowrap}: khong de vo 2 dong
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
+                // Segment duy nhat EsubGroup rong 224dp (iOS DevicesCard:
+                // Picker segmented native controlSize .large, frame 224)
+                // — bo Row pill tu dung rieng, cao ve chuan 48dp.
+                EsubGroup(
+                    items = listOf("Công suất", "Năng lượng"),
+                    selectedIndex = ui.deviceMode.ordinal,
+                    onSelect = { vm.setDeviceMode(DeviceMode.entries[it]) },
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    modifier = Modifier.width(224.dp),
+                )
             }
             // Khe title->hang 4dp + khe tren hang 6dp = 10dp tong
             // (= 0,60 x title 17, Ratio.TitleToContent).

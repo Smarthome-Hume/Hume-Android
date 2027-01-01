@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +23,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,6 +142,96 @@ fun saveCardEdit(
     )
 }
 
+// ---------- mau the (templateId) ap khi render ----------
+
+/** Mau Gon (suffix .compact cua registry). */
+fun String?.isCompactTemplate(): Boolean = this?.endsWith(".compact") == true
+
+/** Mau Toi gian (suffix .minimal cua registry). */
+fun String?.isMinimalTemplate(): Boolean = this?.endsWith(".minimal") == true
+
+/** Mau mac dinh chung loai khi the chua doi mau (dau "Dang dung"). */
+fun defaultTemplateId(kind: String): String? =
+    CardTemplates.defaultForKind(kind)?.id
+
+/** Chung loai mau theo domain entity (iOS CardKind.fromEntity). */
+fun cardKindForEntity(entityId: String): String = when {
+    entityId.startsWith("light.") -> "light"
+    entityId.startsWith("climate.") -> "ac"
+    entityId.startsWith("camera.") -> "camera"
+    entityId.startsWith("binary_sensor.") ||
+        entityId.startsWith("sensor.") -> "sensor"
+    else -> "device"
+}
+
+/** Luu mau moi cho the co san, giu ten/icon/binding/an hien tai. */
+fun saveCardTemplate(
+    context: Context,
+    surface: String,
+    key: String,
+    templateId: String,
+) {
+    val cur = cardOverrideOf(context, surface, key) ?: CardOverride()
+    saveCardOverride(context, surface, key, cur.copy(templateId = templateId))
+}
+
+// ---------- entity da biet cho form sua ----------
+
+/**
+ * Danh sach entity da biet de chon trong form sua (iOS
+ * knownEntities tu entityCache, tran 60): loc theo [prefixes]
+ * (rong = moi domain) va [hint] chua trong id (vd "temperature",
+ * "humidity", "power"); entity cung domain voi [currentEntityId]
+ * xep truoc de khong bi tran 60 cat mat nhom dang dung.
+ */
+fun knownEntityIds(
+    allIds: Collection<String>,
+    prefixes: List<String> = emptyList(),
+    hint: String = "",
+    currentEntityId: String = "",
+): List<String> {
+    val currentDomain = currentEntityId.substringBefore('.', "")
+    return allIds
+        .filter { id ->
+            (prefixes.isEmpty() || prefixes.any { id.startsWith(it) }) &&
+                (hint.isEmpty() || id.contains(hint))
+        }
+        .sortedWith(
+            compareBy<String> {
+                if (currentDomain.isNotEmpty() &&
+                    it.substringBefore('.') == currentDomain
+                ) {
+                    0
+                } else {
+                    1
+                }
+            }.thenBy { it },
+        )
+        .take(60)
+}
+
+/** Entity da biet theo chung loai the (iOS knownEntities theo kind). */
+fun knownEntityIdsForKind(
+    allIds: Collection<String>,
+    kind: String,
+    currentEntityId: String = "",
+): List<String> = when (kind) {
+    "light" -> knownEntityIds(allIds, listOf("light."), currentEntityId = currentEntityId)
+    "ac", "climate" -> knownEntityIds(
+        allIds, listOf("climate."), currentEntityId = currentEntityId,
+    )
+    "camera" -> knownEntityIds(allIds, listOf("camera."), currentEntityId = currentEntityId)
+    "sensor" -> knownEntityIds(
+        allIds, listOf("binary_sensor.", "sensor."),
+        currentEntityId = currentEntityId,
+    )
+    "room" -> knownEntityIds(
+        allIds, listOf("sensor."), hint = "temperature",
+        currentEntityId = currentEntityId,
+    )
+    else -> knownEntityIds(allIds, currentEntityId = currentEntityId)
+}
+
 // ---------- ten title muc (che do sua trang) ----------
 // API chot cua CardCustomStore khong co title muc (iOS co
 // sectionTitle/setSectionTitle) nen luu rieng SharedPreferences o
@@ -175,6 +275,24 @@ val sensorCardIconKeys = listOf(
     "door", "motion", "presence", "smoke", "leak",
 )
 
+val acCardIconKeys = listOf(
+    "snowflake", "fan", "sun", "house", "switch", "plug",
+)
+
+val cameraCardIconKeys = listOf(
+    "house", "door", "motion", "presence", "sun", "plug",
+)
+
+/** Icon key theo chung loai mau the. */
+fun cardIconKeysForKind(kind: String): List<String> = when (kind) {
+    "room" -> roomCardIconKeys
+    "light" -> lightCardIconKeys
+    "sensor" -> sensorCardIconKeys
+    "ac", "climate" -> acCardIconKeys
+    "camera" -> cameraCardIconKeys
+    else -> deviceCardIconKeys
+}
+
 // ---------- sheet wrappers ----------
 
 @Composable
@@ -188,6 +306,7 @@ fun CardEditSheetHost(
     onSave: (name: String, iconKey: String, bindings: Map<String, String>) -> Unit,
     onDelete: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
+    onChangeTemplate: (() -> Unit)? = null,
 ) {
     CardEditSheet(
         title = title,
@@ -202,6 +321,7 @@ fun CardEditSheetHost(
         },
         onDelete = onDelete,
         onRestore = onRestore,
+        onChangeTemplate = onChangeTemplate,
     )
 }
 
@@ -215,12 +335,15 @@ fun TemplateLibraryHost(
     onDismiss: () -> Unit,
     onPick: (templateId: String) -> Unit,
     preview: @Composable (templateId: String) -> Unit,
+    /** Mau dang dung de danh dau trong thu vien; null = them moi. */
+    currentTemplateId: String? = null,
 ) {
     TemplateLibrarySheet(
         kind = kind,
         onDismiss = onDismiss,
         onPick = { template -> onPick(template.id) },
         preview = { template -> preview(template.id) },
+        currentTemplateId = currentTemplateId,
     )
 }
 
@@ -318,6 +441,12 @@ fun AddedCardTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    // Mau Gon/Toi gian ap ca the them (iOS AddedCardView): gon disc
+    // nho + dem chat, toi gian an dong trang thai.
+    val compact = card.templateId.isCompactTemplate()
+    val minimal = card.templateId.isMinimalTemplate()
+    val discSize = if (compact) 32.dp else 38.dp
+    val glyphSize = if (compact) 18.dp else 22.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -326,7 +455,10 @@ fun AddedCardTile(
             .background(
                 if (isOn) cs.primaryContainer else cs.surfaceContainerHighest,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(
+                horizontal = if (compact) 12.dp else 16.dp,
+                vertical = if (compact) 10.dp else 14.dp,
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -349,32 +481,32 @@ fun AddedCardTile(
                     in roomCardIconKeys -> MsIcon(
                         M3EIcons.room(card.iconKeyOrEmpty), null,
                         tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     "door" -> MsIcon(
                         M3EIcons.Door, null, tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     "motion" -> MsIcon(
                         M3EIcons.Motion, null, tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     "presence" -> MsIcon(
                         M3EIcons.Presence, null, tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     "smoke" -> MsIcon(
                         M3EIcons.Smoke, null, tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     "leak" -> MsIcon(
                         M3EIcons.Leak, null, tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                     else -> DeviceIcon(
                         card.iconKeyOrEmpty, null,
                         tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(glyphSize),
                     )
                 }
             }
@@ -383,7 +515,7 @@ fun AddedCardTile(
                 M3ESwitch(checked = isOn, onCheckedChange = { onToggle() })
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (minimal) 6.dp else 10.dp))
         Text(
             card.name,
             style = MaterialTheme.typography.bodyMedium,
@@ -393,20 +525,22 @@ fun AddedCardTile(
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            stateText,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = if (isOn) {
-                cs.onPrimaryContainer.copy(alpha = 0.75f)
-            } else {
-                cs.onSurfaceVariant
-            },
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
-        )
+        if (!minimal) {
+            Text(
+                stateText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = if (isOn) {
+                    cs.onPrimaryContainer.copy(alpha = 0.75f)
+                } else {
+                    cs.onSurfaceVariant
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
     }
 }
 
@@ -414,3 +548,210 @@ fun AddedCardTile(
 fun isToggleableEntity(entityId: String): Boolean =
     entityId.substringBefore('.') in
         setOf("light", "switch", "fan", "input_boolean", "humidifier")
+
+// ---------- che do sua trang (title muc) ----------
+
+/**
+ * Hang dieu khien che do sua trang: "Che do sua" + Khoi phuc (hien
+ * lai the da xoa, neu co) + nut + them the + Xong (iOS v117
+ * pageEditHeader, giu M3E). Dung trong sheet/be mat khong co title
+ * muc rieng; muc co title dung [EditableSectionTitle].
+ */
+@Composable
+fun PageEditHeader(
+    onAdd: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRestore: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Chế độ sửa",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        if (onRestore != null) {
+            Text(
+                "Khôi phục",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onRestore)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(cs.primaryContainer)
+                .clickable(onClick = onAdd),
+            contentAlignment = Alignment.Center,
+        ) {
+            MsIcon(
+                Ms.add, "Thêm thẻ",
+                tint = cs.onPrimaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Text(
+            "Xong",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = cs.onPrimary,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(cs.primary)
+                .clickable(onClick = onDone)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/**
+ * Title muc an giu vao che do sua trang (iOS M3ESectionTitle
+ * editSurface): an giu title -> [onEnterEditMode]; trong che do sua
+ * cham title doi ten (persist sectionTitleOf/saveSectionTitle, icon
+ * but chi), hang title kem Khoi phuc / nut + / Xong. Bo cuc/padding
+ * nhu M3ESectionHeader (top 20, bottom 12, ngang 4) de thay the
+ * thang title muc cu khong doi nhip trang.
+ */
+@Composable
+fun EditableSectionTitle(
+    defaultTitle: String,
+    surface: String,
+    editMode: Boolean,
+    onEnterEditMode: () -> Unit,
+    onAdd: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRestore: (() -> Unit)? = null,
+    delayMs: Int = 0,
+    /** Trong sheet: padding gon top 4/bottom 0 thay vi muc trang. */
+    compact: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var titleVersion by remember { mutableIntStateOf(0) }
+    var renaming by remember { mutableStateOf(false) }
+    val shown = remember(titleVersion, surface, defaultTitle) {
+        sectionTitleOf(context, surface, defaultTitle)
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                top = if (compact) 4.dp else M3ETokens.Spacing.Xl,
+                bottom = if (compact) 0.dp else M3ETokens.Spacing.Md,
+            )
+            .padding(horizontal = M3ETokens.Spacing.Xs)
+            .riseIn(delayMs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.pointerInput(editMode, surface) {
+                detectTapGestures(
+                    onLongPress = { onEnterEditMode() },
+                    onTap = { if (editMode) renaming = true },
+                )
+            },
+        ) {
+            Text(
+                shown,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = M3ETokens.Text.SectionTitle.fontSize,
+                    lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                ),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = M3ETokens.LetterSpacing.Tight,
+                color = cs.onSurface,
+            )
+            if (editMode) {
+                Spacer(Modifier.size(6.dp))
+                MsIcon(
+                    Ms.edit, "Đổi tên mục",
+                    tint = cs.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        if (editMode) {
+            Spacer(Modifier.weight(1f))
+            if (onRestore != null) {
+                Text(
+                    "Khôi phục",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onRestore)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(cs.primaryContainer)
+                    .clickable(onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) {
+                MsIcon(
+                    Ms.add, "Thêm thẻ",
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            Text(
+                "Xong",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = cs.onPrimary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(cs.primary)
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+    if (renaming) {
+        var draft by remember(shown) { mutableStateOf(shown) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Đổi tên mục") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text("Tên mục") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        saveSectionTitle(context, surface, defaultTitle, draft)
+                        titleVersion++
+                        renaming = false
+                    },
+                ) { Text("Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renaming = false }) { Text("Hủy") }
+            },
+        )
+    }
+}

@@ -88,7 +88,6 @@ import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
-import com.smarthome.hume.core.ui.components.WeekChartD
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.data.AiTip
@@ -945,7 +944,15 @@ private fun SuggestTipRow(
  * tick 8s tang cot hom nay (+0.06, tran 6.8).
  */
 @Composable
-fun SolarWeekCard(state: HomeUiState, modifier: Modifier = Modifier) {
+fun SolarWeekCard(
+    state: HomeUiState,
+    modifier: Modifier = Modifier,
+    /**
+     * Mau the muc/bieu do: section.compact dem chat, chart.* doi
+     * kieu bieu do tuan (TemplateChartView).
+     */
+    templateId: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val week: List<SolarDay> = state.solarWeek
 
@@ -956,7 +963,11 @@ fun SolarWeekCard(state: HomeUiState, modifier: Modifier = Modifier) {
     M3ECard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
-        contentPadding = M3ETokens.Spacing.Xl,
+        contentPadding = if (templateId == "section.compact") {
+            14.dp
+        } else {
+            M3ETokens.Spacing.Xl
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1002,11 +1013,16 @@ fun SolarWeekCard(state: HomeUiState, modifier: Modifier = Modifier) {
                     .alignByBaseline(),
             )
         }
-        Spacer(Modifier.height(14.dp)) // .stop mb 6 + .solsvg mt 8
+        Spacer(
+            Modifier.height(
+                if (templateId == "section.compact") 8.dp else 14.dp,
+            ),
+        ) // .stop mb 6 + .solsvg mt 8
         // Chi ve chart khi co data that (>0); khong thi placeholder gon, tranh 150dp trang
         if (vals.isNotEmpty() && vals.any { it > 0f }) {
-            WeekChartD(
-                vals = vals,
+            com.smarthome.hume.core.ui.components.TemplateChartView(
+                templateId = templateId,
+                values = vals,
                 labels = week.map { it.label },
                 // Nhom 11: hien luon so hom nay tren cot cuoi (khop title 14.5 kWh);
                 // WeekChartD goc chi hien so khi cham cot (tooltip) nen cot hom

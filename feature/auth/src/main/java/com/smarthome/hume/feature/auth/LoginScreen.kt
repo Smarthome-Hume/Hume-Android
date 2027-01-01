@@ -2,11 +2,9 @@ package com.smarthome.hume.feature.auth
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
-import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,25 +36,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import com.smarthome.hume.core.ui.components.M3ECard
-import com.smarthome.hume.core.ui.components.M3EConnectedButtonGroup
+import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3ESwitch
 import com.smarthome.hume.core.ui.components.M3ETextField
@@ -69,30 +59,13 @@ import com.smarthome.hume.core.ui.theme.M3ETokens
 private val TokenEntryMode.label: String
     get() = when (this) {
         TokenEntryMode.Manual -> "Nhập tay"
-        TokenEntryMode.Qr -> "Mã QR"
         TokenEntryMode.Scan -> "Quét"
     }
 
-/** Ve ma QR tu chuoi payload (nau den tren nen trang). */
-private fun qrImageBitmap(payload: String, sizePx: Int = 512) =
-    runCatching {
-        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx)
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        for (x in 0 until sizePx) {
-            for (y in 0 until sizePx) {
-                bmp.setPixel(
-                    x, y,
-                    if (matrix.get(x, y)) android.graphics.Color.BLACK
-                    else android.graphics.Color.WHITE,
-                )
-            }
-        }
-        bmp.asImageBitmap()
-    }.getOrNull()
-
 /**
- * Man hinh dang nhap M3E: chon Noi bo/Domain, nhap URL + token theo 3 cach
- * (nhap tay / hien ma QR / quet camera), tick ghi nho dang nhap.
+ * Man hinh dang nhap M3E: chon Noi bo/Domain, nhap URL + token theo 2 cach
+ * (nhap tay / quet camera nhu iOS; khong co che do hien ma QR chua token),
+ * tick ghi nho dang nhap. URL trong + placeholder dung iOS.
  * Token chi duoc luu SAU KHI ket noi thu thanh cong.
  */
 @Composable
@@ -102,7 +75,6 @@ fun LoginScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val focus = LocalFocusManager.current
-    val clipboard = LocalClipboardManager.current
 
     Surface(modifier = modifier.fillMaxSize(), color = LocalHumeExtraColors.current.pageBackground) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -193,31 +165,25 @@ fun LoginScreen(
                     )
                     Spacer(Modifier.height(20.dp))
 
-                    // 3 cach nhap token
+                    // 2 cach nhap token (iOS: Nhap tay / Quet)
                     Text(
                         text = "Long-Lived Access Token",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
-                    M3EConnectedButtonGroup(
-                        options = TokenEntryMode.entries,
-                        selected = state.entryMode,
-                        onSelect = viewModel::onEntryModeChange,
-                        label = { it.label },
+                    // Segment duy nhat EsubGroup (iOS M3ELoginView dung
+                    // EsubGroup native 48pt) — bo ConnectedButtonGroup
+                    // vien+check rieng.
+                    EsubGroup(
+                        items = TokenEntryMode.entries.map { it.label },
+                        selectedIndex = state.entryMode.ordinal,
+                        onSelect = { viewModel.onEntryModeChange(TokenEntryMode.entries[it]) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
                     when (state.entryMode) {
                         TokenEntryMode.Manual -> ManualTokenField(state, viewModel, focus)
-                        TokenEntryMode.Qr -> QrShowSection(
-                            payload = state.qrPayload,
-                            onCopy = {
-                                state.qrPayload?.let {
-                                    clipboard.setText(AnnotatedString(it))
-                                    viewModel.onCopiedQr()
-                                }
-                            },
-                        )
                         TokenEntryMode.Scan -> {
                             QrScanner(
                                 onScanned = viewModel::onScanResult,
@@ -257,7 +223,7 @@ fun LoginScreen(
                     )
                 }
 
-                // Thong bao thanh cong tam thoi (quet/copy)
+                // Thong bao thanh cong tam thoi (quet)
                 AnimatedVisibility(
                     visible = state.notice != null,
                     enter = expandVertically(),
@@ -399,51 +365,6 @@ private fun ManualTokenField(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun QrShowSection(
-    payload: String?,
-    onCopy: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        if (payload != null) {
-            val bitmap = remember(payload) { qrImageBitmap(payload) }
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = "Mã QR chứa địa chỉ và token",
-                    modifier = Modifier
-                        .size(200.dp)
-                        .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                        .background(androidx.compose.ui.graphics.Color.White)
-                        .padding(12.dp),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onCopy) {
-                Text("Sao chép nội dung mã QR")
-            }
-            Text(
-                text = "Quét mã này từ thiết bị khác để đăng nhập mà không cần gõ tay.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        } else {
-            Text(
-                text = "Nhập địa chỉ máy chủ và token ở tab “Nhập tay” trước, " +
-                    "mã QR sẽ hiện ở đây.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
-        }
-    }
 }
 
 /** O nhap URL dung chung cho 2 duong noi bo / domain. */

@@ -16,10 +16,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +38,11 @@ import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
-import com.smarthome.hume.core.ui.components.WeekChartD
+import com.smarthome.hume.core.ui.components.TemplateChartView
+import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.util.Locale
@@ -72,6 +82,12 @@ fun EnergyWaterTab(
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var chartLibraryOpen by remember { mutableStateOf(false) }
+    var chartTemplateVersion by remember { mutableIntStateOf(0) }
+    val weekTemplate = remember(chartTemplateVersion) {
+        cardOverrideOf(context, "energy_water", "week")?.templateId
+    }
     // v111 iOS energy.water: the keo sap xep doc, khoa 1/dong.
     com.smarthome.hume.core.ui.components.DragCardGrid(
         items = listOf("week", "tds", "sensors"),
@@ -81,19 +97,42 @@ fun EnergyWaterTab(
         defaultColumns = 1,
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
+        onCardEditMenu = { key ->
+            if (key == "week") chartLibraryOpen = true
+        },
     ) { card ->
         when (card) {
-            "week" -> WaterWeekCard(state, risePlayed)
+            "week" -> WaterWeekCard(state, risePlayed, weekTemplate)
             "tds" -> WaterTdsCard(state.water, risePlayed)
             else -> WaterSensorsGrid(state.water, risePlayed)
         }
+    }
+    if (chartLibraryOpen) {
+        TemplateLibraryHost(
+            kind = "chart",
+            onDismiss = { chartLibraryOpen = false },
+            currentTemplateId = weekTemplate
+                ?: defaultTemplateId("chart"),
+            onPick = { templateId ->
+                saveCardTemplate(context, "energy_water", "week", templateId)
+                chartTemplateVersion++
+                chartLibraryOpen = false
+            },
+            preview = { templateId ->
+                WaterWeekCard(state, risePlayed, templateId)
+            },
+        )
     }
 }
 
 // ---------- 1. Su dung (so lit lon + nhiet do mo + bieu do tuan) ----------
 
 @Composable
-private fun WaterWeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun WaterWeekCard(
+    state: EnergyUiState,
+    risePlayed: MutableSet<String>,
+    templateId: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val w = state.water
     M3ECard(
@@ -190,7 +229,10 @@ private fun WaterWeekCard(state: EnergyUiState, risePlayed: MutableSet<String>) 
         val vals = state.waterWeek.map { it.kwh.toFloat() }
         val labels = state.waterWeek.map { it.label }
         if (vals.isNotEmpty()) {
-            WeekChartD(vals = vals, labels = labels, unit = "L")
+            TemplateChartView(
+                templateId = templateId, values = vals,
+                labels = labels, unit = "L",
+            )
         } else {
             Text(
                 "Đang tải dữ liệu…",

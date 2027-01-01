@@ -41,9 +41,8 @@ class SessionStore(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_URL = "http://192.168.102.22:8123"
-        const val DEFAULT_LOCAL_URL = "http://192.168.102.22:8123"
-        const val DEFAULT_REMOTE_URL = "https://haiha93.xyz"
+        // URL HA khong dien san (iOS: o trong + placeholder o man dang
+        // nhap) — chua luu thi session tra chuoi trong.
         const val DEFAULT_FRIGATE_REMOTE_URL = "https://frigate.haiha93.xyz"
     }
 
@@ -96,8 +95,8 @@ class SessionStore(private val context: Context) {
             val migratedLocal = prefs[Keys.HaLocalUrl] ?: legacy.takeIf { it.isNotBlank() && isLocalHaUrl(it) }
             val migratedRemote = prefs[Keys.HaRemoteUrl] ?: legacy.takeIf { it.isNotBlank() && !isLocalHaUrl(it) }
             AuthSession(
-                localUrl = migratedLocal ?: DEFAULT_LOCAL_URL,
-                remoteUrl = migratedRemote ?: DEFAULT_REMOTE_URL,
+                localUrl = migratedLocal ?: "",
+                remoteUrl = migratedRemote ?: "",
                 avatarUrl = prefs[Keys.HaAvatarUrl] ?: "",
             )
         }.combine(tokenFlow) { s, token -> s.copy(token = token) }

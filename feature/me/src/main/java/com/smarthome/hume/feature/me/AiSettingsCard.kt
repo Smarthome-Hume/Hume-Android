@@ -1,5 +1,6 @@
 package com.smarthome.hume.feature.me
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,6 +75,8 @@ fun AiSettingsCard(vm: MeViewModel) {
     var apiKey by remember { mutableStateOf("") }
     var keyVisible by remember { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(false) }
+    // v117 iOS: the thu gon mac dinh, chevron mo rong (user 18:54).
+    var expanded by remember { mutableStateOf(false) }
 
     fun doSave() {
         haptic()
@@ -125,12 +131,35 @@ fun AiSettingsCard(vm: MeViewModel) {
                     if (apiKey.isNotBlank()) apiKey = ""
                 },
             )
+            // Chevron mo rong/thu gon (v117): cham mo, cham lai thu;
+            // switch doc lap. Glyph expand_more xoay 180 khi mo
+            // (tuong duong chevron.up/down iOS, khung cham 44dp).
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { haptic(); expanded = !expanded }
+                    .semantics {
+                        contentDescription = if (expanded) "Thu gọn" else "Mở rộng"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                MsIcon(
+                    Ms.expand_more, null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
         }
 
-        // O nhap luon hien ke ca khi tat AI (iOS AISettingsView:
-        // tat chi ngung dung AI, khong an duong sua provider/model/
-        // key). Truoc day AnimatedVisibility(visible = enabled) an
-        // toan bo khi tat.
+        // O nhap hien khi mo rong (v117 thu gon mac dinh). Tat AI
+        // khong an o nhap: mo rong van sua duoc provider/model/key.
+        AnimatedVisibility(visible = expanded) {
         Column(Modifier.padding(top = 12.dp)) {
             // Hang 1: provider + model canh nhau, moi cai weight 1f
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -291,6 +320,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
             }
+        }
         }
     }
 }

@@ -60,6 +60,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,6 +94,7 @@ import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
 import com.smarthome.hume.feature.home.CameraPopupOverlay
 import com.smarthome.hume.feature.home.CameraPopupRequest
 import com.smarthome.hume.core.ui.theme.HumeM3ETheme
+import com.smarthome.hume.core.ui.wallpaper.WallpaperBackground
 import com.smarthome.hume.core.ui.theme.M3ESeed
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.feature.home.HomeScreen
@@ -232,6 +239,10 @@ fun M3ERootScreen(
                 .fillMaxSize()
                 .background(LocalHumeExtraColors.current.pageBackground),
         ) {
+            // Nen trang: WallpaperBackground (anh nen user dat o Ho so,
+            // nguoc lai trang/den thuan) — lop day, duoi noi dung cac tab
+            // (port iOS M3ERootView WallpaperBackground).
+            WallpaperBackground(darkTheme = darkTheme)
             // Text() khong truyen color mac dinh lay LocalContentColor (den) vi
             // content khong nam trong Surface; cung cap onSurface (dark-aware)
             // cho ca 4 tab de chu khong bi chim trong che do toi.
@@ -714,6 +725,20 @@ private fun M3ENavBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(weight)
+                        // Semantics tab nhu TabView native iOS: TalkBack doc
+                        // ten + trang thai chon, kich hoat duoc bang
+                        // accessibility click (pointerInput khong tu co).
+                        // KHONG minimize khi cuon (user tung bao thu navbar
+                        // la loi, chua chot lai).
+                        .clearAndSetSemantics {
+                            contentDescription = item.tab.label
+                            role = Role.Tab
+                            selected = isSel
+                            onClick {
+                                onSelect(i)
+                                true
+                            }
+                        }
                         .pointerInput(i) {
                             detectTapGestures(
                                 onPress = {

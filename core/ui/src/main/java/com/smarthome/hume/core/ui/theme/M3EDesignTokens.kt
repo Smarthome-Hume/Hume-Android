@@ -363,8 +363,9 @@ object M3ETokens {
          */
         val OpenCloseChip: Dp = 21.4.dp
 
-        /** Chip che do ClimateMode (giam 6dp vong 18/11: 44->38dp; hop modes 14+38+14 = 66dp). */
-        val ModeChip: Dp = 38.dp
+        // Chip che do ClimateMode 38dp (giam 6dp 18/11) da bo o dot 4:
+        // che do dieu hoa dung EsubGroup 48dp, hop modes giu tong 66dp
+        // bang padding doc 9dp (HomeRooms ClimateCard).
 
         /** Cao toi thieu snackbar (M3ESnackbar — audit C-10). */
         val Snackbar: Dp = 48.dp
@@ -594,8 +595,12 @@ object M3ETokens {
 
     // ---------- Navbar — audit C-06 ----------
     object Navbar {
-        /** Cao navbar 78dp (6+4+…+6). */
-        val Height: Dp = 78.dp
+        /**
+         * Cao navbar 62dp do tu M3ENavBar: padding Row doc 4x2 + item
+         * doc 2x2 + pill (top 6 + icon 24 + khe 4 + label 12 + bottom 4).
+         * So 78dp cu la truoc vong giam chieu cao navbar.
+         */
+        val Height: Dp = 62.dp
 
         /** Bo ngoai navbar = bo active 20 + khe 10. */
         val OuterCorner: Dp = 30.dp
@@ -606,7 +611,7 @@ object M3ETokens {
          */
         val ActiveCorner: Dp = 20.dp
 
-        /** Icon tab khi chon 27dp (khi khong chon 24dp = [Icon.Standard]). */
+        /** Icon tab 24dp ca chon/khong chon (16:07 user: pill navbar thap hon). */
         val IconSelected: Dp = 24.dp // 16:07 user: pill navbar thap hon
     }
 

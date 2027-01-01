@@ -80,6 +80,14 @@ import com.smarthome.hume.core.model.SensorUi
 import com.smarthome.hume.core.ui.components.AddCardTile
 import com.smarthome.hume.core.ui.components.AddedCard
 import com.smarthome.hume.core.ui.components.AddedCardTile
+import com.smarthome.hume.core.ui.components.CardDeleteBadge
+import com.smarthome.hume.core.ui.components.EditableSectionTitle
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.isCompactTemplate
+import com.smarthome.hume.core.ui.components.isMinimalTemplate
+import com.smarthome.hume.core.ui.components.knownEntityIdsForKind
+import com.smarthome.hume.core.ui.components.saveCardTemplate
+import com.smarthome.hume.core.ui.components.unhideAllCards
 import com.smarthome.hume.core.ui.components.CardEditField
 import com.smarthome.hume.core.ui.components.CardEditSheetHost
 import com.smarthome.hume.core.ui.components.TemplateLibraryHost
@@ -175,14 +183,11 @@ fun SecurityScreen(
                         })
                     },
                     selectedIndex = selectedCam,
-                    onSelect = { vm.selectCamera(it); haptic() }, // demo vibrate(6) doi camera
+                    // Rung tick khi doi camera do EsubGroup tu lam.
+                    onSelect = { vm.selectCamera(it) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .riseIn(420),
-                    // demo .dvsegi: 12px/600, padding 8px 10px
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    itemPadding = PaddingValues(vertical = 8.dp, horizontal = 10.dp),
                 )
                 Spacer(Modifier.height(14.dp))
                 val cam = state.cameras[selectedCam]
@@ -234,18 +239,18 @@ fun SecurityScreen(
             }
 
             // Sensor grids
-            M3ESectionHeader(title = "Cửa", delayMs = 500)
             SensorGrid(
+                title = "Cửa", delayMs = 500,
                 sensors = state.doorSensors, surfaceKey = "security_door",
                 entityStates = entityStates,
             )
-            M3ESectionHeader(title = "Chuyển động", delayMs = 520)
             SensorGrid(
+                title = "Chuyển động", delayMs = 520,
                 sensors = motionSensors, surfaceKey = "security_motion",
                 entityStates = entityStates,
             )
-            M3ESectionHeader(title = "Môi trường", delayMs = 540)
             SensorGrid(
+                title = "Môi trường", delayMs = 540,
                 sensors = state.envSensors, surfaceKey = "security_env",
                 entityStates = entityStates,
             )
@@ -451,6 +456,8 @@ private data class SensorGridItem(
 
 @Composable
 private fun SensorGrid(
+    title: String,
+    delayMs: Int,
     sensors: List<SensorUi>,
     surfaceKey: String,
     entityStates: Map<String, HomeEntity> = emptyMap(),
@@ -464,6 +471,8 @@ private fun SensorGrid(
     var version by remember { mutableIntStateOf(0) }
     var editKey by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
+    var templateTargetKey by remember { mutableStateOf<String?>(null) }
+    var editMode by remember { mutableStateOf(false) }
     val v = version
     val overrides = remember(v, sensors) {
         sensors.associate {
@@ -493,6 +502,24 @@ private fun SensorGrid(
         )
     }
 
+    // An giu title muc -> che do sua trang muc nay (badge tru rung,
+    // nut +, Xong, doi ten title persist).
+    EditableSectionTitle(
+        defaultTitle = title,
+        surface = surfaceKey,
+        editMode = editMode,
+        onEnterEditMode = { editMode = true },
+        onAdd = {
+            templateTargetKey = null
+            showLibrary = true
+        },
+        onDone = { editMode = false },
+        onRestore = {
+            unhideAllCards(context, surfaceKey, sensors.map { it.entityId })
+            version++
+        },
+        delayMs = delayMs,
+    )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val items = buildList {
             sensors
@@ -506,9 +533,13 @@ private fun SensorGrid(
             keyOf = { it.key },
             onCardEditMenu = { editKey = it },
         ) { item ->
+          Box {
             val s = item.sensor
             if (s != null) {
-                SensorCard(effective(s), Modifier.fillMaxWidth())
+                SensorCard(
+                    effective(s), Modifier.fillMaxWidth(),
+                    templateId = overrides[s.entityId]?.templateId,
+                )
             } else if (item.added != null) {
                 val card = item.added
                 val entity = entityStates[card.entityIdOrEmpty]
@@ -526,11 +557,30 @@ private fun SensorGrid(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (editMode) {
+                CardDeleteBadge(
+                    onClick = {
+                        if (item.added != null) {
+                            removeAddedCard(context, surfaceKey, item.added.id)
+                        } else {
+                            hideCard(context, surfaceKey, item.key)
+                        }
+                        version++
+                    },
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
+          }
         }
-        AddCardTile(
-            label = "Thêm thẻ cảm biến",
-            onClick = { showLibrary = true },
-        )
+        if (editMode) {
+            AddCardTile(
+                label = "Thêm thẻ cảm biến",
+                onClick = {
+                    templateTargetKey = null
+                    showLibrary = true
+                },
+            )
+        }
     }
     // Form sua cam bien / the them.
     editKey?.let { key ->
@@ -566,6 +616,11 @@ private fun SensorGrid(
                                     append(" · ").append(eff.lastChange)
                                 }
                             },
+                            knownEntities = knownEntityIdsForKind(
+                                entityStates.keys, "sensor",
+                                o?.entityBindings?.get("main")
+                                    ?: sensor.entityId,
+                            ),
                         ),
                     ),
                     iconKeys = sensorCardIconKeys,
@@ -588,6 +643,11 @@ private fun SensorGrid(
                         version++
                         editKey = null
                     },
+                    onChangeTemplate = {
+                        editKey = null
+                        templateTargetKey = sensor.entityId
+                        showLibrary = true
+                    },
                 )
             }
             addedCard != null -> {
@@ -602,6 +662,10 @@ private fun SensorGrid(
                             entityId = addedCard.entityIdOrEmpty,
                             valueText = entityStates[addedCard.entityIdOrEmpty]
                                 ?.state ?: "—",
+                            knownEntities = knownEntityIdsForKind(
+                                entityStates.keys, "sensor",
+                                addedCard.entityIdOrEmpty,
+                            ),
                         ),
                     ),
                     iconKeys = sensorCardIconKeys,
@@ -624,6 +688,11 @@ private fun SensorGrid(
                         version++
                         editKey = null
                     },
+                    onChangeTemplate = {
+                        editKey = null
+                        templateTargetKey = "added:${addedCard.id}"
+                        showLibrary = true
+                    },
                 )
             }
             else -> Unit // khoa cu (the da xoa): khong mo sheet
@@ -631,10 +700,38 @@ private fun SensorGrid(
     }
     // Thu vien mau cam bien: preview bang chinh SensorCard du lieu gia.
     if (showLibrary) {
+        val targetKey = templateTargetKey
+        val targetAdded = added.firstOrNull { "added:${it.id}" == targetKey }
         TemplateLibraryHost(
             kind = "sensor",
-            onDismiss = { showLibrary = false },
+            onDismiss = {
+                showLibrary = false
+                templateTargetKey = null
+            },
+            currentTemplateId = when {
+                targetAdded != null -> targetAdded.templateId
+                targetKey != null -> overrides[targetKey]?.templateId
+                    ?: defaultTemplateId("sensor")
+                else -> null
+            },
             onPick = { templateId ->
+                if (targetAdded != null) {
+                    updateAddedCard(
+                        context, surfaceKey,
+                        targetAdded.copy(templateId = templateId),
+                    )
+                    version++
+                    showLibrary = false
+                    templateTargetKey = null
+                    return@TemplateLibraryHost
+                }
+                if (targetKey != null) {
+                    saveCardTemplate(context, surfaceKey, targetKey, templateId)
+                    version++
+                    showLibrary = false
+                    templateTargetKey = null
+                    return@TemplateLibraryHost
+                }
                 val card = AddedCard(
                     id = UUID.randomUUID().toString(),
                     templateId = templateId,
@@ -649,14 +746,10 @@ private fun SensorGrid(
             },
             preview = { templateId ->
                 SensorCard(
-                    SensorUi(
+                    templateId = templateId,
+                    s = SensorUi(
                         entityId = "binary_sensor.sample",
-                        name = when {
-                            templateId.endsWith("compact") -> "Cảm biến mẫu · Gọn"
-                            templateId.endsWith("minimal") ->
-                                "Cảm biến mẫu · Tối giản"
-                            else -> "Cảm biến mẫu"
-                        },
+                        name = "Cảm biến mẫu",
                         iconKey = "motion",
                         kind = SensorKind.Motion,
                         isOn = true,
@@ -670,7 +763,12 @@ private fun SensorGrid(
 }
 
 @Composable
-private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
+private fun SensorCard(
+    s: SensorUi,
+    modifier: Modifier = Modifier,
+    /** Mau cam bien: gon ep cap trung, toi gian ep cap hep + an ago. */
+    templateId: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
     val on = s.isOn
     // Active: dung primaryContainer/tertiaryContainer de doi mau theo theme
@@ -735,8 +833,13 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
     // DragCardGrid (khong doi API builder dot nay).
     BoxWithConstraints(modifier) {
         val cardWidth = maxWidth
-        val sc = (cardWidth / 176.dp).coerceIn(0.44f, 1f)
-        val narrow = cardWidth < 110.dp
+        val templateCompact = templateId.isCompactTemplate()
+        val templateMinimal = templateId.isMinimalTemplate()
+        // Gon ep cap trung (disc 32/44), toi gian ep cap hep xep doc.
+        val sc = (cardWidth / 176.dp).coerceIn(0.44f, 1f).let {
+            if (templateCompact || templateMinimal) minOf(it, 0.73f) else it
+        }
+        val narrow = templateMinimal || cardWidth < 110.dp
         val disc = (44f * sc).coerceAtLeast(32f).dp
         val glyph = (24f * sc).coerceAtLeast(18f).dp
         val pad = (14f * sc).coerceAtLeast(10f).dp
@@ -753,7 +856,7 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
         )
         // Ago rut gon o tier medium/narrow (iOS agoString short):
         // "5 phut truoc" -> "5 phut", tranh min-width vuot o hep.
-        val agoText = if (cardWidth < 160.dp) {
+        val agoText = if (templateCompact || cardWidth < 160.dp) {
             s.lastChange.removeSuffix(" trước")
         } else {
             s.lastChange
@@ -814,15 +917,17 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.SemiBold,
                         color = nameColor,
                     )
-                    Text(
-                        agoText,
-                        style = agoStyle,
-                        fontWeight = FontWeight.Medium,
-                        color = timeColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                    )
+                    if (!templateMinimal) {
+                        Text(
+                            agoText,
+                            style = agoStyle,
+                            fontWeight = FontWeight.Medium,
+                            color = timeColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            softWrap = false,
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -846,17 +951,23 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
                                 color = nameColor,
                                 modifier = Modifier.padding(start = nameGap),
                             )
-                            Spacer(Modifier.height((2f * sc).coerceAtLeast(1f).dp))
-                            Text(
-                                agoText,
+                            if (!templateMinimal) {
+                                Spacer(
+                                    Modifier.height(
+                                        (2f * sc).coerceAtLeast(1f).dp,
+                                    ),
+                                )
+                                Text(
+                                    agoText,
                                 modifier = Modifier.padding(start = nameGap),
                                 style = agoStyle,
                                 fontWeight = FontWeight.Medium,
                                 color = timeColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }

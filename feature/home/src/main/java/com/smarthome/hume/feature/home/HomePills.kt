@@ -60,15 +60,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.model.AlarmUi
 import com.smarthome.hume.core.model.domain.SecurityMode
 import com.smarthome.hume.core.ui.components.M3EIcons
@@ -83,28 +80,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val CompactPillHorizontalInset = 12.dp
-private val CompactPillVerticalInset = 10.dp
-private val CompactPillIconSlot = 36.dp
-private val CompactPillContentGap = 8.dp
-private val ExpandedPillInset = 6.dp
-private val ExpandedPillIconSlot = 20.dp
-private val ExpandedPillContentGap = 4.dp
+// Kich thuoc pill theo iOS HomePills.swift v117: pill 150x72, disc 44,
+// glyph 24, padding 14, khe disc->chu 8; the che do 92x72. Ban Android cu
+// 136x60 / disc 36 / the 88x60 la redesign demo, khong co lenh cat rieng
+// cua user trong code (dot 4 audit: ra lai theo iOS).
+private val PillWidth = 150.dp
+private val PillHeight = 72.dp
+private val PillInset = 14.dp
+private val PillIconSlot = 44.dp
+private val PillContentGap = 8.dp
 
 /**
- * Hang pills trang Nha theo demo rev12 (.pills/.pill/.secmodes/.smode):
- * - .pills{gap:10px;mb:14px}: [secPill .pill][secmodes][bulbPill .pill].
- * - .pill: flex:1, surfaceContainerHighest, bo 28px, padding 14px, gap 11px;
- *   .pic 44px tron; .pl 14px/700; .ps 12px/500.
- * - SecPill doi theo mode (chi .pic + icon + ps): CFG nhu demo.
- * - Expanded (.pills.secon): ca hang scroll-x; secpill 100dp, bulb 84dp,
- *   cung inset 6dp/icon slot 20dp/text gap 4dp/vertical padding 6dp.
- * - Compact: hai pill toi da 136dp, neo vao hai mep trong; label dai ellipsis.
- *   Cac card mode giu 88x60dp; .secmodes{gap:10px}.
- * - .smode: card 88x60dp, bo 26px, padding deu 8dp, gap 4dp;
- *   icon 20dp + nhan 11sp; chon = primaryContainer;
- *   vao smIn + stagger, :active scale(.92),
- *   chon xong tu thu gon sau 30000ms (port iOS, truoc day 1000ms).
+ * Hang pills trang Nha [secPill][secmodes][bulbPill] (iOS HomePills.swift):
+ * - Compact: hai pill 150x72 neo hai mep (man hep hon thi chia doi be
+ *   ngang con lai), trang thai dai marquee.
+ * - Expanded: ca hang scroll-x, sec/bulb giu nguyen 150x72, cum the che
+ *   do 92x72 gap 10 o giua; chon xong tu thu gon sau 30000ms.
+ * - .smode: card 92x72dp, bo 26px, padding 10dp, gap 6dp;
+ *   icon 24dp + nhan 12sp; chon = primaryContainer;
+ *   vao smIn + stagger, :active scale(.92).
  */
 @Composable
 fun PillsRow(
@@ -202,15 +196,15 @@ fun PillsRow(
         },
     ) {
         val halfPill = (maxWidth - 10.dp) / 2
-        val compactPillWidth = minOf(halfPill, 136.dp)
+        val compactPillWidth = minOf(halfPill, PillWidth)
         val secW by animateDpAsState(
-            targetValue = if (compact) compactPillWidth else 100.dp,
+            targetValue = if (compact) compactPillWidth else PillWidth,
             animationSpec = tween(300, easing = M3EMotion.emphasized),
             label = "secPillW",
         )
-        // Expanded gon theo noi dung; compact dung cung mot be rong toi da 136dp.
+        // Expanded pill giu 150dp nhu compact (iOS); compact man hep thi chia doi.
         val bulbW by animateDpAsState(
-            targetValue = if (compact) compactPillWidth else 84.dp,
+            targetValue = if (compact) compactPillWidth else PillWidth,
             animationSpec = tween(300, easing = M3EMotion.emphasized),
             label = "bulbPillW",
         )
@@ -285,9 +279,7 @@ fun PillsRow(
                 SecPill(
                     mode = mode,
                     onClick = onToggleSecurity,
-                    expanded = !compact,
-                    // Chieu cao co dinh 60dp de pill thu gon canh card expanded.
-                    modifier = Modifier.width(secW).height(60.dp),
+                    modifier = Modifier.width(secW).height(PillHeight),
                 )
                 // .secmodes: chi hien khi expanded. Exit shrink layout width
                 // (fadeOut + shrinkHorizontally) de cum mode thu dan 400->0dp;
@@ -342,8 +334,7 @@ fun PillsRow(
                 onClick = onLights,
                 // He so squash tu chuoi va cham khi thu gon (port iOS bulbSquash)
                 squash = bulbSquashAnim.value,
-                expanded = !compact,
-                modifier = Modifier.width(bulbW).height(60.dp),
+                modifier = Modifier.width(bulbW).height(PillHeight),
             )
         }
     }
@@ -357,7 +348,6 @@ fun PillsRow(
 private fun SecPill(
     mode: SecurityMode,
     onClick: () -> Unit,
-    expanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -409,64 +399,21 @@ private fun SecPill(
             onClick()
         }
 
-    if (expanded) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ExpandedPillContentGap),
-            modifier = pillModifier.padding(ExpandedPillInset),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(ExpandedPillIconSlot)
-                    .clip(CircleShape)
-                    .background(picBg),
-            ) {
-                MsIcon(icon, null, tint = picFg, modifier = Modifier.size(16.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "An ninh",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                // Dot 2B: trang thai dai marquee 1 dong (iOS
-                // HomePills.swift:185) thay wrap 2 dong + ellipsis;
-                // fadeColor = nen pill (bg dang animate idle/pressed)
-                // de fade 2 mep khong halo. Pill cao co dinh 60dp nen
-                // chieu cao ngoai khong doi.
-                MarqueeText(
-                    text = ps,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = M3ETokens.Text.ChipText.fontSize,
-                        lineHeight = M3ETokens.Text.ChipText.lineHeight,
-                        letterSpacing = 0.sp,
-                    ),
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 1.dp),
-                    fadeColor = bg,
-                )
-            }
-        }
-    } else {
-        CompactPillContent(
-            title = "An ninh",
-            status = ps,
-            icon = icon,
-            iconBackground = picBg,
-            iconTint = picFg,
-            modifier = pillModifier,
-            // Dot 2B: chi pill an ninh marquee trang thai dai
-            // (iOS HomePills.swift:185); fade theo nen pill bg.
-            statusFadeColor = bg,
-        )
-    }
+    PillContent(
+        title = "An ninh",
+        status = ps,
+        icon = icon,
+        iconBackground = picBg,
+        iconTint = picFg,
+        modifier = pillModifier,
+        // Trang thai dai marquee 1 dong (iOS HomePills.swift secPill);
+        // fade theo nen pill bg de khong halo o 2 mep.
+        statusFadeColor = bg,
+    )
 }
 
 @Composable
-private fun CompactPillContent(
+private fun PillContent(
     title: String,
     status: String,
     icon: Any,
@@ -480,22 +427,19 @@ private fun CompactPillContent(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CompactPillContentGap),
+        horizontalArrangement = Arrangement.spacedBy(PillContentGap),
         modifier = modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = CompactPillHorizontalInset,
-                vertical = CompactPillVerticalInset,
-            ),
+            .padding(PillInset),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(CompactPillIconSlot)
+                .size(PillIconSlot)
                 .clip(CircleShape)
                 .background(iconBackground),
         ) {
-            MsIcon(icon, null, tint = iconTint, modifier = Modifier.size(20.dp))
+            MsIcon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -548,7 +492,6 @@ private fun BulbPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     squash: Float = 1f,
-    expanded: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
@@ -590,52 +533,18 @@ private fun BulbPill(
             onClick()
         }
 
-    if (expanded) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ExpandedPillContentGap),
-            modifier = cardModifier.padding(ExpandedPillInset),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(ExpandedPillIconSlot),
-            ) {
-                MsIcon(
-                    Ms.lightbulb,
-                    null,
-                    tint = if (count > 0) cs.onSurface else cs.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                if (count > 0) "$count bóng bật" else "Đèn tắt",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.ChipText.fontSize,
-                    lineHeight = M3ETokens.Text.ChipText.lineHeight,
-                    letterSpacing = 0.sp,
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = if (count > 0) cs.onSurface else cs.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    } else {
-        CompactPillContent(
-            title = if (count > 0) "$count bóng" else "Không có",
-            status = if (count > 0) "Đang sáng" else "Đèn tắt",
-            icon = Ms.lightbulb,
-            iconBackground = cs.tertiaryContainer,
-            iconTint = cs.onTertiaryContainer,
-            modifier = cardModifier,
-        )
-    }
+    PillContent(
+        title = if (count > 0) "$count bóng" else "Không có",
+        status = if (count > 0) "Đang sáng" else "Đèn tắt",
+        icon = Ms.lightbulb,
+        iconBackground = cs.tertiaryContainer,
+        iconTint = cs.onTertiaryContainer,
+        modifier = cardModifier,
+    )
 }
 
 /**
- * .smode: card 88x60dp; chon = primaryContainer; :active scale(.92);
+ * .smode: card 92x72dp (iOS SecModeCard); chon = primaryContainer; :active scale(.92);
  * vao smIn .45s spring + stagger; chon xong tu thu gon sau 30000ms (port iOS, truoc day 1000ms).
  */
 @Composable
@@ -675,8 +584,8 @@ private fun SecModeCard(
             // Can giua doc de chu khong bi don xuong day
             verticalArrangement = Arrangement.Center,
             modifier = modifier
-                .width(88.dp)
-                .height(60.dp)
+                .width(92.dp)
+                .height(PillHeight)
                 .clip(RoundedCornerShape(26.dp))
                 .background(if (selected) cs.primaryContainer else cs.surfaceContainerHighest)
                 .pressMorph(
@@ -689,8 +598,8 @@ private fun SecModeCard(
                         }
                     },
                 )
-                // Dem deu 8dp ca bon mep de noi dung khop light-detail tile.
-                .padding(8.dp),
+                // iOS SecModeCard padding 10dp ca bon mep.
+                .padding(10.dp),
         ) {
             MsIcon(
                 when (mode) {
@@ -701,9 +610,9 @@ private fun SecModeCard(
                 },
                 null,
                 tint = fg,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(24.dp),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 when (mode) {
                     SecurityMode.Home -> "Ở nhà"
@@ -711,11 +620,7 @@ private fun SecModeCard(
                     SecurityMode.Night -> "Ban đêm"
                     SecurityMode.Off -> "Tắt"
                 },
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.ChipText.fontSize,
-                    lineHeight = M3ETokens.Text.ChipText.lineHeight,
-                    letterSpacing = 0.sp,
-                ),
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = labelColor,
                 maxLines = 1,

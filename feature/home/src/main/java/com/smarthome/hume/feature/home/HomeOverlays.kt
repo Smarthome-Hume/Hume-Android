@@ -3,6 +3,7 @@ package com.smarthome.hume.feature.home
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +48,15 @@ import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.components.AddCardTile
 import com.smarthome.hume.core.ui.components.AddedCardTile
+import com.smarthome.hume.core.ui.components.CardDeleteBadge
+import com.smarthome.hume.core.ui.components.PageEditHeader
+import com.smarthome.hume.core.ui.components.cardKindForEntity
+import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.hideCard
+import com.smarthome.hume.core.ui.components.removeAddedCard
+import com.smarthome.hume.core.ui.components.saveCardTemplate
+import com.smarthome.hume.core.ui.components.unhideAllCards
+import com.smarthome.hume.core.ui.components.updateAddedCard
 import com.smarthome.hume.core.ui.components.addedCardsOf
 import com.smarthome.hume.core.ui.components.cardOverrideOf
 import com.smarthome.hume.core.ui.components.entityIdOrEmpty
@@ -77,6 +88,8 @@ fun LightsSheet(
     var customVersion by remember { mutableIntStateOf(0) }
     var editKey by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
+    var templateTargetKey by remember { mutableStateOf<String?>(null) }
+    var editMode by remember { mutableStateOf(false) }
     val customV = customVersion
     val distinctLights = lights.distinctBy { it.entityId }
     val overrides = remember(customV, distinctLights) {
@@ -132,6 +145,24 @@ fun LightsSheet(
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (editMode) {
+                            item {
+                                PageEditHeader(
+                                    onAdd = {
+                                        templateTargetKey = null
+                                        showLibrary = true
+                                    },
+                                    onDone = { editMode = false },
+                                    onRestore = {
+                                        unhideAllCards(
+                                            context, surface,
+                                            distinctLights.map { it.entityId },
+                                        )
+                                        customVersion++
+                                    },
+                                )
+                            }
+                        }
                         if (lights.isEmpty() && added.isEmpty()) {
                             item {
                                 Column(
@@ -199,6 +230,7 @@ fun LightsSheet(
                                         spacing = 10.dp,
                                         onCardEditMenu = { editKey = it },
                                     ) { item ->
+                                      Box {
                                         val raw = item.device
                                         if (raw != null) {
                                             val room = rooms.firstOrNull { r ->
@@ -233,6 +265,9 @@ fun LightsSheet(
                                                 onToggle = {
                                                     onToggle(d.entityId)
                                                 },
+                                                templateId = overrides[
+                                                    raw.entityId
+                                                ]?.templateId,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         } else if (item.added != null) {
@@ -262,11 +297,38 @@ fun LightsSheet(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
+                                        if (editMode) {
+                                            CardDeleteBadge(
+                                                onClick = {
+                                                    if (item.added != null) {
+                                                        removeAddedCard(
+                                                            context, surface,
+                                                            item.added.id,
+                                                        )
+                                                    } else {
+                                                        hideCard(
+                                                            context, surface,
+                                                            item.key,
+                                                        )
+                                                    }
+                                                    customVersion++
+                                                },
+                                                modifier = Modifier.align(
+                                                    Alignment.TopStart,
+                                                ),
+                                            )
+                                        }
+                                      }
                                     }
-                                    AddCardTile(
-                                        label = "Thêm thẻ đèn",
-                                        onClick = { showLibrary = true },
-                                    )
+                                    if (editMode) {
+                                        AddCardTile(
+                                            label = "Thêm thẻ đèn",
+                                            onClick = {
+                                                templateTargetKey = null
+                                                showLibrary = true
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -289,6 +351,13 @@ fun LightsSheet(
                                 .fillMaxWidth()
                                 // iOS v114: title ha 10 duoi tay cam,
                                 // doi phai 8 khoi mep cong sheet.
+                                // An giu title -> che do sua trang muc
+                                // den (title dem dong, khong doi ten).
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onLongPress = { editMode = true },
+                                    )
+                                }
                                 .padding(top = 10.dp, start = 8.dp)
                                 .padding(horizontal = 20.dp),
                         ) {
@@ -340,19 +409,63 @@ fun LightsSheet(
         editTitle = "Sửa thẻ đèn",
         onDismiss = { editKey = null },
         onChanged = { customVersion++ },
+        onChangeTemplate = { key ->
+            templateTargetKey = key
+            showLibrary = true
+        },
     )
     if (showLibrary) {
+        val targetKey = templateTargetKey
+        val targetAdded = added.firstOrNull { "added:${it.id}" == targetKey }
+        val targetDevice = distinctLights.firstOrNull {
+            it.entityId == targetKey
+        }
+        val targetKind = when {
+            targetAdded != null -> cardKindForEntity(
+                targetAdded.entityIdOrEmpty,
+            )
+            targetDevice != null -> cardKindForEntity(targetDevice.entityId)
+            else -> "light"
+        }
         DeviceTemplateLibrary(
             surface = surface,
-            kind = "light",
+            kind = targetKind,
             defaultName = "Đèn mới",
             defaultIconKey = "bulb",
             sampleLabel = "Đèn mẫu",
-            onDismiss = { showLibrary = false },
+            onDismiss = {
+                showLibrary = false
+                templateTargetKey = null
+            },
             onAdded = { card ->
                 customVersion++
                 showLibrary = false
                 editKey = "added:${card.id}"
+            },
+            currentTemplateId = when {
+                targetAdded != null -> targetAdded.templateId
+                targetKey != null -> overrides[targetKey]?.templateId
+                    ?: defaultTemplateId(targetKind)
+                else -> null
+            },
+            onPickTemplate = if (targetKey != null) {
+                { templateId ->
+                    if (targetAdded != null) {
+                        updateAddedCard(
+                            context, surface,
+                            targetAdded.copy(templateId = templateId),
+                        )
+                    } else {
+                        saveCardTemplate(
+                            context, surface, targetKey, templateId,
+                        )
+                    }
+                    customVersion++
+                    showLibrary = false
+                    templateTargetKey = null
+                }
+            } else {
+                null
             },
         )
     }
