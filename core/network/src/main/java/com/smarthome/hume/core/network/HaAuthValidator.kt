@@ -36,7 +36,7 @@ class HaAuthValidator(
                 .header("Authorization", "Bearer $token")
                 .get()
                 .build()
-            client.newCall(req).execute().use { resp ->
+            android.util.Log.i("HaAuth", "validate $url"); client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 return@withContext when {
                     resp.code == 200 && isApiRunning(body) -> AuthResult.Success
@@ -49,7 +49,7 @@ class HaAuthValidator(
             AuthResult.Error("Không tìm thấy máy chủ. Kiểm tra địa chỉ hoặc kết nối mạng.")
         } catch (e: ConnectException) {
             AuthResult.Error("Không kết nối được tới $url. Máy chủ có đang bật không?")
-        } catch (e: SocketTimeoutException) {
+        } catch (e: SocketTimeoutException) { android.util.Log.w("HaAuth", "timeout $url", e)
             AuthResult.Error("Máy chủ phản hồi quá chậm. Thử lại sau.")
         } catch (e: SSLHandshakeException) {
             AuthResult.Error("Lỗi chứng chỉ bảo mật (HTTPS). Kiểm tra lại địa chỉ https.")
