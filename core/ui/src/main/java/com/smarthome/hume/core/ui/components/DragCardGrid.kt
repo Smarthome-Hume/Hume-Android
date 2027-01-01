@@ -85,6 +85,10 @@ fun <T> DragCardGrid(
     // the tu nhay tiep hang tren (emulator 17:49: tha hang 2 dap
     // hang 1). Chi sap xep tiep khi ngon tay di them >28dp.
     var lastReorderCenter by remember { mutableStateOf<Offset?>(null) }
+    // Goc luoi luc nhac the: trang cuon theo khi keo (chua khoa cuon)
+    // lam goc luoi troi tren man hinh; tam dich phai bu do troi do,
+    // khong thi the dap vuot 1 hang (emulator 18:01).
+    var dragGridOriginStart by remember { mutableStateOf(Offset.Zero) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
@@ -156,6 +160,7 @@ fun <T> DragCardGrid(
                                             dragStartCenter = frames[key]?.center
                                                 ?: Offset.Zero
                                             lastReorderCenter = null
+                                            dragGridOriginStart = gridOrigin
                                             haptic()
                                         }
                                     },
@@ -187,7 +192,8 @@ fun <T> DragCardGrid(
                                         if (dragOffset.getDistance() < 14.dp.toPx()) {
                                             return@detectDragGesturesAfterLongPress
                                         }
-                                        val center = dragStartCenter + dragOffset
+                                        val center = dragStartCenter + dragOffset +
+                                            (dragGridOriginStart - gridOrigin)
                                         val last = lastReorderCenter
                                         if (last != null &&
                                             (center - last).getDistance() < 28.dp.toPx()
