@@ -227,24 +227,6 @@ fun M3ERootScreen(
         }
         // Navbar NOI tren be mat trang: dung Box overlay thay vi Scaffold bottomBar
         // (Scaffold bottomBar van giu cho layout). Content full-bleed, navbar noi phia tren.
-        // A18 (iOS v92 tabBarMinimizeBehavior .onScrollDown): cuon xuong
-        // navbar thu nho, cuon len mo lai.
-        var navMinimized by remember { mutableStateOf(false) }
-        val navScrollConn = remember {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                var acc = 0f
-                override fun onPreScroll(
-                    available: androidx.compose.ui.geometry.Offset,
-                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-                ): androidx.compose.ui.geometry.Offset {
-                    acc += available.y
-                    if (acc < -60f) { navMinimized = true; acc = 0f }
-                    else if (acc > 60f) { navMinimized = false; acc = 0f }
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-            }
-        }
-        androidx.compose.runtime.LaunchedEffect(selected) { navMinimized = false }
         Box(
             Modifier
                 .fillMaxSize()
@@ -265,8 +247,7 @@ fun M3ERootScreen(
                     .briefEdgeSwipe(
                         enabled = !powerwallShown,
                         onOpenBrief = { briefOpen = true },
-                    )
-                    .nestedScroll(navScrollConn),
+                    ),
             ) {
                 when (navItems[selected].tab) {
                     HumeTab.Home -> HomeScreen(
@@ -397,22 +378,11 @@ fun M3ERootScreen(
             // (N-05) Trang Powerwall mo thi an navbar (port iOS
             // M3ERootView.swift:86-87: opacity 0 + allowsHitTesting false).
             if (!powerwallShown) {
-                val navScale by animateFloatAsState(
-                    if (navMinimized) 0.78f else 1f,
-                    com.smarthome.hume.core.ui.components.M3EMotion.smooth(),
-                    label = "navMinimize",
-                )
                 M3ENavBar(
                     selected = selected,
                     onSelect = { selected = it },
                     onSwipeOpenBrief = { briefOpen = true },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            scaleX = navScale
-                            scaleY = navScale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                        },
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
             // Lop nen mo blur + overlay: ve SAU navbar de phu toan man hinh.

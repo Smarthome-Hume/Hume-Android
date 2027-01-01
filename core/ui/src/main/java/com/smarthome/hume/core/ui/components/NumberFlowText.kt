@@ -42,12 +42,11 @@ fun NumberFlowText(
     color: Color = LocalContentColor.current,
     fontWeight: FontWeight? = null,
 ) {
+    // Buoc cot = chieu cao Text tu nhien do truc tiep (font metrics
+    // 1.219em Montserrat); ep lineHeight=fontSize lam buoc nho hon
+    // chieu cao that -> digit lech dan va bi clip (anh 16:17).
     val digitStyle = remember(style) {
-        style.copy(
-            fontFeatureSettings = "tnum",
-            lineHeight = style.fontSize,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-        )
+        style.copy(fontFeatureSettings = "tnum")
     }
     val text = format(value)
     val measurer = rememberTextMeasurer()

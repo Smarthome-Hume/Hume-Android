@@ -138,20 +138,10 @@ fun RoomGrid(
     var dragOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var cellSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     val haptic = rememberHaptic()
+    // Pinch mat do da bo: detectTransformGestures nuot cuon doc khu
+    // phong (user bao 16:17). Mat do giu theo prefs, mac dinh 2 cot.
     Column(
-        modifier.pointerInput(Unit) {
-            detectTransformGestures { _, _, zoom, _ ->
-                val next = when {
-                    zoom > 1.15f -> (columns - 1).coerceAtLeast(2)
-                    zoom < 0.87f -> (columns + 1).coerceAtMost(4)
-                    else -> columns
-                }
-                if (next != columns) {
-                    columns = next
-                    prefs.edit().putInt("columns", next).apply()
-                }
-            }
-        },
+        modifier,
         verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
     ) {
         order.chunked(columns).forEach { row ->
@@ -750,6 +740,7 @@ fun RoomSheet(
                         Box(Modifier.weight(1f)) {
                         DeviceRow(
                             d,
+                            compact = row.size == 2,
                             contactOpen = contactOpenForDevice(d.iconKey, d.label, notifications),
                             onToggle = { onToggle(d.entityId) },
                             expanded = expandedDeviceId == d.entityId,
@@ -1149,6 +1140,7 @@ private fun needsConfirmOff(d: DeviceUi): Boolean {
 fun DeviceRow(
     d: DeviceUi,
     onToggle: () -> Unit,
+    compact: Boolean = false,
     contactOpen: Boolean? = null,
     modifier: Modifier = Modifier,
     // Ten phong hien tren dong trang thai (search, 2026-09-30): null = khong hien.
@@ -1176,6 +1168,125 @@ fun DeviceRow(
         animationSpec = tween(350, easing = M3EMotion.spring),
         label = "confirmSwitchScale",
     )
+    if (compact) {
+        // A9 cell doc trong luoi 2 cot (iOS v107): icon+switch / ten /
+        // trang thai, ten 1 dong ellipsis (ban ngang bi ep chu doc).
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .pressMorphCard(
+                    pressedScale = 1f,
+                    corner = M3ETokens.Corner.Card,
+                    pressedCorner = 18.dp,
+                    onClick = null,
+                )
+                .background(cs.surfaceContainerHighest)
+                .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.RoomSheet.DeviceRowPaddingV),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(M3ETokens.RoomSheet.DeviceRowIconBox)
+                        .clip(CircleShape)
+                        .background(
+                            if (d.isOn) cs.primaryContainer else cs.surfaceContainer,
+                        )
+                        .clickable { onToggleExpand?.invoke() },
+                ) {
+                    DeviceIcon(
+                        d.iconKey, null,
+                        tint = if (d.isOn) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.size(M3ETokens.RoomSheet.DeviceRowIcon),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (contactOpen != null) {
+                    Text(
+                        if (contactOpen) "MỞ" else "ĐÓNG",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = M3ETokens.Text.ChipText.fontSize,
+                            lineHeight = M3ETokens.Text.ChipText.lineHeight,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (contactOpen) cs.onErrorContainer else cs.onSurfaceVariant,
+                    )
+                } else {
+                    M3ESwitch(
+                        checked = d.isOn,
+                        enabled = !isConfirming,
+                        onCheckedChange = {
+                            if (!isConfirming) {
+                                haptic()
+                                if (needsConfirmOff(d) && d.isOn) {
+                                    isConfirming = true
+                                } else {
+                                    onToggle()
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            Text(
+                d.label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = M3ETokens.Text.Body.fontSize,
+                    lineHeight = M3ETokens.Text.Body.lineHeight,
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Text(
+                when {
+                    isConfirming -> "Tắt thiết bị này?"
+                    contactOpen == true -> "Đang mở"
+                    contactOpen == false -> "Đang đóng"
+                    d.isOn -> "Đang bật"
+                    else -> "Đang tắt"
+                },
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = M3ETokens.Text.BodySmall.fontSize,
+                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                ),
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            if (isConfirming) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Sm),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(
+                        "Hủy",
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.clickable { isConfirming = false },
+                    )
+                    Text(
+                        "Tắt",
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.error,
+                        modifier = Modifier.clickable {
+                            isConfirming = false
+                            onToggle()
+                        },
+                    )
+                }
+            }
+        }
+        return
+    }
     // Column thay cho Row cu: hang header + slot noi dung mo rong trong
     // CUNG the, cung nen surfaceContainerHighest bo 28dp (iOS :814).
     Column(
