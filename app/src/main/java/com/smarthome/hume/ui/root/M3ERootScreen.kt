@@ -67,6 +67,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.data.HumeGraph
@@ -265,7 +266,7 @@ fun M3ERootScreen(
                         enabled = !powerwallShown,
                         onOpenBrief = { briefOpen = true },
                     )
-                    .androidx.compose.ui.input.nestedscroll.nestedScroll(navScrollConn),
+                    .nestedScroll(navScrollConn),
             ) {
                 when (navItems[selected].tab) {
                     HumeTab.Home -> HomeScreen(
