@@ -300,15 +300,37 @@ fun MeScreen(
                 .background(cs.surfaceContainerHighest)
                 .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
         ) {
-            Text(
-                "MÀU TÙY CHỈNH",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-                letterSpacing = 0.4.sp,
-            )
-            Spacer(Modifier.height(12.dp))
-            CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
+            // A11 iOS v109: bo chon mau tuy chinh gap sau header, mac dinh dong.
+            var customOpen by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { haptic(); customOpen = !customOpen },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "MÀU TÙY CHỈNH",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    letterSpacing = 0.4.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (customOpen) "Thu gọn" else "Mở",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
+                }
+            }
         }
         // Card 3: font chu (Google Fonts) — chon de tai ve va ap dung (2026-09-30)
         Box(Modifier.riseEntrance(0).padding(top = 12.dp)) {
@@ -1183,7 +1205,7 @@ private fun SeedDot(
     // ring ::after: inset -7px => khung ngoai 72dp, border 2px mau seed
     Box(
         Modifier
-            .size(56.dp)
+            .size(46.dp) // A11 iOS v109: seed dot gon 44->36
             .then(
                 if (selected) Modifier.border(M3ETokens.Border.Medium, color, CircleShape)
                 else Modifier
@@ -1192,7 +1214,7 @@ private fun SeedDot(
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(36.dp)
                 .scale(scale)
                 .clip(CircleShape)
                 .background(color)
@@ -1208,7 +1230,7 @@ private fun SeedDot(
                 contentDescription = seedNames[seed],
                 tint = Color.White,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(21.dp)
                     .scale(checkScale)
                     .alpha(checkAlpha),
             )
