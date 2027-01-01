@@ -76,6 +76,10 @@ fun <T> DragCardGrid(
     }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    // Tam the luc bat dau keo: tam dich = startCenter + dragOffset,
+    // KHONG lay frame slot hien tai (slot doi sau moi lan sap xep lai
+    // lam tam nhay theo -> dich den nhay lung tung, user 17:14).
+    var dragStartCenter by remember { mutableStateOf(Offset.Zero) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
@@ -121,8 +125,12 @@ fun <T> DragCardGrid(
                             }
                             .graphicsLayer {
                                 if (isDrag) {
-                                    translationX = dragOffset.x
-                                    translationY = dragOffset.y
+                                    val slot = frames[key]
+                                    val anchor = if (slot != null) {
+                                        dragStartCenter - slot.center
+                                    } else Offset.Zero
+                                    translationX = dragOffset.x + anchor.x
+                                    translationY = dragOffset.y + anchor.y
                                     scaleX = 1.03f
                                     scaleY = 1.03f
                                     shadowElevation = 24f
@@ -140,6 +148,8 @@ fun <T> DragCardGrid(
                                             DragGridCoordinator.activeSurface = surfaceKey
                                             dragKey = key
                                             dragOffset = Offset.Zero
+                                            dragStartCenter = frames[key]?.center
+                                                ?: Offset.Zero
                                             haptic()
                                         }
                                     },
@@ -171,12 +181,7 @@ fun <T> DragCardGrid(
                                         if (dragOffset.getDistance() < 14.dp.toPx()) {
                                             return@detectDragGesturesAfterLongPress
                                         }
-                                        val frame = frames[key]
-                                            ?: return@detectDragGesturesAfterLongPress
-                                        val center = Offset(
-                                            frame.center.x + dragOffset.x,
-                                            frame.center.y + dragOffset.y,
-                                        )
+                                        val center = dragStartCenter + dragOffset
                                         // Hang dich theo dai doc chua tam the keo.
                                         val rowBands = rows.map { r ->
                                             val rects = r.mapNotNull { frames[it] }
