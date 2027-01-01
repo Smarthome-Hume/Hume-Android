@@ -39,10 +39,7 @@ import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.TemplateChartView
-import com.smarthome.hume.core.ui.components.TemplateLibraryHost
 import com.smarthome.hume.core.ui.components.cardOverrideOf
-import com.smarthome.hume.core.ui.components.defaultTemplateId
-import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.util.Locale
@@ -83,15 +80,9 @@ fun EnergyWaterTab(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var chartLibraryOpen by remember { mutableStateOf(false) }
-    var chartMenuAnchor by remember {
-        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    }
-    var chartTemplateVersion by remember { mutableIntStateOf(0) }
-    val weekTemplate = remember(chartTemplateVersion) {
-        cardOverrideOf(context, "energy_water", "week")?.templateId
-    }
     // v111 iOS energy.water: the keo sap xep doc, khoa 1/dong.
+    // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
+    // (truoc day chi bieu do tuan co menu, TDS/cam bien khong).
     com.smarthome.hume.core.ui.components.DragCardGrid(
         items = listOf("week", "tds", "sensors"),
         surfaceKey = "energy_water",
@@ -100,40 +91,70 @@ fun EnergyWaterTab(
         defaultColumns = 1,
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
-        onCardEditMenuAnchored = { key, rect ->
-            if (key == "week") chartMenuAnchor = rect
+        // TDS/Cam bien nuoc: mau vo section (iOS v121).
+        templateKindOf = { key -> if (key == "week") null else "section" },
+        customizeInfo = { card -> waterCustomizeInfo(card) },
+        customizePreview = { card, templateId ->
+            when (card) {
+                "week" -> WaterWeekCard(state, risePlayed, templateId)
+                else -> com.smarthome.hume.core.ui.components
+                    .SectionTemplateShell(templateId = templateId) {
+                        if (card == "tds") {
+                            WaterTdsCard(state.water, risePlayed)
+                        } else {
+                            WaterSensorsGrid(state.water, risePlayed)
+                        }
+                    }
+            }
         },
     ) { card ->
         when (card) {
-            "week" -> WaterWeekCard(state, risePlayed, weekTemplate)
+            "week" -> WaterWeekCard(
+                state, risePlayed,
+                cardOverrideOf(context, "energy_water", "week")
+                    ?.templateId,
+            )
             "tds" -> WaterTdsCard(state.water, risePlayed)
             else -> WaterSensorsGrid(state.water, risePlayed)
         }
     }
-    chartMenuAnchor?.let { rect ->
-        com.smarthome.hume.core.ui.components.CardEditMenu(
-            anchor = rect,
-            onDismiss = { chartMenuAnchor = null },
-            onChangeTemplate = { chartLibraryOpen = true },
-            onPageEdit = {
-                com.smarthome.hume.core.ui.components.PageEditState.enterSurface("energy_water")
-            },
+}
+
+/** Thong tin sua tung the nuoc (iOS EnergyWaterTab customizeInfo). */
+private fun waterCustomizeInfo(
+    card: String,
+): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
+    fun field(
+        key: String, label: String, entityId: String,
+    ) = com.smarthome.hume.core.ui.components.CardEditField(
+        key = key, label = label, entityId = entityId, valueText = "",
+    )
+    return when (card) {
+        "week" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Sử dụng", iconKey = "house", kind = "chart",
+            fields = listOf(
+                field("main", "Entity nước hôm nay", "sensor.r_ro_m_01_4"),
+                field("temp", "Entity nhiệt độ nước", "sensor.r_ro_m_01_2"),
+            ),
         )
-    }
-    if (chartLibraryOpen) {
-        TemplateLibraryHost(
-            kind = "chart",
-            onDismiss = { chartLibraryOpen = false },
-            currentTemplateId = weekTemplate
-                ?: defaultTemplateId("chart"),
-            onPick = { templateId ->
-                saveCardTemplate(context, "energy_water", "week", templateId)
-                chartTemplateVersion++
-                chartLibraryOpen = false
-            },
-            preview = { templateId ->
-                WaterWeekCard(state, risePlayed, templateId)
-            },
+        "tds" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Độ sạch nước", iconKey = "house", kind = "section",
+            fields = listOf(
+                field("main", "Entity TDS", "sensor.r_ro_m_01"),
+            ),
+        )
+        else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Cảm biến nước", iconKey = "house", kind = "section",
+            fields = listOf(
+                field("main", "Entity tuổi thọ lõi", "sensor.r_ro_m_01_7"),
+                field("liters", "Entity lít lõi còn lại", "sensor.r_ro_m_01_8"),
+                field("pump", "Entity máy bơm", "binary_sensor.r_ro_m_01"),
+                field("waterIn", "Entity nước cấp", "binary_sensor.r_ro_m_01_2"),
+                field(
+                    "waterUse", "Entity đang sử dụng",
+                    "binary_sensor.r_ro_m_01_3",
+                ),
+            ),
         )
     }
 }

@@ -49,7 +49,7 @@ fun BatteryCard(
     battery: BatteryUi,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    /** Mau the muc: section.compact dem chat. */
+    /** Mau muc section.*: vo SectionTemplateShell boc that (v121). */
     templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -88,14 +88,14 @@ fun BatteryCard(
     // sac primary 85 do/s; binh thuong tat. KHONG so voi reserve
     // (= min(soc, limit)) — dieu kien do khong bao gio dung.
     val lowSoc = battery.isLowSoc
+    com.smarthome.hume.core.ui.components.SectionTemplateShell(
+        templateId = templateId,
+        modifier = modifier.fillMaxWidth(),
+    ) {
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
-        contentPadding = if (templateId == "section.compact") {
-            14.dp
-        } else {
-            M3ETokens.Spacing.Xl
-        },
-        modifier = modifier.fillMaxWidth().borderBeam(
+        contentPadding = M3ETokens.Spacing.Xl,
+        modifier = Modifier.fillMaxWidth().borderBeam(
             active = lowSoc || battery.isCharging,
             color = if (lowSoc) cs.tertiary else cs.primary,
             cornerRadius = M3ETokens.Corner.CardLarge,
@@ -142,10 +142,12 @@ fun BatteryCard(
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
         // Trang thai 3 che do theo entity: DANG SAC / DANG XA / NGHI.
         // Pill dung mau theme (khong hardcode xanh/cam) de dong bo voi seed dang chon.
+        // Nghi khong to mau (iOS v120 muc 2): pill trong suot, chu
+        // trung tinh nhu the thuong; chi sac/xa giu mau phan biet.
         val (pillBg, pillFg) = when {
             battery.isCharging -> cs.primaryContainer to cs.onPrimaryContainer
             battery.isDischarging -> cs.secondaryContainer to cs.onSecondaryContainer
-            else -> cs.surfaceContainerHigh to cs.onSurfaceVariant // nghi: trung tinh
+            else -> androidx.compose.ui.graphics.Color.Transparent to cs.onSurfaceVariant
         }
         // Pill trang thai + cong suat sac/xa W/kW (iOS
         // HomeBatteryCard.swift:160-182): dang sac/xa luon co chi so
@@ -359,6 +361,7 @@ fun BatteryCard(
             }
         }
     }
+    } // SectionTemplateShell
 }
 
 /**

@@ -70,15 +70,10 @@ fun EnergySolarTab(
     onBatteryClick: () -> Unit = {},
 ) {
     // v111 iOS energy.solar: the keo sap xep doc, khoa 1/dong.
-    com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = listOf("charge", "discharge", "flow", "sunsynk"),
-        surfaceKey = "energy_solar",
-        keyOf = { it },
-        modifier = modifier.fillMaxWidth(),
-        defaultColumns = 1,
-        maxDensityCap = 1,
-        spacing = M3ETokens.Spacing.CardGap,
-    ) { card ->
+    // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
+    // (truoc day ca 4 the khong co menu).
+    @Composable
+    fun solarCard(card: String) {
         when (card) {
             "charge" -> {
             Expander(
@@ -151,6 +146,109 @@ fun EnergySolarTab(
             SunsynkCard(state, risePlayed)
             }
         }
+    }
+    com.smarthome.hume.core.ui.components.DragCardGrid(
+        items = listOf("charge", "discharge", "flow", "sunsynk"),
+        surfaceKey = "energy_solar",
+        keyOf = { it },
+        modifier = modifier.fillMaxWidth(),
+        defaultColumns = 1,
+        maxDensityCap = 1,
+        spacing = M3ETokens.Spacing.CardGap,
+        // Sac/Xa/Dong dien/Tai tieu thu: mau vo section (iOS v121).
+        templateKindOf = { "section" },
+        customizeInfo = { card -> solarCustomizeInfo(card, state) },
+        customizePreview = { card, templateId ->
+            com.smarthome.hume.core.ui.components
+                .SectionTemplateShell(templateId = templateId) {
+                    solarCard(card)
+                }
+        },
+    ) { card -> solarCard(card) }
+}
+
+/** Thong tin sua tung the mat troi (iOS EnergySolarTab customizeInfo). */
+private fun solarCustomizeInfo(
+    card: String,
+    state: EnergyUiState,
+): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
+    fun field(
+        key: String, label: String, entityId: String,
+    ) = com.smarthome.hume.core.ui.components.CardEditField(
+        key = key, label = label, entityId = entityId, valueText = "",
+    )
+    return when (card) {
+        "charge", "discharge" -> {
+            val controls = if (card == "charge") {
+                state.chargeControls
+            } else {
+                state.dischargeControls
+            }
+            com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+                name = if (card == "charge") "Sạc pin" else "Xả pin",
+                iconKey = "plug", kind = "section",
+                fields = controls.mapIndexed { index, control ->
+                    field(
+                        if (index == 0) "main" else control.entityId,
+                        "Entity ${control.name}",
+                        control.entityId,
+                    )
+                },
+            )
+        }
+        "flow" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Năng lượng", iconKey = "sun", kind = "section",
+            fields = listOf(
+                field(
+                    "main", "Entity công suất mặt trời",
+                    "sensor.solis_s6_eh1p_total_pv_power_2",
+                ),
+                field("pv1", "Entity PV1", "sensor.solis_s6_eh1p_pv_power_1_3"),
+                field("pv2", "Entity PV2", "sensor.solis_s6_eh1p_pv_power_2_3"),
+                field(
+                    "pvToday", "Entity mặt trời hôm nay",
+                    "sensor.solis_s6_eh1p_pv_today_energy_generation_2",
+                ),
+                field(
+                    "meter", "Entity công suất lưới",
+                    "sensor.solis_s6_eh1p_meter_active_power",
+                ),
+                field(
+                    "household", "Entity công suất tiêu thụ",
+                    "sensor.solis_s6_eh1p_household_load_power_2",
+                ),
+                field(
+                    "backup", "Entity công suất dự phòng",
+                    "sensor.solis_s6_eh1p_backup_load_power_2",
+                ),
+                field("t1", "Entity tầng 1", "sensor.aptomat_t1_power"),
+                field("t2", "Entity tầng 2", "sensor.aptomat_t2_power"),
+                field("t3", "Entity tầng 3", "sensor.aptomat_t3_power"),
+                field("battFlow", "Entity công suất pin", "sensor.battery_power_flow"),
+                field(
+                    "battSoc", "Entity SOC pin",
+                    "sensor.solis_s6_eh1p_battery_soc_2",
+                ),
+                field(
+                    "gridStatus", "Entity trạng thái lưới",
+                    "sensor.solis_s6_eh1p_status_string_3",
+                ),
+            ),
+        )
+        else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Tải tiêu thụ", iconKey = "plug", kind = "section",
+            fields = listOf(
+                field("main", "Entity công suất nhà", "sensor.cong_suat_nha"),
+                field("t1", "Entity tầng 1", "sensor.aptomat_t1_power"),
+                field("t2", "Entity tầng 2", "sensor.aptomat_t2_power"),
+                field("t3", "Entity tầng 3", "sensor.aptomat_t3_power"),
+                field(
+                    "battSoc", "Entity SOC pin",
+                    "sensor.solis_s6_eh1p_battery_soc_2",
+                ),
+                field("battFlow", "Entity công suất pin", "sensor.battery_power_flow"),
+            ),
+        )
     }
 }
 

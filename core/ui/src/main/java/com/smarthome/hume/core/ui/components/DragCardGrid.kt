@@ -5,18 +5,26 @@ import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -40,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -59,12 +68,15 @@ object DragGridCoordinator {
  * [maxDensityCap] khoa tran them (1 = chi sap xep doc tron dong).
  * Thu tu + mat do tung hang persist theo [surfaceKey], luu ngay khi doi.
  * [handleHeight]: chi nhan giu-keo trong dai tren cua the (Ho so).
- * [onCardEditMenu] (v115): sau khi nhac the, giu yen lech <=10dp
- * them 0,7s thi huy drag (the ve cho cu, khong persist doi vi tri)
- * va goi callback voi key the de mo menu chinh sua. Keo qua 10dp
- * thi huy hen, drag binh thuong. Null = khong co menu, giu yen chi
- * nhac the nhu cu. Dat truoc [cellContent] de call site giu trailing
- * lambda.
+ * [onCardEditMenu]: cu chi v121 iOS — long-press ngan + di chuyen
+ * >10dp = drag-drop ngay (detectDragGesturesAfterLongPress: giu
+ * ~0,4-0,5s he thong roi keo la di ngay, di truoc nguong = cuon
+ * trang); giu YEN tong 2s (lech <=10dp) thi huy drag (the ve cho
+ * cu, khong persist doi vi tri) va goi callback mo menu chinh sua.
+ * Keo qua 10dp thi huy hen menu. Null = khong co menu.
+ * Drag vao khe giua hai hang (vung +-22dp quanh ranh gioi, v120
+ * muc 5) = tao hang moi o giua; tha sau trong than hang moi nhap
+ * hang/tang mat do.
  */
 @Composable
 fun <T> DragCardGrid(
@@ -88,22 +100,84 @@ fun <T> DragCardGrid(
      * luoi + o dich ngay frame dau; do that xong tu sua lai.
      */
     estimatedCardHeight: Dp = 0.dp,
+    /**
+     * Chung loai mau theo key the (v121): "section" = luoi tu boc vo
+     * SectionTemplateShell ca the da ap lan preview + tu mo menu/
+     * thu vien mau khi giu yen 2s (the muc Energy/Brief truoc day
+     * khong co menu/mau nao). Null theo key = be mat tu xu menu
+     * (vd the bieu do tuan chart.* qua onCardEditMenuAnchored).
+     */
+    templateKindOf: ((String) -> String?)? = null,
+    /**
+     * Thong tin sua tung the (iOS customizeInfo): cap thi luoi tu gan
+     * menu an giu yen 2s DU 5 muc nhu iOS DragReorderGrid (Sua the/
+     * Doi mau/Them the moi/Sua trang/Xoa the), form sua ten/icon/
+     * entity, thu vien mau theo kind cua the, the them render duoi
+     * luoi kem menu rieng, xoa = hidden (luoi tu loc, khoi phuc o
+     * che do sua trang/form sua). Null = be mat tu xu menu qua
+     * [onCardEditMenuAnchored]/[templateKindOf] nhu cu.
+     */
+    customizeInfo: ((T) -> CardCustomizeInfo)? = null,
+    /** Chung loai the them khi "Them the moi" (iOS cardKind). */
+    cardKind: String = "section",
+    /** Preview thu vien mau: ve the that theo templateId dang xem. */
+    customizePreview: (@Composable (T, String) -> Unit)? = null,
+    /** Khoa the khong cho xoa tu menu/badge (vd cum Phong o Home:
+     * xoa la mat ca luoi phong + duong khoi phuc). */
+    canDeleteCard: ((String) -> Boolean)? = null,
+    /** Khoa the khong phu lop cham-mo-menu o che do sua trang (vd
+     * cum Phong long luoi con ben trong). */
+    pageEditOverlay: ((String) -> Boolean)? = null,
+    /** Dong trang thai the them duoi luoi (entity/gia tri that). */
+    addedCardStateText: ((AddedCard) -> String)? = null,
     cellContent: @Composable (T) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val viewConfiguration = androidx.compose.ui.platform
+        .LocalViewConfiguration.current
     val prefs = remember(surfaceKey) {
         context.getSharedPreferences("hume_drag_$surfaceKey", 0)
     }
-    val byKey = remember(items) { items.associateBy(keyOf) }
-    var rows by remember(surfaceKey, items.map(keyOf)) {
+    // Menu/form/thu vien/the them noi bo luoi (customizeInfo).
+    var customVersion by remember { mutableIntStateOf(0) }
+    var editKey by remember { mutableStateOf<String?>(null) }
+    var deleteKey by remember { mutableStateOf<String?>(null) }
+    var showAddLibrary by remember { mutableStateOf(false) }
+    var menuAddedId by remember { mutableStateOf<String?>(null) }
+    var menuAddedAnchor by remember { mutableStateOf(Rect.Zero) }
+    var editAddedId by remember { mutableStateOf<String?>(null) }
+    var deleteAddedId by remember { mutableStateOf<String?>(null) }
+    val addedVersion = PageEditState.addedVersion
+    val addedCards = remember(customVersion, addedVersion, surfaceKey) {
+        if (customizeInfo == null) {
+            emptyList()
+        } else {
+            addedCardsOf(context, surfaceKey)
+        }
+    }
+    // Xoa the = hidden: luoi tu loc nhu iOS visibleItems (be mat
+    // khong phai tu loc khi da cap customizeInfo).
+    val visibleItems = remember(
+        items, customVersion, addedVersion, surfaceKey,
+    ) {
+        if (customizeInfo == null) {
+            items
+        } else {
+            items.filter {
+                cardOverrideOf(context, surfaceKey, keyOf(it))?.hidden != true
+            }
+        }
+    }
+    val byKey = remember(visibleItems) { visibleItems.associateBy(keyOf) }
+    var rows by remember(surfaceKey, visibleItems.map(keyOf)) {
         val saved = prefs.getString("rows", null)
             ?.split(";")?.map { row -> row.split(",").filter { it.isNotEmpty() } }
             ?.filter { it.isNotEmpty() }
         val valid = saved?.map { row -> row.filter { it in byKey } }
             ?.filter { it.isNotEmpty() }
         val placed = valid?.flatten()?.toSet() ?: emptySet()
-        val missing = items.map(keyOf).filter { it !in placed }
+        val missing = visibleItems.map(keyOf).filter { it !in placed }
         val base = (valid ?: emptyList()).toMutableList()
         if (base.isEmpty()) {
             base.addAll(missing.chunked(defaultColumns))
@@ -137,6 +211,41 @@ fun <T> DragCardGrid(
     // ep cao, tranh the da gian theo hang ghi de chieu cao gian thanh
     // "tu nhien".
     var naturalHeights by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // Gop ghi chieu cao tu nhien theo frame: moi the do xong trong
+    // layout ma ghi thang state thi N the = N lan recompose + relayout
+    // ca luoi ngay giua animation mo sheet (khung user 03:11 02/01).
+    // Gom vao pending, flush MOT lan o frame sau -> 1 recompose.
+    val gridScope = rememberCoroutineScope()
+    val pendingNatural = remember { mutableMapOf<String, Int>() }
+    val naturalFlush = remember { object { var scheduled = false } }
+    fun recordNaturalHeight(key: String, h: Int) {
+        if (naturalHeights[key] == h && pendingNatural[key] == null) return
+        pendingNatural[key] = h
+        if (naturalFlush.scheduled) return
+        naturalFlush.scheduled = true
+        gridScope.launch {
+            withFrameNanos { }
+            naturalFlush.scheduled = false
+            if (pendingNatural.isNotEmpty()) {
+                val merged = naturalHeights + pendingNatural
+                pendingNatural.clear()
+                if (merged != naturalHeights) naturalHeights = merged
+            }
+        }
+    }
+    // Lan do that dau tien (chi khi co estimatedCardHeight, tuc luoi
+    // trong sheet moi mo): snap thang ve kich thuoc that thay vi
+    // spring tu uoc luong — uoc luong lech vai dp/hang thi ca luoi +
+    // chieu cao sheet spring co/no giua animation mo, cam giac khung.
+    // Tat co sau frame dau tien co so do that; keo-tha/sap xep lai
+    // sau do spring nhu cu. Be mat khong uoc luong giu hanh vi cu.
+    var initialSnap by remember { mutableStateOf(estimatedCardHeight > 0.dp) }
+    LaunchedEffect(naturalHeights) {
+        if (initialSnap && naturalHeights.isNotEmpty()) {
+            withFrameNanos { }
+            initialSnap = false
+        }
+    }
     // Keo that (lech >10dp, iOS DragCardGrid maxDistance > 10) thi
     // khoa tap the vua tha 400ms (iOS tapLocked/settleDrag): nha tay
     // khong kich click/toggle trong the.
@@ -166,8 +275,17 @@ fun <T> DragCardGrid(
     // giu (Initial consume o Column chan click luc nha tay, nha xong
     // chuyen tap-lock 400ms).
     var rowsSnapshot by remember { mutableStateOf<List<List<String>>>(emptyList()) }
+    // Menu/thu vien mau section noi bo luoi (templateKindOf).
+    var templateMenuKey by remember { mutableStateOf<String?>(null) }
+    var templateMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var templateLibraryKey by remember { mutableStateOf<String?>(null) }
+    var templateVersion by remember { mutableIntStateOf(0) }
+    val currentTemplateKindOf by rememberUpdatedState(templateKindOf)
+    val currentCustomizeInfo by rememberUpdatedState(customizeInfo)
     var menuHoldKey by remember { mutableStateOf<String?>(null) }
-    // Hen 0,7s sau lift: drag ket thuc truoc thi dragKey doi ->
+    // Hen toi tong 2s giu yen (v121: long-press ~0,35-0,5s da lift,
+    // hen phan con lai; truoc day 0,7s sau lift = tong ~1,2s, menu
+    // mo som hon iOS). Drag ket thuc truoc thi dragKey doi ->
     // effect huy delay; keo qua 10dp thi dragMovedFar=true (khong
     // bao gio tat lai trong luot keo, ke ca keo ve cho cu) -> het
     // hen khong mo menu. Lech <=10dp thi chua qua nguong sap xep
@@ -180,11 +298,14 @@ fun <T> DragCardGrid(
     LaunchedEffect(dragKey) {
         val key = dragKey ?: return@LaunchedEffect
         if (currentOnCardEditMenu == null &&
-            currentOnCardEditMenuAnchored == null
+            currentOnCardEditMenuAnchored == null &&
+            currentTemplateKindOf == null &&
+            currentCustomizeInfo == null
         ) {
             return@LaunchedEffect
         }
-        delay(700)
+        delay((2000L - viewConfiguration.longPressTimeoutMillis)
+            .coerceAtLeast(0L))
         if (dragKey == key && !dragMovedFar) {
             rows = rowsSnapshot
             menuHoldKey = key
@@ -194,7 +315,23 @@ fun <T> DragCardGrid(
                 DragGridCoordinator.activeSurface = null
             }
             val anchored = currentOnCardEditMenuAnchored
-            if (anchored != null) {
+            if (currentCustomizeInfo != null ||
+                currentTemplateKindOf?.invoke(key) != null
+            ) {
+                // The muc: luoi tu mo menu doi mau neo dung the.
+                val frame = frames[key]
+                templateMenuAnchor = if (frame != null) {
+                    Rect(
+                        frame.left + gridOrigin.x,
+                        frame.top + gridOrigin.y,
+                        frame.right + gridOrigin.x,
+                        frame.bottom + gridOrigin.y,
+                    )
+                } else {
+                    Rect(gridOrigin.x, gridOrigin.y, gridOrigin.x, gridOrigin.y)
+                }
+                templateMenuKey = key
+            } else if (anchored != null) {
                 val frame = frames[key]
                 val rect = if (frame != null) {
                     Rect(
@@ -321,7 +458,9 @@ fun <T> DragCardGrid(
     }
     var heightSnapped by remember { mutableStateOf(false) }
     LaunchedEffect(targetHeightPx) {
-        if (!heightSnapped) {
+        // initialSnap: lan do that dau snap thang (xem initialSnap o
+        // tren), khong spring chieu cao luoi giua animation mo sheet.
+        if (!heightSnapped || initialSnap) {
             if (targetHeightPx > 0f) {
                 heightAnim.snapTo(targetHeightPx)
                 heightSnapped = true
@@ -337,8 +476,10 @@ fun <T> DragCardGrid(
         ).apply()
     }
 
+    Column(modifier) {
     Box(
-        modifier
+        Modifier
+            .fillMaxWidth()
             .nestedScroll(nestedConnection, nestedDispatcher)
             .onGloballyPositioned {
                 gridOrigin = it.positionInWindow()
@@ -494,41 +635,78 @@ fun <T> DragCardGrid(
                             if (rects.isEmpty()) null
                             else rects.minOf { it.top } to rects.maxOf { it.bottom }
                         }
+                        val fromRow = rows.indexOfFirst { key in it }
+                        if (fromRow < 0) return@detectDragGesturesAfterLongPress
+                        // Hysteresis (iOS v120): the dang la hang
+                        // rieng va tam van trong khung hang do (mo
+                        // rong nua khe) thi giu nguyen, tranh nhay
+                        // qua lai khi layout dich sau khi hang moi
+                        // vua hinh thanh.
+                        val ownBand = frames[key]
+                        if (rows[fromRow].size == 1 && ownBand != null &&
+                            center.y >= ownBand.top - spacingPx / 2f &&
+                            center.y <= ownBand.bottom + spacingPx / 2f &&
+                            center.x >= ownBand.left - spacingPx &&
+                            center.x <= ownBand.right + spacingPx
+                        ) {
+                            return@detectDragGesturesAfterLongPress
+                        }
+                        // v120 muc 5: vung +-22dp quanh ranh gioi hai
+                        // hang la vung TAO HANG MOI o giua; tren hang
+                        // dau/duoi hang cuoi (qua nua khe) cung hang
+                        // moi. Truoc day khe giua bi roi vao nhanh
+                        // else -> ep vao hang 0/hang cuoi, khong bao
+                        // gio tao duoc hang moi o giua.
+                        val boundaryPx = 22.dp.toPx()
+                        var newRowIndex: Int? = null
+                        val firstBand = rowBands.firstOrNull { it != null }
+                        val lastBand = rowBands.lastOrNull { it != null }
                         var targetRow = rowBands.indexOfFirst { band ->
                             band != null && center.y in band.first..band.second
                         }
-                        // Keo qua day/dau luoi: tao hang moi thay vi
-                        // ep the vao hang cuoi/dau (user: keo xuong
-                        // duoi cung ket, khong them hang duoc).
-                        var newRowAtEnd = false
-                        var newRowAtStart = false
-                        if (targetRow < 0) {
-                            val lastBand = rowBands.lastOrNull { it != null }
-                            val firstBand = rowBands.firstOrNull { it != null }
-                            when {
-                                lastBand != null &&
-                                    center.y > lastBand.second + spacingPx / 2f -> {
-                                    targetRow = rows.lastIndex
-                                    newRowAtEnd = true
+                        when {
+                            firstBand != null &&
+                                center.y < firstBand.first - spacingPx / 2f ->
+                                newRowIndex = 0
+                            lastBand != null &&
+                                center.y > lastBand.second + spacingPx / 2f ->
+                                newRowIndex = rows.size
+                            else -> {
+                                val boundary = (0 until rows.size - 1)
+                                    .firstOrNull { r ->
+                                        val a = rowBands[r]
+                                        val b = rowBands[r + 1]
+                                        a != null && b != null &&
+                                            kotlin.math.abs(
+                                                center.y -
+                                                    (a.second + b.first) / 2f,
+                                            ) <= boundaryPx
+                                    }
+                                if (boundary != null) {
+                                    newRowIndex = boundary + 1
+                                } else if (targetRow < 0) {
+                                    // Khe con lai ngoai vung bien:
+                                    // hang gan nhat theo tam hang.
+                                    targetRow = rowBands.indices
+                                        .filter { rowBands[it] != null }
+                                        .minByOrNull { r ->
+                                            val band = rowBands[r]!!
+                                            kotlin.math.abs(
+                                                (band.first + band.second) / 2f -
+                                                    center.y,
+                                            )
+                                        } ?: 0
                                 }
-                                firstBand != null &&
-                                    center.y < firstBand.first - spacingPx / 2f -> {
-                                    targetRow = 0
-                                    newRowAtStart = true
-                                }
-                                else -> targetRow = if (lastBand != null &&
-                                    center.y > lastBand.second
-                                ) rows.lastIndex else 0
                             }
                         }
-                        val fromRow = rows.indexOfFirst { key in it }
-                        if (fromRow < 0) return@detectDragGesturesAfterLongPress
-                        if (targetRow == fromRow && rows[fromRow].size == 1) {
+                        if (newRowIndex == null &&
+                            targetRow == fromRow && rows[fromRow].size == 1
+                        ) {
                             return@detectDragGesturesAfterLongPress
                         }
-                        val rowFull = newRowAtEnd || newRowAtStart ||
-                            (targetRow != fromRow &&
-                                rows[targetRow].size >= maxDensity)
+                        val rowFull = newRowIndex == null &&
+                            targetRow != fromRow &&
+                            rows[targetRow].size >= maxDensity
                         val newRows = rows.map { it.toMutableList() }
                             .toMutableList()
                         newRows[fromRow].remove(key)
@@ -537,8 +715,21 @@ fun <T> DragCardGrid(
                             newRows.removeAt(fromRow)
                             removedRow = true
                             if (targetRow > fromRow) targetRow -= 1
+                            val idx = newRowIndex
+                            if (idx != null && idx > fromRow) {
+                                newRowIndex = idx - 1
+                            }
                         }
-                        if (rowFull) {
+                        val insertNewRow = newRowIndex
+                        if (insertNewRow != null) {
+                            val insertAt = insertNewRow
+                                .coerceIn(0, newRows.size)
+                            // Chen lai dung cho cu = khong doi.
+                            if (removedRow && insertAt == fromRow) {
+                                return@detectDragGesturesAfterLongPress
+                            }
+                            newRows.add(insertAt, mutableListOf(key))
+                        } else if (rowFull) {
                             // Hang dich day (vd khoa 1/dong):
                             // chen thanh hang moi tren/duoi
                             // theo tam keo so voi tam hang.
@@ -547,9 +738,8 @@ fun <T> DragCardGrid(
                                     targetRow + 1
                                 } else targetRow
                             ]
-                            val below = newRowAtEnd || (!newRowAtStart &&
-                                band != null &&
-                                center.y > (band.first + band.second) / 2f)
+                            val below = band != null &&
+                                center.y > (band.first + band.second) / 2f
                             val insertRow = (targetRow + if (below) 1 else 0)
                                 .coerceIn(0, newRows.size)
                             // Chen lai dung cho cu = khong doi.
@@ -621,13 +811,52 @@ fun <T> DragCardGrid(
                     isRowTallest = target.height.roundToInt() ==
                         (naturalHeights[cardKey]
                             ?: estimatedPx.roundToInt()),
-                    onNaturalHeight = { h ->
-                        if (naturalHeights[cardKey] != h) {
-                            naturalHeights = naturalHeights + (cardKey to h)
-                        }
-                    },
+                    snapToTarget = initialSnap,
+                    onNaturalHeight = { h -> recordNaturalHeight(cardKey, h) },
                 ) {
-                    cellContent(item)
+                    if (templateKindOf?.invoke(cardKey) == "section") {
+                        SectionTemplateCard(
+                            surface = surfaceKey,
+                            cardKey = cardKey,
+                            version = templateVersion,
+                        ) { cellContent(item) }
+                    } else {
+                        cellContent(item)
+                    }
+                    // Che do sua trang (iOS pageEditOverlay): cham the
+                    // mo menu, badge tru xoa goc tren phai. Chi be mat
+                    // cap customizeInfo; be mat tu xu menu tu ve badge.
+                    if (customizeInfo != null &&
+                        PageEditState.isEditing(surfaceKey) &&
+                        (pageEditOverlay?.invoke(cardKey) ?: true)
+                    ) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .clickable {
+                                    val frame = frames[cardKey]
+                                    templateMenuAnchor = if (frame != null) {
+                                        Rect(
+                                            frame.left + gridOrigin.x,
+                                            frame.top + gridOrigin.y,
+                                            frame.right + gridOrigin.x,
+                                            frame.bottom + gridOrigin.y,
+                                        )
+                                    } else {
+                                        Rect.Zero
+                                    }
+                                    templateMenuKey = cardKey
+                                },
+                        )
+                        if (canDeleteCard?.invoke(cardKey) ?: true) {
+                            CardDeleteBadge(
+                                onClick = { deleteKey = cardKey },
+                                modifier = Modifier.align(
+                                    Alignment.TopEnd,
+                                ),
+                            )
+                        }
+                    }
                     // Tap-lock 400ms sau keo that: lop chan tren the
                     // vua tha, nuot moi pointer change (click/toggle
                     // trong the khong kich).
@@ -649,6 +878,303 @@ fun <T> DragCardGrid(
                     }
                 }
             }
+        }
+    }
+    // The nguoi dung them (iOS addedCardsSection trong luoi): duoi
+    // luoi chinh, an giu yen 2s mo menu Sua/Them/Xoa, che do sua
+    // trang co badge tru.
+    if (addedCards.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth()) {
+            addedCards.forEach { card ->
+                Spacer(
+                    Modifier.height(
+                        if (spacing > 10.dp) spacing else 10.dp,
+                    ),
+                )
+                Box {
+                    AddedCardTile(
+                        card = card,
+                        stateText = addedCardStateText?.invoke(card)
+                            ?: card.entityIdOrEmpty
+                                .ifBlank { "Chưa gắn entity" },
+                        isOn = false,
+                        onToggle = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .cardLongPressMenu { rect ->
+                                menuAddedId = card.id
+                                menuAddedAnchor = rect
+                            },
+                    )
+                    if (PageEditState.isEditing(surfaceKey)) {
+                        CardDeleteBadge(
+                            onClick = { deleteAddedId = card.id },
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    // Khoi phuc the da xoa (hidden) ngay trong che do sua trang:
+    // khong co duong nay thi xoa the muc la mat vinh vien (be mat
+    // section khong co nut Khoi phuc rieng nhu luoi phong/cam bien).
+    if (customizeInfo != null && PageEditState.isEditing(surfaceKey)) {
+        val hiddenKeys = remember(items, customVersion, surfaceKey) {
+            items.map(keyOf).filter {
+                cardOverrideOf(context, surfaceKey, it)?.hidden == true
+            }
+        }
+        if (hiddenKeys.isNotEmpty()) {
+            Spacer(
+                Modifier.height(
+                    if (spacing > 10.dp) spacing else 10.dp,
+                ),
+            )
+            AddCardTile(
+                label = "Khôi phục thẻ đã xóa",
+                onClick = {
+                    unhideAllCards(context, surfaceKey, hiddenKeys)
+                    customVersion++
+                },
+            )
+        }
+    }
+    }
+    // Menu + thu vien mau section (preview = chinh the that boc vo
+    // mau dang xem, khong chi tieu de).
+    val menuKey = templateMenuKey
+    val libraryKey = templateLibraryKey
+    if (customizeInfo == null && (menuKey != null || libraryKey != null)) {
+        val targetKey = libraryKey ?: menuKey!!
+        val targetItem = byKey[targetKey]
+        SectionTemplateMenuLibrary(
+            surface = surfaceKey,
+            cardKey = targetKey,
+            anchor = if (libraryKey == null) templateMenuAnchor else null,
+            libraryOpen = libraryKey != null,
+            onDismissMenu = {
+                templateMenuKey = null
+                templateMenuAnchor = null
+            },
+            onOpenLibrary = {
+                templateLibraryKey = targetKey
+                templateMenuKey = null
+                templateMenuAnchor = null
+            },
+            onDismissLibrary = { templateLibraryKey = null },
+            onChanged = { templateVersion++ },
+            onPageEdit = { PageEditState.enterSurface(surfaceKey) },
+            preview = { templateId ->
+                if (targetItem != null) {
+                    SectionTemplateShell(templateId = templateId) {
+                        cellContent(targetItem)
+                    }
+                }
+            },
+        )
+    }
+    // Menu du 5 muc + form/thu vien/them/xoa noi bo luoi khi be mat
+    // cap customizeInfo (iOS CardCustomizeDialogs trong DragReorderGrid).
+    if (customizeInfo != null) {
+        menuKey?.let { key ->
+            CardEditMenu(
+                anchor = templateMenuAnchor ?: Rect.Zero,
+                onDismiss = {
+                    templateMenuKey = null
+                    templateMenuAnchor = null
+                },
+                onEdit = { editKey = key },
+                onChangeTemplate = { templateLibraryKey = key },
+                onAdd = { showAddLibrary = true },
+                onPageEdit = { PageEditState.enterSurface(surfaceKey) },
+                onDelete = if (canDeleteCard?.invoke(key) ?: true) {
+                    { deleteKey = key }
+                } else {
+                    null
+                },
+            )
+        }
+        editKey?.let { key ->
+            val item = byKey[key]
+            if (item != null) {
+                val info = customizeInfo(item)
+                val override = cardOverrideOf(context, surfaceKey, key)
+                CardEditSheetHost(
+                    title = "Sửa thẻ",
+                    initialName = override?.name ?: info.name,
+                    initialIconKey = override?.iconKey ?: info.iconKey,
+                    fields = info.fields.map { field ->
+                        field.copy(
+                            entityId = override?.entityBindings
+                                ?.get(field.key) ?: field.entityId,
+                        )
+                    },
+                    iconKeys = cardIconKeysForKind(info.kind),
+                    note = info.note,
+                    onDismiss = { editKey = null },
+                    onSave = { name, iconKey, bindings ->
+                        saveCardEdit(
+                            context, surfaceKey, key,
+                            name, iconKey, bindings,
+                        )
+                        customVersion++
+                        templateVersion++
+                        editKey = null
+                    },
+                    onRestore = {
+                        clearCardOverride(context, surfaceKey, key)
+                        customVersion++
+                        templateVersion++
+                        editKey = null
+                    },
+                    onChangeTemplate = {
+                        editKey = null
+                        templateLibraryKey = key
+                    },
+                )
+            }
+        }
+        libraryKey?.let { key ->
+            val item = byKey[key]
+            if (item != null) {
+                val info = customizeInfo(item)
+                TemplateLibraryHost(
+                    kind = info.kind,
+                    onDismiss = { templateLibraryKey = null },
+                    currentTemplateId = cardOverrideOf(
+                        context, surfaceKey, key,
+                    )?.templateId ?: defaultTemplateId(info.kind),
+                    onPick = { templateId ->
+                        saveCardTemplate(
+                            context, surfaceKey, key, templateId,
+                        )
+                        customVersion++
+                        templateVersion++
+                        templateLibraryKey = null
+                    },
+                    preview = { templateId ->
+                        val preview = customizePreview
+                        if (preview != null) {
+                            preview(item, templateId)
+                        } else if (info.kind == "section") {
+                            SectionTemplateShell(templateId = templateId) {
+                                cellContent(item)
+                            }
+                        } else {
+                            cellContent(item)
+                        }
+                    },
+                )
+            }
+        }
+        if (showAddLibrary) {
+            TemplateLibraryHost(
+                kind = cardKind,
+                onDismiss = { showAddLibrary = false },
+                onPick = { templateId ->
+                    val card = AddedCard(
+                        id = java.util.UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        name = "Thẻ mới",
+                        iconKey = cardIconKeysForKind(cardKind)
+                            .firstOrNull(),
+                        entityId = "",
+                    )
+                    addAddedCard(context, surfaceKey, card)
+                    customVersion++
+                    PageEditState.bumpAdded()
+                    showAddLibrary = false
+                    editAddedId = card.id
+                },
+                preview = { templateId ->
+                    AddedCardTile(
+                        card = AddedCard(
+                            id = "sample",
+                            templateId = templateId,
+                            name = "Thẻ mẫu",
+                            iconKey = cardIconKeysForKind(cardKind)
+                                .firstOrNull(),
+                            entityId = "",
+                        ),
+                        stateText = "Chưa gắn entity",
+                        isOn = false,
+                        onToggle = null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+            )
+        }
+        deleteKey?.let { key ->
+            CardDeleteConfirm(
+                onDismiss = { deleteKey = null },
+                onConfirm = {
+                    hideCard(context, surfaceKey, key)
+                    customVersion++
+                },
+            )
+        }
+        menuAddedId?.let { addedId ->
+            CardEditMenu(
+                anchor = menuAddedAnchor,
+                onDismiss = { menuAddedId = null },
+                onEdit = { editAddedId = addedId },
+                onAdd = { showAddLibrary = true },
+                onPageEdit = { PageEditState.enterSurface(surfaceKey) },
+                onDelete = { deleteAddedId = addedId },
+            )
+        }
+        editAddedId?.let { addedId ->
+            val card = addedCards.firstOrNull { it.id == addedId }
+            if (card != null) {
+                CardEditSheetHost(
+                    title = "Sửa thẻ đã thêm",
+                    initialName = card.name,
+                    initialIconKey = card.iconKeyOrEmpty,
+                    fields = listOf(
+                        CardEditField(
+                            key = "main",
+                            label = "Entity ID",
+                            entityId = card.entityIdOrEmpty,
+                            valueText = addedCardStateText?.invoke(card)
+                                ?: card.entityIdOrEmpty
+                                    .ifBlank { "Chưa gắn" },
+                        ),
+                    ),
+                    iconKeys = cardIconKeysForKind(cardKind),
+                    onDismiss = { editAddedId = null },
+                    onSave = { name, iconKey, bindings ->
+                        updateAddedCard(
+                            context, surfaceKey,
+                            card.copy(
+                                name = name.trim().ifEmpty { card.name },
+                                iconKey = iconKey.trim()
+                                    .ifEmpty { card.iconKeyOrEmpty },
+                                entityId = bindings["main"]?.trim() ?: "",
+                            ),
+                        )
+                        customVersion++
+                        PageEditState.bumpAdded()
+                        editAddedId = null
+                    },
+                    onDelete = {
+                        removeAddedCard(context, surfaceKey, card.id)
+                        customVersion++
+                        PageEditState.bumpAdded()
+                        editAddedId = null
+                    },
+                )
+            }
+        }
+        deleteAddedId?.let { addedId ->
+            CardDeleteConfirm(
+                onDismiss = { deleteAddedId = null },
+                onConfirm = {
+                    removeAddedCard(context, surfaceKey, addedId)
+                    customVersion++
+                    PageEditState.bumpAdded()
+                },
+            )
         }
     }
 }
@@ -682,12 +1208,15 @@ private fun DragCardSlot(
     settleSeq: Int,
     onSettleDone: () -> Unit,
     isRowTallest: Boolean,
+    // Lan do that dau tien cua luoi co uoc luong: snap ve dich that
+    // thay vi spring tu uoc luong (xem initialSnap o DragCardGrid).
+    snapToTarget: Boolean = false,
     onNaturalHeight: (Int) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var snapped by remember { mutableStateOf(false) }
     LaunchedEffect(target) {
-        if (!snapped) {
+        if (!snapped || snapToTarget) {
             // Frame dau chua do xong (rong/cao 0): cho dich that
             // roi snap, khong animate tu 0 luc mo trang.
             if (target.width > 0f && target.height > 0f) {

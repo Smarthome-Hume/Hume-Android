@@ -274,14 +274,25 @@ fun MeScreen(
             ),
             surfaceKey = "me_sections",
             keyOf = { it },
+            // Cong voi gap 8dp cua Spacer header = 16dp duoi pill title.
+            modifier = Modifier.padding(top = M3ETokens.Spacing.Sm),
             defaultColumns = 1,
             maxDensityCap = 1,
-            spacing = 0.dp,
+            // Nhip chuan M3E: khe section->section 16dp (Spacing.Lg)
+            // deu nhau, tieu de muc->the 12dp (Spacing.Md). Truoc day
+            // spacing luoi 0 + top padding lech tung the (12/16/18/20)
+            // lam cac the day khit khong deu.
+            spacing = M3ETokens.Spacing.Lg,
             handleHeight = 72.dp,
+            // Menu an giu yen 2s DU 5 muc o dai tieu de tren cung
+            // (handleHeight) cho MOI the muc + mau vo section
+            // (truoc day Ho so khong co menu nao).
+            templateKindOf = { "section" },
+            customizeInfo = { section -> meCustomizeInfo(section) },
         ) { section ->
             when (section) {
                 "avatar" -> {
-            Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+            Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
 
             Box(Modifier.riseEntrance(420)) {
                 MeAvatarCard(
@@ -296,11 +307,11 @@ fun MeScreen(
             }
                 }
                 "ai" -> {
-            Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+            Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
             Box(Modifier.riseEntrance(640)) { AiSettingsCard(vm = vm) }
                 }
                 "camera" -> {
-            Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+            Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
             Box(Modifier.riseEntrance(680)) { FrigateRemoteCard(vm = vm) }
                 }
                 "rooms" -> {
@@ -309,7 +320,7 @@ fun MeScreen(
             // Delay 700/710 de stagger entrance don dieu theo thu tu moi
             // (iOS block 4b khong co riseIn; Android giu riseEntrance).
             if (roomStore != null) {
-                Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) }
+                Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
                 Box(Modifier.riseEntrance(710)) {
                     RoomManagementCard(onOpen = { showRoomManagement = true })
                 }
@@ -331,7 +342,6 @@ fun MeScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(cs.surfaceContainerHighest)
                     .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
@@ -352,7 +362,6 @@ fun MeScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(cs.surfaceContainerHighest)
                     .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
@@ -393,13 +402,11 @@ fun MeScreen(
                 "wallpaper" -> {
             // Card 8 iOS: hinh nen (thu vien anh), sau mau tuy chinh,
             // truoc font chu.
-            Box(Modifier.padding(top = 12.dp)) {
-                WallpaperCard(onPick = { launchWallpaperPicker() })
-            }
+            WallpaperCard(onPick = { launchWallpaperPicker() })
                 }
                 "font" -> {
             // Card 3: font chu (Google Fonts) — chon de tai ve va ap dung (2026-09-30)
-            Box(Modifier.riseEntrance(0).padding(top = 12.dp)) {
+            Box(Modifier.riseEntrance(0)) {
                 FontCard(
                     current = vm.fontFamily.collectAsState().value,
                     onOpen = { showFontSheet = true },
@@ -408,13 +415,6 @@ fun MeScreen(
                 }
             }
         }
-        // v118: the lon them tu title trang + hang +/Xong che do sua.
-        com.smarthome.hume.core.ui.components.AddedSectionCards(
-            surface = "me_sections",
-            stateText = { card ->
-                card.entityId.orEmpty().ifBlank { "Chưa gắn entity" }
-            },
-        )
         // (GAP-31) Footer phien ban — port iOS M3EMeView.swift:239
         // "Hume v<version> (<build>)", labelSmall, can giua, padding top 8
         // (iOS block 10, cuoi trang sau Font chu).
@@ -426,7 +426,7 @@ fun MeScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = M3ETokens.Spacing.Lg),
         )
     }
 
@@ -581,11 +581,13 @@ fun MeScreen(
 // ---------- hinh nen ----------
 
 /**
- * The hinh nen: tieu de + mo ta, segment Chung/Sang/Toi, nut Go
- * (chi khi da co hinh nen) + pill Chon anh. Chung = mot anh dung
- * ca sang va toi; Sang/Toi = anh rieng tung che do (user chot
- * 01/01/2027, khong hinh nen tung trang). Che do + anh persist
- * trong WallpaperStore, root ap ngay.
+ * The hinh nen (iOS v120 MeWallpaperCard): icon + tieu de, Go (chi
+ * khi che do dang chon da co anh, go dung che do do) + pill Chon
+ * anh cao toi thieu 44, segment Sang/Toi/Chung, dong trang thai
+ * da/chua dat. Chung = mot anh dung ca sang va toi; Sang/Toi = anh
+ * rieng tung che do (user chot 01/01/2027, khong hinh nen tung
+ * trang). Che do + anh + palette hai hoa persist trong
+ * WallpaperStore, root/theme ap ngay.
  */
 @Composable
 private fun WallpaperCard(onPick: () -> Unit) {
@@ -598,49 +600,55 @@ private fun WallpaperCard(onPick: () -> Unit) {
     }
     val wallpaper by com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state.collectAsState()
     val modes = listOf(
-        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON,
         com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT,
         com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK,
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON,
     )
+    val modeTitle = when (wallpaper.mode) {
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT -> "sáng"
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK -> "tối"
+        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON ->
+            "chung sáng và tối"
+    }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(
+                horizontal = M3ETokens.Spacing.Lg,
+                vertical = M3ETokens.Spacing.Md,
+            ),
+        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Hình nền",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    when (wallpaper.mode) {
-                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON ->
-                            "Một ảnh dùng chung cho cả sáng và tối."
-                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT ->
-                            "Ảnh riêng cho chế độ sáng."
-                        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK ->
-                            "Ảnh riêng cho chế độ tối."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            if (wallpaper.hasAny) {
+            MsIcon(
+                Ms.photo_library,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(M3ETokens.Spacing.Md))
+            Text(
+                "Hình nền",
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (wallpaper.hasForMode(wallpaper.mode)) {
                 Box(
                     Modifier
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                         .pressMorph(pressedScale = 0.88f) {
                             haptic()
                             scope.launch {
-                                com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reset(context)
+                                com.smarthome.hume.core.ui.wallpaper
+                                    .WallpaperStore
+                                    .reset(context, wallpaper.mode)
                             }
                         }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -654,10 +662,11 @@ private fun WallpaperCard(onPick: () -> Unit) {
             }
             Box(
                 Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                     .background(cs.primaryContainer)
                     .pressMorph(pressedScale = 0.94f) { haptic(); onPick() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -669,15 +678,22 @@ private fun WallpaperCard(onPick: () -> Unit) {
             }
         }
         EsubGroup(
-            items = listOf("Chung", "Sáng", "Tối"),
+            items = listOf("Sáng", "Tối", "Chung"),
             selectedIndex = modes.indexOf(wallpaper.mode),
             onSelect = { index ->
                 com.smarthome.hume.core.ui.wallpaper.WallpaperStore
                     .setMode(context, modes[index])
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            if (wallpaper.hasForMode(wallpaper.mode)) {
+                "Đã đặt cho $modeTitle"
+            } else {
+                "Chưa đặt cho $modeTitle"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
         )
     }
 }
@@ -694,7 +710,7 @@ private fun FontCard(current: String, onOpen: () -> Unit) {
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .pressMorph(pressedScale = 0.97f, onClick = onOpen)
-            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = 10.dp), // iOS MeFontCard padding 16/10
+            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -993,7 +1009,6 @@ private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
@@ -1284,7 +1299,7 @@ private fun SeedRow(selected: M3ESeed?, dark: Boolean, onSelect: (M3ESeed) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
     ) {
         M3ESeed.entries.chunked(5).forEach { rowSeeds ->
             Row(
@@ -1426,4 +1441,26 @@ private fun RoomManagementCard(onOpen: () -> Unit) {
             )
         }
     }
+}
+
+/** Thong tin sua the muc Ho so (iOS M3EMeView customizeInfo). */
+private fun meCustomizeInfo(
+    section: String,
+): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
+    val (name, iconKey) = when (section) {
+        "avatar" -> "Ảnh đại diện" to "house"
+        "ai" -> "Trí tuệ nhân tạo" to "sparkles"
+        "camera" -> "Camera" to "house"
+        "rooms" -> "Phòng & thiết bị" to "house"
+        "theme" -> "Chế độ hiển thị" to "sun"
+        "seed" -> "Màu chủ đạo" to "sun"
+        "custom" -> "Màu tùy chỉnh" to "sun"
+        "wallpaper" -> "Hình nền" to "house"
+        "font" -> "Font chữ" to "house"
+        else -> section to "house"
+    }
+    return com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+        name = name, iconKey = iconKey, kind = "section",
+        note = "Thẻ cài đặt của app — nội dung sửa trực tiếp trong thẻ, không gắn entity Home Assistant.",
+    )
 }

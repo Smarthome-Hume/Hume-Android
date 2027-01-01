@@ -54,8 +54,21 @@ data class WallpaperState(
     val light: File? = null,
     val dark: File? = null,
     val version: Int = 0,
+    /** Palette hai hoa theo tung anh (iOS v120 muc 8). */
+    val paletteCommon: WallpaperPalette? = null,
+    val paletteLight: WallpaperPalette? = null,
+    val paletteDark: WallpaperPalette? = null,
 ) {
     val hasAny: Boolean get() = common != null || light != null || dark != null
+
+    /** Da dat anh cho rieng che do nay chua (the Ho so, iOS
+     * hasGlobalWallpaper(mode:)). Chung tinh ca anh cu
+     * wp_light/wp_dark cua ban truoc. */
+    fun hasForMode(mode: WallpaperMode): Boolean = when (mode) {
+        WallpaperMode.COMMON -> hasAny
+        WallpaperMode.LIGHT -> light != null
+        WallpaperMode.DARK -> dark != null
+    }
 
     /** Anh ap cho theme hien tai theo che do da chon. */
     fun fileForTheme(darkTheme: Boolean): File? = when (mode) {
@@ -66,6 +79,24 @@ data class WallpaperState(
         WallpaperMode.LIGHT -> if (darkTheme) null else light
         WallpaperMode.DARK -> if (darkTheme) dark else null
     }
+
+    /**
+     * Palette hieu luc cho theme hien tai: chi khi anh cua dung che
+     * do dang hien (khong muon anh/palette che do con lai, nhu iOS).
+     * Chung dung chung mot palette cho ca sang/toi, bang token suy
+     * rieng theo dark/light o theme.
+     */
+    fun paletteForTheme(darkTheme: Boolean): WallpaperPalette? =
+        if (fileForTheme(darkTheme) == null) {
+            null
+        } else {
+            when (mode) {
+                WallpaperMode.COMMON ->
+                    paletteCommon ?: paletteLight ?: paletteDark
+                WallpaperMode.LIGHT -> paletteLight
+                WallpaperMode.DARK -> paletteDark
+            }
+        }
 }
 
 object WallpaperStore {
@@ -94,17 +125,84 @@ object WallpaperStore {
             )
         }.getOrDefault(WallpaperMode.COMMON)
 
-    /** Nap trang thai tu dia (goi khi root / the Ho so mo). */
-    fun reload(context: Context) {
-        val mode = savedMode(context)
+    // Palette luu kem anh trong SharedPreferences (seed RGB +
+    // luminance) de khoi trich lai moi lan mo app; anh ban cu chua
+    // co palette thi trich mot lan luc reload roi luu lai.
+    private fun paletteKey(mode: WallpaperMode) =
+        "palette_" + mode.name.lowercase()
+
+    private fun savedPalette(
+        context: Context,
+        mode: WallpaperMode,
+    ): WallpaperPalette? {
+        val raw = prefs(context).getString(paletteKey(mode), null)
+            ?: return null
+        val parts = raw.split(",").mapNotNull { it.toDoubleOrNull() }
+        if (parts.size != 4) return null
+        return WallpaperPalette(parts[0], parts[1], parts[2], parts[3])
+    }
+
+    private fun savePalette(
+        context: Context,
+        mode: WallpaperMode,
+        palette: WallpaperPalette?,
+    ) {
+        val editor = prefs(context).edit()
+        if (palette == null) {
+            editor.remove(paletteKey(mode))
+        } else {
+            editor.putString(
+                paletteKey(mode),
+                listOf(
+                    palette.seedRed, palette.seedGreen,
+                    palette.seedBlue, palette.luminance,
+                ).joinToString(","),
+            )
+        }
+        editor.apply()
+    }
+
+    /** Palette cua mot che do: lay ban luu san, thieu thi trich tu
+     * file anh (nang cap ban cu) roi luu lai. */
+    private fun paletteFor(
+        context: Context,
+        mode: WallpaperMode,
+        file: File?,
+    ): WallpaperPalette? {
+        if (file == null) return null
+        savedPalette(context, mode)?.let { return it }
+        val extracted = extractWallpaperPalette(file)
+        if (extracted != null) savePalette(context, mode, extracted)
+        return extracted
+    }
+
+    private fun stateFromDisk(
+        context: Context,
+        mode: WallpaperMode,
+        version: Int,
+    ): WallpaperState {
         val common = fileFor(context, WallpaperMode.COMMON).takeIf { it.exists() }
         val light = fileFor(context, WallpaperMode.LIGHT).takeIf { it.exists() }
         val dark = fileFor(context, WallpaperMode.DARK).takeIf { it.exists() }
+        return WallpaperState(
+            mode = mode,
+            common = common,
+            light = light,
+            dark = dark,
+            version = version,
+            paletteCommon = paletteFor(context, WallpaperMode.COMMON, common),
+            paletteLight = paletteFor(context, WallpaperMode.LIGHT, light),
+            paletteDark = paletteFor(context, WallpaperMode.DARK, dark),
+        )
+    }
+
+    /** Nap trang thai tu dia (goi khi root / the Ho so mo). */
+    fun reload(context: Context) {
+        val mode = savedMode(context)
         val cur = _state.value
-        if (cur.mode != mode || cur.common != common ||
-            cur.light != light || cur.dark != dark
-        ) {
-            _state.value = WallpaperState(mode, common, light, dark, cur.version + 1)
+        val next = stateFromDisk(context, mode, cur.version)
+        if (next.copy(version = cur.version) != cur) {
+            _state.value = next.copy(version = cur.version + 1)
         }
     }
 
@@ -137,22 +235,17 @@ object WallpaperStore {
                 ?: return@withContext Result.failure(
                     IllegalStateException("Không đọc được ảnh đã chọn"),
                 )
+            // Palette hai hoa trich tu chinh bitmap sap luu (iOS
+            // v120 muc 8), luu kem de theme/scrim ap ngay.
+            val palette = extractWallpaperPalette(bitmap)
             FileOutputStream(fileFor(context, mode)).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
             bitmap.recycle()
             prefs(context).edit().putString("mode", mode.name).apply()
+            savePalette(context, mode, palette)
             val cur = _state.value
-            _state.value = WallpaperState(
-                mode = mode,
-                common = fileFor(context, WallpaperMode.COMMON)
-                    .takeIf { it.exists() },
-                light = fileFor(context, WallpaperMode.LIGHT)
-                    .takeIf { it.exists() },
-                dark = fileFor(context, WallpaperMode.DARK)
-                    .takeIf { it.exists() },
-                version = cur.version + 1,
-            )
+            _state.value = stateFromDisk(context, mode, cur.version + 1)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.w("WallpaperStore", "setImage failed", e)
@@ -164,14 +257,35 @@ object WallpaperStore {
     suspend fun setImageBoth(context: Context, source: Uri): Result<Unit> =
         setImage(context, source, WallpaperMode.COMMON)
 
-    /** Go hinh nen: xoa moi anh, giu che do, ve nen trang/den thuan. */
-    suspend fun reset(context: Context): Unit = withContext(Dispatchers.IO) {
-        WallpaperMode.entries.forEach { fileFor(context, it).delete() }
-        _state.value = WallpaperState(
-            mode = savedMode(context),
-            version = _state.value.version + 1,
+    /**
+     * Go hinh nen theo che do (iOS reset(mode:)): Sang/Toi chi xoa
+     * anh + palette cua dung che do do, che do con lai giu nguyen;
+     * Chung xoa anh chung va ca anh cu wp_light/wp_dark (anh chung
+     * cua ban truoc) de ve nen trang/den thuan. Giu che do da chon.
+     */
+    suspend fun reset(
+        context: Context,
+        mode: WallpaperMode,
+    ): Unit = withContext(Dispatchers.IO) {
+        val targets = if (mode == WallpaperMode.COMMON) {
+            WallpaperMode.entries
+        } else {
+            listOf(mode)
+        }
+        targets.forEach {
+            fileFor(context, it).delete()
+            savePalette(context, it, null)
+        }
+        _state.value = stateFromDisk(
+            context,
+            savedMode(context),
+            _state.value.version + 1,
         )
     }
+
+    /** Tuong thich call site cu: go het hinh nen. */
+    suspend fun reset(context: Context): Unit =
+        reset(context, WallpaperMode.COMMON)
 
     /** Decode co sample + xoay theo EXIF (anh chup doc tu thu vien). */
     private fun decodeDownsampled(context: Context, source: Uri, maxDimension: Int): Bitmap? {
@@ -214,7 +328,9 @@ object WallpaperStore {
 /**
  * Nen trang o root: anh theo che do Chung/Sang/Toi da chon (Chung =
  * mot anh ca hai theme), khong co anh thi nen trang/den thuan.
- * Phu den 0.08 tren anh (iOS overlay). Ve o lop day duoi noi dung
+ * Tren anh: scrim tu chinh theo do sang anh (dark den/light trang,
+ * 0,18...0,55) + tint seed 7% cho lop kinh (iOS v120 muc 8); chua
+ * co palette thi phu den 0.08 nhu cu. Ve o lop day duoi noi dung
  * cac tab, chung moi trang.
  */
 @Composable
@@ -241,11 +357,25 @@ fun WallpaperBackground(darkTheme: Boolean, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.08f)),
-            )
+            val palette = state.paletteForTheme(darkTheme)
+            if (palette != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(palette.scrimColor(darkTheme)),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(palette.glassTint),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.08f)),
+                )
+            }
         }
     }
 }

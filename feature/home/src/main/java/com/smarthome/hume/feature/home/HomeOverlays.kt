@@ -52,6 +52,7 @@ import com.smarthome.hume.core.ui.components.CardDeleteBadge
 import com.smarthome.hume.core.ui.components.PageEditHeader
 import com.smarthome.hume.core.ui.components.cardKindForEntity
 import com.smarthome.hume.core.ui.components.defaultTemplateId
+import com.smarthome.hume.core.ui.components.longPress2s
 import com.smarthome.hume.core.ui.components.hideCard
 import com.smarthome.hume.core.ui.components.removeAddedCard
 import com.smarthome.hume.core.ui.components.saveCardTemplate
@@ -362,11 +363,10 @@ fun LightsSheet(
                                 // doi phai 8 khoi mep cong sheet.
                                 // An giu title -> che do sua trang muc
                                 // den (title dem dong, khong doi ten).
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onLongPress = { editMode = true },
-                                    )
-                                }
+                                // Title muc: giu yen 2s (iOS v121).
+                                .longPress2s(
+                                    onLongPress = { editMode = true },
+                                )
                                 .padding(top = 10.dp, start = 8.dp)
                                 .padding(horizontal = 20.dp),
                         ) {

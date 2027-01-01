@@ -74,8 +74,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.ClimateUi
@@ -97,6 +99,7 @@ import com.smarthome.hume.core.ui.components.cardKindForEntity
 import com.smarthome.hume.core.ui.components.defaultTemplateId
 import com.smarthome.hume.core.ui.components.isCompactTemplate
 import com.smarthome.hume.core.ui.components.isMinimalTemplate
+import com.smarthome.hume.core.ui.components.templateLayout
 import com.smarthome.hume.core.ui.components.knownEntityIds
 import com.smarthome.hume.core.ui.components.knownEntityIdsForKind
 import com.smarthome.hume.core.ui.components.saveCardTemplate
@@ -257,7 +260,10 @@ fun RoomGrid(
     val overrides = remember(v, rooms) {
         rooms.associate { it.key to cardOverrideOf(context, HOME_ROOMS_SURFACE, it.key) }
     }
-    val added = remember(v) { addedCardsOf(context, HOME_ROOMS_SURFACE) }
+    val added = remember(
+        v,
+        com.smarthome.hume.core.ui.components.PageEditState.addedVersion,
+    ) { addedCardsOf(context, HOME_ROOMS_SURFACE) }
     val items = buildList {
         rooms.filter { overrides[it.key]?.hidden != true }
             .forEach { add(RoomGridItem(it.key, it, null)) }
@@ -850,6 +856,51 @@ private fun RoomCard(
             // Mau gon/toi gian ep ti le thanh phan xuong cap trung/hep
             // bat ke mat do hang (iOS tier: compact=.medium disc 36,
             // minimal=.narrow disc 32 so voi chuan 48).
+            // Mau cau truc v120/v121 (light row/ring/column, device
+            // row/meter/sentence, climate dial/stepper/compare/
+            // sentence, camera viewfinder/row/badge, sensor hero/
+            // row/timeline, minimal moi chung): render qua
+            // AddedCardTile — cung duong voi preview thu vien va the
+            // them, preview = ap that. standard giu DeviceRow cu;
+            // the mo rong (expandedContent) giu duong cu de khong
+            // mat noi dung mo rong.
+            val deviceLayout = templateId.templateLayout()
+            if (deviceLayout != null && deviceLayout != "standard" &&
+                expandedContent == null
+            ) {
+                val powerText = d.powerW?.takeIf { d.isOn && it > 0 }
+                    ?.let { w ->
+                        if (w >= 1000) "%.1f kW".format(w / 1000)
+                        else "%.0f W".format(w)
+                    }
+                AddedCardTile(
+                    card = AddedCard(
+                        id = d.entityId,
+                        templateId = templateId ?: "",
+                        name = d.label,
+                        iconKey = d.iconKey,
+                        entityId = d.entityId,
+                    ),
+                    stateText = buildString {
+                        append(
+                            when {
+                                contactOpen == true -> "Đang mở"
+                                contactOpen == false -> "Đang đóng"
+                                d.isOn -> "Đang bật"
+                                else -> "Đang tắt"
+                            },
+                        )
+                        if (powerText != null) append(" · $powerText")
+                        if (!roomLabel.isNullOrBlank()) {
+                            append(" · $roomLabel")
+                        }
+                    },
+                    isOn = d.isOn,
+                    onToggle = if (contactOpen == null) onToggle else null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                return@BoxWithConstraints
+            }
             val s = (maxWidth / 176.dp).coerceIn(0.55f, 1f)
                 .let {
                     when {
@@ -858,6 +909,278 @@ private fun RoomCard(
                         else -> it
                     }
                 }
+            // Mau phong v120/v121 (5 mau cau truc): row/tempHero/
+            // attention/minimal render rieng nhu iOS HomeRooms
+            // templateContent, preview thu vien = the that nay.
+            // standard (va id la) di duong cu ben duoi. Thanh phan
+            // scale theo s (nguyen tac tu resize user 18:31).
+            val roomLayout = templateId.templateLayout()
+            if (roomLayout in setOf(
+                    "row", "tempHero", "attention", "minimal",
+                )
+            ) {
+                val nameColor = if (room.lightOn) {
+                    cs.onPrimaryContainer
+                } else {
+                    cs.onSurface
+                }
+                val subColor = if (room.lightOn) {
+                    cs.onPrimaryContainer.copy(alpha = 0.75f)
+                } else {
+                    cs.onSurfaceVariant
+                }
+                val metaText = buildString {
+                    append("${room.deviceCount} thiết bị")
+                    append(" · ${room.devicesOn} bật")
+                    if (room.roomPowerW > 0) {
+                        append(" · " + formatRoomPowerText(room.roomPowerW))
+                    }
+                }
+                @Composable
+                fun roomDisc(discDp: Float, glyphDp: Float) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(discDp.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (room.lightOn) cs.primary
+                                else cs.surfaceContainer,
+                            )
+                            .pressMorph(pressedScale = 0.85f) {
+                                lastLightTapMs =
+                                    SystemClock.uptimeMillis()
+                                haptic()
+                                onToggleLight()
+                            },
+                    ) {
+                        MsIcon(
+                            M3EIcons.room(room.iconKey), null,
+                            tint = if (room.lightOn) cs.onPrimary
+                            else cs.onSurfaceVariant,
+                            modifier = Modifier.size(glyphDp.dp),
+                        )
+                    }
+                }
+                @Composable
+                fun roomName(sizeSp: Float, center: Boolean = false) {
+                    com.smarthome.hume.core.ui.components.MarqueeText(
+                        text = room.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = sizeSp.sp,
+                            lineHeight = (sizeSp * 1.219f).sp,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = nameColor,
+                        modifier = if (center) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+                @Composable
+                fun roomMeta(sizeSp: Float = 11f) {
+                    Text(
+                        metaText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = sizeSp.sp,
+                            lineHeight = (sizeSp * 1.219f).sp,
+                            fontFeatureSettings = "",
+                        ),
+                        fontWeight = FontWeight.Medium,
+                        color = subColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when (roomLayout) {
+                    "row" -> Row(
+                        modifier = Modifier.padding(
+                            horizontal = (12f * s).dp,
+                            vertical = (12f * s).dp,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            (10f * s).dp,
+                        ),
+                    ) {
+                        roomDisc(
+                            if (maxWidth < 110.dp) 34f else 42f * s,
+                            if (maxWidth < 110.dp) 18f else 21f * s,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            roomName(if (maxWidth < 110.dp) 12f else 14f * s)
+                            roomMeta(11f)
+                        }
+                        room.tempC?.let { t ->
+                            NumberFlowText(
+                                value = t,
+                                format = { "%.0f°".format(Locale.US, it) },
+                                style = MaterialTheme.typography
+                                    .headlineMedium.copy(
+                                        fontSize = (if (maxWidth < 110.dp) {
+                                            19f
+                                        } else {
+                                            24f * s
+                                        }).sp,
+                                        lineHeight = TextUnit.Unspecified,
+                                        fontFeatureSettings = "",
+                                    ),
+                                fontWeight = FontWeight.Light,
+                                color = nameColor,
+                            )
+                        }
+                    }
+                    "tempHero" -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = (12f * s).dp,
+                                vertical = (14f * s).dp,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            roomDisc(34f * s, 18f * s)
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (room.lightOn) cs.primary
+                                        else cs.onSurfaceVariant
+                                            .copy(alpha = 0.45f),
+                                    ),
+                            )
+                        }
+                        val t = room.tempC
+                        if (t != null) {
+                            NumberFlowText(
+                                value = t,
+                                format = { "%.1f°".format(Locale.US, it) },
+                                style = MaterialTheme.typography
+                                    .displaySmall.copy(
+                                        fontSize = (if (maxWidth < 110.dp) {
+                                            34f
+                                        } else {
+                                            46f * s
+                                        }).sp,
+                                        lineHeight = TextUnit.Unspecified,
+                                        fontFeatureSettings = "",
+                                    ),
+                                fontWeight = FontWeight.Light,
+                                color = nameColor,
+                            )
+                        } else {
+                            Text(
+                                "Không rõ",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = subColor,
+                            )
+                        }
+                        roomName(14f * s, center = true)
+                        roomMeta(12f)
+                    }
+                    "attention" -> Column(
+                        modifier = Modifier.padding(
+                            horizontal = (14f * s).dp,
+                            vertical = (14f * s).dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            roomDisc(40f * s, 20f * s)
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier
+                                    .size((38f * s).dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (room.lightOn) cs.primary
+                                        else cs.surfaceContainer,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${room.devicesOn}",
+                                    style = MaterialTheme.typography
+                                        .titleMedium.copy(
+                                            fontSize = (18f * s).sp,
+                                        ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (room.lightOn) cs.onPrimary
+                                    else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        roomName(17f * s)
+                        Text(
+                            if (room.lightOn) {
+                                "Đang có ${room.devicesOn} thiết bị bật"
+                            } else {
+                                "Ổn · không thiết bị nào bật"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        room.tempC?.let { t ->
+                            Text(
+                                "%.1f° · %s".format(Locale.US, t, metaText),
+                                style = MaterialTheme.typography.bodySmall
+                                    .copy(fontSize = 11.sp),
+                                fontWeight = FontWeight.Medium,
+                                color = subColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    else -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = (10f * s).dp,
+                                vertical = (14f * s).dp,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        roomDisc(
+                            if (maxWidth < 110.dp) 46f else 58f * s,
+                            if (maxWidth < 110.dp) 24f else 29f * s,
+                        )
+                        roomName(
+                            if (maxWidth < 110.dp) 12f else 14f * s,
+                            center = true,
+                        )
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (room.lightOn) cs.primary
+                                    else cs.onSurfaceVariant
+                                        .copy(alpha = 0.45f),
+                                ),
+                        )
+                    }
+                }
+                return@BoxWithConstraints
+            }
             Column(
                 Modifier.padding(
                     horizontal = (16f * s).dp,
@@ -1194,6 +1517,17 @@ fun RoomSheet(
     var devicesEditMode by remember { mutableStateOf(false) }
     // v118 muc 7: form sua nhiet do/do am ngay trong sheet phong.
     var showRoomEdit by remember { mutableStateOf(false) }
+    // Menu an giu yen 2s cho tile nhiet/am + the dieu hoa (truoc day
+    // tile mo thang form, dieu hoa khong co menu). Neo rect de menu
+    // hien tren sheet, cung tang compose trong ModalBottomSheet.
+    var envMenuAnchor by remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
+    var climateMenuAnchor by remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
+    var showRoomLibrary by remember { mutableStateOf(false) }
+    var deleteClimate by remember { mutableStateOf(false) }
     val customV = customVersion
     val roomOverride = remember(customV, room.key) {
         cardOverrideOf(context, HOME_ROOMS_SURFACE, room.key)
@@ -1314,6 +1648,41 @@ fun RoomSheet(
     // Khoang trong duoi noi dung cuoi = Spacer 24dp cuoi list (giu
     // nguyen, nam trong khoang 16-24dp user chap nhan) + margin day 8dp.
     val maxCardH = screenH - topGap - sheetMargin
+    // Dai header co dinh KHONG co chieu cao co dinh: title 24sp khong
+    // ghim fontScale (chi sub ghim 1f) va ten dai/font lon thi title
+    // xuong 2 dong — header that cao hon inset cung 93dp thi title+sub
+    // de len tile nhiet do/do am (anh user 03:11 02/01). Do header
+    // that: chi khi vuot 81dp (= 93 - khe 12) moi ghi state va noi
+    // inset/fade theo header + 12dp; font chuan header ~77,6dp nen
+    // inset giu nguyen 93dp, khong them recompose luc mo sheet.
+    val sheetDensity = LocalDensity.current
+    var headerOverflowPx by remember { mutableIntStateOf(0) }
+    val headerInset = if (headerOverflowPx > 0) {
+        with(sheetDensity) { headerOverflowPx.toDp() } + 12.dp
+    } else {
+        93.dp
+    }
+    // Uoc luong cao the compact theo BE RONG THAT cua o 2/dong trong
+    // sheet (man - margin 2*8 - padding 2*20 - khe 12, chia 2; S26U
+    // 384dp -> o 158dp, scale 158/176 = 0,90) va cong thuc cell
+    // compact o DeviceRow (padV/disc/ten/trang thai scale theo o,
+    // chu nhan fontScale). Uoc luong cu 109dp la cao o the chuan
+    // 176dp (scale 1) — thua ~11,5dp/hang so voi the that ~97,5dp,
+    // luoi spring co lai giua animation mo sheet (khung user 03:11).
+    val estCardW = (LocalConfiguration.current.screenWidthDp.dp -
+        sheetMargin * 2 - M3ETokens.Spacing.Xl * 2 - 12.dp) / 2
+    val estScale = (estCardW / 176.dp).coerceIn(0.55f, 1f)
+    val estCardH = run {
+        val s = estScale
+        val fs = sheetDensity.fontScale
+        val padV = (13f * s).coerceAtLeast(7f)
+        val disc = (38f * s).coerceAtLeast(26f)
+        val nameTop = (10f * s).coerceAtLeast(6f)
+        val nameLH = (14f * s).coerceAtLeast(11f) * 1.219f * fs
+        val statusTop = (3f * s).coerceAtLeast(2f)
+        val statusLH = (12f * s).coerceAtLeast(10f) * 1.219f * fs
+        (padV * 2 + disc + nameTop + nameLH + statusTop + statusLH).dp
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1356,18 +1725,27 @@ fun RoomSheet(
                         .fillMaxWidth()
                         .heightIn(max = maxCardH)
                         .padding(horizontal = M3ETokens.Spacing.Xl),
-                    // (N-07) Top inset 93dp (= dai header 25 GrabHandle +
-                    // 56 header + 12 gap) de tile dau tien bat dau duoi
-                    // header co dinh (iOS HomeRooms.swift:355).
+                    // (N-07) Top inset = dai header co dinh + khe 12dp
+                    // (mac dinh 93dp = 25 GrabHandle + 56 header + 12;
+                    // header do that cao hon thi inset noi theo —
+                    // xem headerInset o tren) de tile dau tien bat dau
+                    // duoi header (iOS HomeRooms.swift:355).
                     // Bottom trong the = 0dp: noi dung cuoi cach day the
                     // 24dp nho item Spacer cuoi list.
-                    contentPadding = PaddingValues(top = 93.dp, bottom = 0.dp),
+                    contentPadding = PaddingValues(top = headerInset, bottom = 0.dp),
                     // (2026-11-18) Giam 6dp: khe doc giua cac the con 12->6dp (user 10:14).
                     verticalArrangement = Arrangement.spacedBy(M3ETokens.RoomSheet.CardGap),
                 ) {
                 // 2 tile nhiet do / do am (.shenv .tile: khong press morph)
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
+                        Box(
+                            Modifier.weight(1f)
+                                .com.smarthome.hume.core.ui.components
+                                    .cardLongPressMenu { rect ->
+                                        envMenuAnchor = rect
+                                    },
+                        ) {
                         EnvTile(
                             icon = Icons.Outlined.Thermostat, label = "Nhiệt độ",
                             // Dot 2B: so EnvTile NumberFlow (format giu
@@ -1376,9 +1754,16 @@ fun RoomSheet(
                             format = { "%.1f°".format(Locale.US, it) },
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
-                            onLongPress = { showRoomEdit = true },
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        }
+                        Box(
+                            Modifier.weight(1f)
+                                .com.smarthome.hume.core.ui.components
+                                    .cardLongPressMenu { rect ->
+                                        envMenuAnchor = rect
+                                    },
+                        ) {
                         EnvTile(
                             icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
                             value = effRoom.humidityPct,
@@ -1386,19 +1771,29 @@ fun RoomSheet(
                             // A16 (iOS v94): icon do am theo primary nhu nhiet do.
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
-                            onLongPress = { showRoomEdit = true },
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        }
                     }
                 }
                 // Dieu hoa (da ap rebind tu form sua the phong)
-                effClimate?.let { c ->
+                effClimate?.takeIf {
+                    deviceOverrides[it.entityId]?.hidden != true
+                }?.let { c ->
                     item {
-                        ClimateCard(
-                            c, onClimateTemp, onHvacMode, onToggleClimate,
-                            templateId = deviceOverrides[c.entityId]
-                                ?.templateId,
-                        )
+                        Box(
+                            Modifier.com.smarthome.hume.core.ui
+                                .components.cardLongPressMenu { rect ->
+                                    climateMenuAnchor = rect
+                                },
+                        ) {
+                            ClimateCard(
+                                c, onClimateTemp, onHvacMode,
+                                onToggleClimate,
+                                templateId = deviceOverrides[c.entityId]
+                                    ?.templateId,
+                            )
+                        }
                     }
                 }
                 // Thiet bi
@@ -1419,7 +1814,10 @@ fun RoomSheet(
                             onRestore = {
                                 unhideAllCards(
                                     context, deviceSurface,
-                                    room.devices.map { it.entityId },
+                                    room.devices.map { it.entityId } +
+                                        listOfNotNull(
+                                            effClimate?.entityId,
+                                        ),
                                 )
                                 customVersion++
                             },
@@ -1439,6 +1837,15 @@ fun RoomSheet(
                                 )
                             }
                             if (expandedDev != null) {
+                                Box(
+                                    Modifier.com.smarthome.hume.core
+                                        .ui.components
+                                        .cardLongPressMenu { rect ->
+                                            menuDeviceKey =
+                                                expandedDev.entityId
+                                            menuDeviceAnchor = rect
+                                        },
+                                ) {
                                 DeviceRow(
                                     expandedDev,
                                     contactOpen = contactOpenForDevice(
@@ -1456,6 +1863,7 @@ fun RoomSheet(
                                         expandedDeviceId
                                     ]?.templateId,
                                 )
+                                }
                             }
                             // Dot 3: an the hidden, them the nguoi dung
                             // them, an giu yen mo form sua.
@@ -1480,12 +1888,12 @@ fun RoomSheet(
                                     menuDeviceKey = key
                                     menuDeviceAnchor = rect
                                 },
-                                // Cell compact 2/dong cao ~109dp
-                                // (pad 13*2 + disc 38 + ten 27 +
-                                // trang thai 18): giu cho chieu cao
-                                // ngay frame dau, sheet khong do
-                                // thieu roi no giua animation mo.
-                                estimatedCardHeight = 109.dp,
+                                // Uoc luong theo be rong o that +
+                                // fontScale (estCardH o tren, S26U
+                                // ~97,5dp): giu cho chieu cao ngay
+                                // frame dau sat chieu cao that,
+                                // sheet khong no/co giua animation mo.
+                                estimatedCardHeight = estCardH,
                             ) { item ->
                               Box {
                                 val raw = item.device
@@ -1576,15 +1984,27 @@ fun RoomSheet(
                 // (M3EHeaderFade, iOS HomeRooms.swift:376-377).
                 M3EHeaderFade(
                     color = LocalHumeExtraColors.current.pageBackground,
-                    height = 93.dp,
+                    height = headerInset,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 // (N-07) Dai top co dinh — GrabHandle + header, noi dung
                 // cuon ben duoi tan dan qua lop fade (iOS v62/v63).
+                // onSizeChanged: header cao hon 81dp (font lon/ten 2
+                // dong) thi bao len de inset noi theo, khong de tile.
                 Column(
                     Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            val thresholdPx = with(sheetDensity) {
+                                81.dp.roundToPx()
+                            }
+                            val next =
+                                if (size.height > thresholdPx) size.height else 0
+                            if (next != headerOverflowPx) {
+                                headerOverflowPx = next
+                            }
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     GrabHandle()
@@ -1694,6 +2114,75 @@ fun RoomSheet(
                     onPageEdit = { devicesEditMode = true },
                     onDelete = { deleteDeviceKey = key },
                 )
+            }
+            envMenuAnchor?.let { anchor ->
+                com.smarthome.hume.core.ui.components.CardEditMenu(
+                    anchor = anchor,
+                    onDismiss = { envMenuAnchor = null },
+                    onEdit = { showRoomEdit = true },
+                    onChangeTemplate = { showRoomLibrary = true },
+                    onAdd = {
+                        templateTargetKey = null
+                        showDeviceLibrary = true
+                    },
+                    onPageEdit = { devicesEditMode = true },
+                )
+            }
+            climateMenuAnchor?.let { anchor ->
+                com.smarthome.hume.core.ui.components.CardEditMenu(
+                    anchor = anchor,
+                    onDismiss = { climateMenuAnchor = null },
+                    onEdit = { showRoomEdit = true },
+                    onChangeTemplate = {
+                        templateTargetKey = effClimate?.entityId
+                        showDeviceLibrary = true
+                    },
+                    onAdd = {
+                        templateTargetKey = null
+                        showDeviceLibrary = true
+                    },
+                    onPageEdit = { devicesEditMode = true },
+                    onDelete = { deleteClimate = true },
+                )
+            }
+            if (deleteClimate) {
+                com.smarthome.hume.core.ui.components
+                    .CardDeleteConfirm(
+                        onDismiss = { deleteClimate = false },
+                        onConfirm = {
+                            effClimate?.entityId?.let { id ->
+                                com.smarthome.hume.core.ui.components
+                                    .hideCard(context, deviceSurface, id)
+                            }
+                            customVersion++
+                        },
+                    )
+            }
+            if (showRoomLibrary) {
+                com.smarthome.hume.core.ui.components
+                    .TemplateLibraryHost(
+                        kind = "room",
+                        onDismiss = { showRoomLibrary = false },
+                        currentTemplateId = roomOverride?.templateId
+                            ?: defaultTemplateId("room"),
+                        onPick = { templateId ->
+                            saveCardTemplate(
+                                context, HOME_ROOMS_SURFACE, room.key,
+                                templateId,
+                            )
+                            customVersion++
+                            showRoomLibrary = false
+                        },
+                        preview = { templateId ->
+                            RoomCard(
+                                room = effRoom,
+                                onOpen = {},
+                                onToggleLight = {},
+                                modifier = Modifier.fillMaxWidth(),
+                                templateId = templateId,
+                            )
+                        },
+                    )
             }
         }
     }
@@ -1807,6 +2296,7 @@ fun RoomSheet(
                 targetAdded.entityIdOrEmpty,
             )
             targetDevice != null -> cardKindForEntity(targetDevice.entityId)
+            targetKey != null -> cardKindForEntity(targetKey)
             else -> "device"
         }
         DeviceTemplateLibrary(

@@ -515,6 +515,13 @@ fun SuggestCard(
         cardScale.animateTo(1f, pressSpring)
         cardAlpha.animateTo(1f, tween(200))
     }
+    // Menu an giu yen 2s (the goi y ngoai luoi, iOS cung ngoai luoi
+    // vi cu chi vuot len xoa noi tai): Them the moi/Sua trang/Xoa
+    // goi y dang hien. Khong Sua/Doi mau: the tu sinh theo su kien,
+    // khong co ten/mau rieng de ap.
+    var suggestMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var suggestAddLibrary by remember { mutableStateOf(false) }
+    val suggestContext = androidx.compose.ui.platform.LocalContext.current
     M3ECard(
         modifier = modifier
             .fillMaxWidth()
@@ -527,6 +534,9 @@ fun SuggestCard(
                 scaleX = cardScale.value
                 scaleY = cardScale.value
                 alpha = cardAlpha.value
+            }
+            .com.smarthome.hume.core.ui.components.cardLongPressMenu { rect ->
+                suggestMenuAnchor = rect
             }
             .pointerInput(tips) {
                 detectDragGesturesAfterLongPress(
@@ -662,6 +672,54 @@ fun SuggestCard(
                 }
             }
         }
+    }
+    suggestMenuAnchor?.let { anchor ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = anchor,
+            onDismiss = { suggestMenuAnchor = null },
+            onAdd = { suggestAddLibrary = true },
+            onPageEdit = {
+                com.smarthome.hume.core.ui.components.PageEditState
+                    .enterSurface("home_sections")
+            },
+            onDelete = { scope.launch { dismissCurrentTip() } },
+        )
+    }
+    if (suggestAddLibrary) {
+        com.smarthome.hume.core.ui.components.TemplateLibraryHost(
+            kind = "room",
+            onDismiss = { suggestAddLibrary = false },
+            onPick = { templateId ->
+                com.smarthome.hume.core.ui.components.addAddedCard(
+                    suggestContext, HOME_ROOMS_SURFACE,
+                    com.smarthome.hume.core.ui.components.AddedCard(
+                        id = java.util.UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        name = "Phòng mới",
+                        iconKey = "home",
+                        entityId = "",
+                    ),
+                )
+                com.smarthome.hume.core.ui.components.PageEditState
+                    .bumpAdded()
+                suggestAddLibrary = false
+            },
+            preview = { templateId ->
+                com.smarthome.hume.core.ui.components.AddedCardTile(
+                    card = com.smarthome.hume.core.ui.components.AddedCard(
+                        id = "sample",
+                        templateId = templateId,
+                        name = "Phòng mẫu",
+                        iconKey = "home",
+                        entityId = "",
+                    ),
+                    stateText = "Chưa gắn entity",
+                    isOn = false,
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        )
     }
 }
 
@@ -953,8 +1011,10 @@ fun SolarWeekCard(
     state: HomeUiState,
     modifier: Modifier = Modifier,
     /**
-     * Mau the muc/bieu do: section.compact dem chat, chart.* doi
-     * kieu bieu do tuan (TemplateChartView).
+     * Mau bieu do tuan chart.* (9 mau v121, TemplateChartView).
+     * Truoc day thu vien khai kind section nen preview Donut/Dong
+     * ho deu ra cot giong het (loi iOS v121 muc 1) — nay HomeScreen
+     * khai kind chart cho the nay.
      */
     templateId: String? = null,
 ) {
@@ -968,11 +1028,7 @@ fun SolarWeekCard(
     M3ECard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
-        contentPadding = if (templateId == "section.compact") {
-            14.dp
-        } else {
-            M3ETokens.Spacing.Xl
-        },
+        contentPadding = M3ETokens.Spacing.Xl,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1018,11 +1074,7 @@ fun SolarWeekCard(
                     .alignByBaseline(),
             )
         }
-        Spacer(
-            Modifier.height(
-                if (templateId == "section.compact") 8.dp else 14.dp,
-            ),
-        ) // .stop mb 6 + .solsvg mt 8
+        Spacer(Modifier.height(14.dp)) // .stop mb 6 + .solsvg mt 8
         // Chi ve chart khi co data that (>0); khong thi placeholder gon, tranh 150dp trang
         if (vals.isNotEmpty() && vals.any { it > 0f }) {
             com.smarthome.hume.core.ui.components.TemplateChartView(

@@ -87,15 +87,11 @@ import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
-import com.smarthome.hume.core.ui.components.TemplateLibraryHost
 import com.smarthome.hume.core.ui.components.cardOverrideOf
-import com.smarthome.hume.core.ui.components.defaultTemplateId
-import com.smarthome.hume.core.ui.components.saveCardTemplate
-import com.smarthome.hume.core.ui.components.CardDeleteBadge
-import com.smarthome.hume.core.ui.components.hideCard
 import com.smarthome.hume.core.ui.components.unhideAllCards
 import com.smarthome.hume.core.ui.components.saveSectionTitle
 import com.smarthome.hume.core.ui.components.sectionTitleOf
+import com.smarthome.hume.core.ui.components.longPress2s
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,16 +148,6 @@ fun HomeScreen(
     var restoreRoomsRequest by remember { mutableIntStateOf(0) }
     var renameRoomsOpen by remember { mutableStateOf(false) }
     var roomsTitleVersion by remember { mutableIntStateOf(0) }
-    // Doi mau the muc mat troi/pin (section.compact dem chat).
-    var sectionTemplateTarget by remember { mutableStateOf<String?>(null) }
-    var sectionMenuKey by remember { mutableStateOf<String?>(null) }
-    var sectionMenuAnchor by remember {
-        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
-    }
-    var sectionTemplateVersion by remember { mutableIntStateOf(0) }
-    var sectionHiddenVersion by remember { mutableIntStateOf(0) }
-    val sectionsEditing = com.smarthome.hume.core.ui.components
-        .PageEditState.isEditing("home_sections")
     val tips = buildSuggestTips(state)
     val aiState by viewModel.aiState.collectAsState()
     val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
@@ -321,35 +307,64 @@ fun HomeScreen(
                     // Luoi phong long trong: DragGridCoordinator chan
                     // cum ngoai khi phong da nhac.
                     item {
+                        // Menu an giu yen 2s DU 5 muc cho mat troi/pin/
+                        // cum Phong qua customizeInfo (truoc day chi
+                        // mat troi/pin co menu Doi mau/Sua trang/Xoa,
+                        // cum Phong khong co menu).
                         com.smarthome.hume.core.ui.components.DragCardGrid(
-                            items = listOf("solar", "battery", "rooms")
-                                .filter { key ->
-                                    key == "rooms" ||
-                                        remember(sectionHiddenVersion, key) {
-                                            cardOverrideOf(
-                                                context, "home_sections", key,
-                                            )?.hidden != true
-                                        }
-                                },
+                            items = listOf("solar", "battery", "rooms"),
                             surfaceKey = "home_sections",
                             keyOf = { it },
                             defaultColumns = 1,
                             maxDensityCap = 1,
                             spacing = 14.dp,
-                            onCardEditMenuAnchored = { key, rect ->
-                                if (key == "solar" || key == "battery") {
-                                    sectionMenuKey = key
-                                    sectionMenuAnchor = rect
+                            customizeInfo = { section ->
+                                homeSectionCustomizeInfo(section)
+                            },
+                            customizePreview = { section, templateId ->
+                                when (section) {
+                                    "solar" -> SolarWeekCard(
+                                        state, templateId = templateId,
+                                    )
+                                    "battery" -> BatteryCard(
+                                        state.battery,
+                                        templateId = templateId,
+                                    )
+                                    else -> com.smarthome.hume.core.ui
+                                        .components.SectionTemplateShell(
+                                            templateId = templateId,
+                                        ) {
+                                            com.smarthome.hume.core.ui
+                                                .components.AddedCardTile(
+                                                    card = com.smarthome
+                                                        .hume.core.ui
+                                                        .components.AddedCard(
+                                                            id = "sample",
+                                                            templateId =
+                                                                templateId,
+                                                            name = "Phòng",
+                                                            iconKey = "home",
+                                                            entityId = "",
+                                                        ),
+                                                    stateText =
+                                                        "Thẻ phòng sửa riêng",
+                                                    isOn = false,
+                                                    onToggle = null,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(),
+                                                )
+                                        }
                                 }
                             },
+                            // Cum Phong: khong xoa (mat ca luoi phong
+                            // + duong khoi phuc), khong phu lop cham
+                            // che do sua (luoi phong con ben trong).
+                            canDeleteCard = { it != "rooms" },
+                            pageEditOverlay = { it != "rooms" },
                         ) { section ->
-                            val sectionTemplate = remember(
-                                sectionTemplateVersion, section,
-                            ) {
-                                cardOverrideOf(
-                                    context, "home_sections", section,
-                                )?.templateId
-                            }
+                            val sectionTemplate = cardOverrideOf(
+                                context, "home_sections", section,
+                            )?.templateId
                             when (section) {
                                 "solar", "battery" -> Box {
                                     if (section == "solar") {
@@ -362,21 +377,6 @@ fun HomeScreen(
                                             state.battery,
                                             onClick = onOpenPowerwall,
                                             templateId = sectionTemplate,
-                                        )
-                                    }
-                                    if (sectionsEditing) {
-                                        CardDeleteBadge(
-                                            onClick = {
-                                                hideCard(
-                                                    context,
-                                                    "home_sections",
-                                                    section,
-                                                )
-                                                sectionHiddenVersion++
-                                            },
-                                            modifier = Modifier.align(
-                                                Alignment.TopEnd,
-                                            ),
                                         )
                                     }
                                 }
@@ -402,18 +402,18 @@ fun HomeScreen(
                                             Alignment.CenterVertically,
                                     ) {
                                         Box(
-                                            Modifier.pointerInput(roomsEditMode) {
-                                                detectTapGestures(
-                                                    onLongPress = {
-                                                        roomsEditLocal = true
-                                                    },
-                                                    onTap = {
-                                                        if (roomsEditMode) {
-                                                            renameRoomsOpen = true
-                                                        }
-                                                    },
-                                                )
-                                            },
+                                            // Title muc: giu yen 2s vao
+                                            // che do sua (iOS v121).
+                                            Modifier.longPress2s(
+                                                onLongPress = {
+                                                    roomsEditLocal = true
+                                                },
+                                                onTap = {
+                                                    if (roomsEditMode) {
+                                                        renameRoomsOpen = true
+                                                    }
+                                                },
+                                            ),
                                         ) {
                                             M3ESectionTitle(roomsTitle)
                                         }
@@ -446,7 +446,10 @@ fun HomeScreen(
                                                                 "battery",
                                                             ),
                                                         )
-                                                        sectionHiddenVersion++
+                                                        com.smarthome.hume.core
+                                                            .ui.components
+                                                            .PageEditState
+                                                            .bumpAdded()
                                                         restoreRoomsRequest++
                                                     },
                                                 )
@@ -588,47 +591,6 @@ fun HomeScreen(
                         onDismiss = { viewModel.openLights(false) },
                         onToggle = { viewModel.toggle(it) },
                         entityStates = entityStates,
-                    )
-                }
-                // Thu vien mau the muc (mat troi/pin), danh dau
-                // mau dang dung, preview bang chinh the du lieu that.
-                sectionMenuKey?.let { key ->
-                    com.smarthome.hume.core.ui.components.CardEditMenu(
-                        anchor = sectionMenuAnchor,
-                        onDismiss = { sectionMenuKey = null },
-                        onChangeTemplate = { sectionTemplateTarget = key },
-                        onPageEdit = {
-                            com.smarthome.hume.core.ui.components.PageEditState.enterSurface("home_sections")
-                        },
-                        onDelete = {
-                            hideCard(context, "home_sections", key)
-                            sectionHiddenVersion++
-                        },
-                    )
-                }
-                sectionTemplateTarget?.let { target ->
-                    TemplateLibraryHost(
-                        kind = "section",
-                        onDismiss = { sectionTemplateTarget = null },
-                        currentTemplateId = cardOverrideOf(
-                            context, "home_sections", target,
-                        )?.templateId ?: defaultTemplateId("section"),
-                        onPick = { templateId ->
-                            saveCardTemplate(
-                                context, "home_sections", target, templateId,
-                            )
-                            sectionTemplateVersion++
-                            sectionTemplateTarget = null
-                        },
-                        preview = { templateId ->
-                            if (target == "solar") {
-                                SolarWeekCard(state, templateId = templateId)
-                            } else {
-                                BatteryCard(
-                                    state.battery, templateId = templateId,
-                                )
-                            }
-                        },
                     )
                 }
                 // Dot 3: doi ten title muc "Phong" (persist).
@@ -898,6 +860,64 @@ private fun DialogButton(label: String, onClick: () -> Unit) {
             ),
             fontWeight = FontWeight.SemiBold,
             color = cs.primary,
+        )
+    }
+}
+
+/** Thong tin sua the muc Nha (iOS M3EHomeView customizeInfo). */
+private fun homeSectionCustomizeInfo(
+    section: String,
+): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
+    fun field(
+        key: String, label: String, entityId: String,
+    ) = com.smarthome.hume.core.ui.components.CardEditField(
+        key = key, label = label, entityId = entityId, valueText = "",
+    )
+    return when (section) {
+        "solar" -> com.smarthome.hume.core.ui.components
+            .CardCustomizeInfo(
+                name = "Điện mặt trời", iconKey = "sun", kind = "chart",
+                fields = listOf(
+                    field(
+                        "main", "Entity điện mặt trời hôm nay",
+                        "sensor.solis_s6_eh1p_pv_today_energy_generation_2",
+                    ),
+                    field(
+                        "pvPower", "Entity công suất mặt trời",
+                        "sensor.solis_s6_eh1p_total_pv_power_2",
+                    ),
+                ),
+            )
+        "battery" -> com.smarthome.hume.core.ui.components
+            .CardCustomizeInfo(
+                name = "Hiệu năng pin", iconKey = "plug", kind = "section",
+                fields = listOf(
+                    field(
+                        "main", "Entity SOC pin",
+                        "sensor.solis_s6_eh1p_battery_soc_2",
+                    ),
+                    field(
+                        "battFlow", "Entity công suất pin",
+                        "sensor.battery_power_flow",
+                    ),
+                    field(
+                        "backup", "Entity pin dự trữ",
+                        "number.solis_s6_eh1p_backup_soc_2",
+                    ),
+                    field(
+                        "overdischarge", "Entity ngưỡng ép xả",
+                        "number.solis_s6_eh1p_overdischarge_soc_2",
+                    ),
+                    field(
+                        "gridStatus", "Entity trạng thái lưới",
+                        "sensor.solis_s6_eh1p_status_string_3",
+                    ),
+                ),
+                note = "Thời gian sạc/xả tính từ dữ liệu BMS của hệ pin, không gắn entity đơn.",
+            )
+        else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Phòng", iconKey = "home", kind = "section",
+            note = "Mỗi thẻ phòng sửa riêng: ấn giữ thẻ phòng để sửa tên, icon, entity nhiệt độ, độ ẩm và điều hòa.",
         )
     }
 }

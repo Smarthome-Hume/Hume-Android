@@ -54,7 +54,6 @@ import com.smarthome.hume.core.model.EnergyPowerKind
 import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.EnergyWeekPoint
 import com.smarthome.hume.core.ui.components.EsubGroup
-import com.smarthome.hume.core.ui.components.entityIdOrEmpty
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -66,10 +65,7 @@ import com.smarthome.hume.core.ui.components.tnum
 import com.smarthome.hume.core.ui.components.toSmartPowerParts
 import com.smarthome.hume.core.ui.components.toVnd
 import com.smarthome.hume.core.ui.components.TemplateChartView
-import com.smarthome.hume.core.ui.components.TemplateLibraryHost
 import com.smarthome.hume.core.ui.components.cardOverrideOf
-import com.smarthome.hume.core.ui.components.defaultTemplateId
-import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
@@ -102,15 +98,10 @@ fun EnergyConsTab(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var chartLibraryOpen by remember { mutableStateOf(false) }
-    var chartMenuAnchor by remember {
-        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    }
-    var chartTemplateVersion by remember { mutableIntStateOf(0) }
-    val weekTemplate = remember(chartTemplateVersion) {
-        cardOverrideOf(context, "energy_electric", "week")?.templateId
-    }
     // v111 iOS energy.electric: the keo sap xep doc, khoa 1/dong.
+    // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
+    // (truoc day chi the bieu do tuan co menu Doi mau/Sua trang,
+    // 5 the con lai khong ra menu).
     com.smarthome.hume.core.ui.components.DragCardGrid(
         items = listOf("week", "cost", "power", "donut", "devices", "lowBattery"),
         surfaceKey = "energy_electric",
@@ -119,13 +110,33 @@ fun EnergyConsTab(
         defaultColumns = 1,
         maxDensityCap = 1,
         spacing = M3ETokens.Spacing.CardGap,
-        // An giu yen the bieu do tuan -> thu vien mau chart.
-        onCardEditMenuAnchored = { key, rect ->
-            if (key == "week") chartMenuAnchor = rect
+        templateKindOf = { key -> if (key == "week") null else "section" },
+        customizeInfo = { card -> consCustomizeInfo(card) },
+        customizePreview = { card, templateId ->
+            when (card) {
+                "week" -> WeekCard(state, risePlayed, templateId)
+                else -> com.smarthome.hume.core.ui.components
+                    .SectionTemplateShell(templateId = templateId) {
+                        when (card) {
+                            "cost" -> CostCard(state, risePlayed)
+                            "power" -> PowerCard(state, risePlayed)
+                            "donut" -> DonutCard(state, risePlayed)
+                            "devices" -> DevicesCard(
+                                state = state, ui = ui, vm = vm,
+                                risePlayed = risePlayed,
+                            )
+                            else -> LowBatteryCard(state, risePlayed)
+                        }
+                    }
+            }
         },
     ) { card ->
         when (card) {
-            "week" -> WeekCard(state, risePlayed, weekTemplate)
+            "week" -> WeekCard(
+                state, risePlayed,
+                cardOverrideOf(context, "energy_electric", "week")
+                    ?.templateId,
+            )
             "cost" -> CostCard(state, risePlayed)
             "power" -> PowerCard(state, risePlayed)
             "donut" -> DonutCard(state, risePlayed)
@@ -133,39 +144,83 @@ fun EnergyConsTab(
             else -> LowBatteryCard(state, risePlayed)
         }
     }
-    // v118: the lon them tu title trang + hang +/Xong che do sua.
-    com.smarthome.hume.core.ui.components.AddedSectionCards(
-        surface = "energy_electric",
-        stateText = { card ->
-            card.entityIdOrEmpty.ifBlank { "Chưa gắn entity" }
-        },
+}
+
+/** Thong tin sua tung the dien (iOS EnergyConsumeTab customizeInfo). */
+private fun consCustomizeInfo(
+    card: String,
+): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
+    fun field(
+        key: String, label: String, entityId: String,
+    ) = com.smarthome.hume.core.ui.components.CardEditField(
+        key = key, label = label, entityId = entityId, valueText = "",
     )
-    chartMenuAnchor?.let { rect ->
-        com.smarthome.hume.core.ui.components.CardEditMenu(
-            anchor = rect,
-            onDismiss = { chartMenuAnchor = null },
-            onChangeTemplate = { chartLibraryOpen = true },
-            onPageEdit = {
-                com.smarthome.hume.core.ui.components.PageEditState.enterSurface("energy_electric")
-            },
+    return when (card) {
+        "week" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Sử dụng", iconKey = "plug", kind = "chart",
+            fields = listOf(
+                field("main", "Entity điện tiêu thụ ngày", "sensor.energy_home_daily"),
+            ),
         )
-    }
-    if (chartLibraryOpen) {
-        TemplateLibraryHost(
-            kind = "chart",
-            onDismiss = { chartLibraryOpen = false },
-            currentTemplateId = weekTemplate
-                ?: defaultTemplateId("chart"),
-            onPick = { templateId ->
-                saveCardTemplate(
-                    context, "energy_electric", "week", templateId,
-                )
-                chartTemplateVersion++
-                chartLibraryOpen = false
-            },
-            preview = { templateId ->
-                WeekCard(state, risePlayed, templateId)
-            },
+        "cost" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Chi phí điện", iconKey = "plug", kind = "section",
+            fields = listOf(
+                field("main", "Entity chi phí điện lưới", "sensor.grid_cost"),
+                field("gridImport", "Entity điện lưới đã nhập", "sensor.grid_import_billing"),
+                field("homeCost", "Entity chi phí tiêu thụ", "sensor.home_cost"),
+                field("evnPrice", "Entity giá EVN", "sensor.evn_current_unit_price"),
+                field(
+                    "pvToday", "Entity điện mặt trời hôm nay",
+                    "sensor.solis_s6_eh1p_pv_today_energy_generation_2",
+                ),
+            ),
+        )
+        "power" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Công suất hoạt động", iconKey = "plug", kind = "section",
+            fields = listOf(
+                field("main", "Entity công suất pin", "sensor.battery_power_flow"),
+                field(
+                    "pvNow", "Entity công suất mặt trời",
+                    "sensor.solis_s6_eh1p_total_pv_power_2",
+                ),
+                field(
+                    "meter", "Entity công suất lưới",
+                    "sensor.solis_s6_eh1p_meter_active_power",
+                ),
+                field(
+                    "household", "Entity công suất tiêu thụ",
+                    "sensor.solis_s6_eh1p_household_load_power_2",
+                ),
+                field(
+                    "backup", "Entity công suất dự phòng",
+                    "sensor.solis_s6_eh1p_backup_load_power_2",
+                ),
+                field(
+                    "gridStatus", "Entity trạng thái lưới",
+                    "sensor.solis_s6_eh1p_status_string_3",
+                ),
+            ),
+        )
+        "donut", "devices" -> com.smarthome.hume.core.ui.components
+            .CardCustomizeInfo(
+                name = if (card == "donut") "Cơ cấu tiêu thụ" else "Thiết bị",
+                iconKey = "plug", kind = "section",
+                fields = listOf(
+                    field(
+                        "main", "Entity chi phí điện lưới (tính giá)",
+                        "sensor.grid_cost",
+                    ),
+                    field(
+                        "gridImport",
+                        "Entity điện lưới đã nhập (tính giá)",
+                        "sensor.grid_import_billing",
+                    ),
+                ),
+                note = "Danh sách thiết bị trong thẻ tự khám phá từ các sensor công suất/năng lượng trên Home Assistant. Hai entity dưới đây là nguồn tính giá điện cho thẻ.",
+            )
+        else -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
+            name = "Pin thiết bị yếu", iconKey = "plug", kind = "section",
+            note = "Thẻ tự khám phá mọi sensor pin thiết bị trên Home Assistant và chỉ hiện thiết bị pin yếu — không có entity đơn để gắn.",
         )
     }
 }

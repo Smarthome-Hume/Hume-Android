@@ -88,6 +88,7 @@ import com.smarthome.hume.core.ui.components.PageTitleOptions
 import com.smarthome.hume.core.ui.components.defaultTemplateId
 import com.smarthome.hume.core.ui.components.isCompactTemplate
 import com.smarthome.hume.core.ui.components.isMinimalTemplate
+import com.smarthome.hume.core.ui.components.templateLayout
 import com.smarthome.hume.core.ui.components.knownEntityIdsForKind
 import com.smarthome.hume.core.ui.components.saveCardTemplate
 import com.smarthome.hume.core.ui.components.unhideAllCards
@@ -330,17 +331,178 @@ private fun recs(state: SecurityUiState, selectedCam: Int): List<RecordingUi> =
 @Composable
 private fun CameraCard(vm: SecurityViewModel, camKey: String, camName: String) {
     val unlocked by vm.unlocked.collectAsState()
-    CameraFeedCard(
-        camKey = camKey,
-        camName = camName,
-        snapshotUrl = vm.snapshotUrl(camKey),
-        unlocked = unlocked,
-        onUnlock = { vm.unlock() },
-        modifier = Modifier.riseIn(440),
-        mjpegUrl = vm.mjpegUrl(camKey),
-        hlsUrl = vm.hlsUrl(camKey),
-        onFullscreen = { vm.openLivePlayer(camKey, camName) },
-    )
+    // Menu an giu yen 2s cho the camera (truoc day khong co menu;
+    // iOS cum camera cung ngoai luoi): Sua ten (ap len badge ten),
+    // Doi mau camera Chuan/Gon, Them the cam bien, Sua trang, Xoa
+    // (an the, khoi phuc o che do sua trang).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val surface = "security_camera"
+    var version by remember { mutableIntStateOf(0) }
+    var menuAnchor by remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
+    var showEdit by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var showAddLibrary by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
+    val override = remember(version, camKey) {
+        cardOverrideOf(context, surface, camKey)
+    }
+    val shownName = override?.name ?: camName
+    if (override?.hidden == true) {
+        if (PageEditState.isEditing("security_door")) {
+            AddCardTile(
+                label = "Khôi phục thẻ camera",
+                onClick = {
+                    unhideAllCards(context, surface, listOf(camKey))
+                    version++
+                },
+            )
+        }
+        return
+    }
+    Box(
+        Modifier
+            .riseIn(440)
+            .then(
+                if (override?.templateId.isCompactTemplate()) {
+                    Modifier.padding(horizontal = 24.dp)
+                } else {
+                    Modifier
+                },
+            )
+            .com.smarthome.hume.core.ui.components
+                .cardLongPressMenu { rect -> menuAnchor = rect },
+    ) {
+        CameraFeedCard(
+            camKey = camKey,
+            camName = shownName,
+            snapshotUrl = vm.snapshotUrl(camKey),
+            unlocked = unlocked,
+            onUnlock = { vm.unlock() },
+            mjpegUrl = vm.mjpegUrl(camKey),
+            hlsUrl = vm.hlsUrl(camKey),
+            onFullscreen = { vm.openLivePlayer(camKey, shownName) },
+        )
+    }
+    menuAnchor?.let { anchor ->
+        com.smarthome.hume.core.ui.components.CardEditMenu(
+            anchor = anchor,
+            onDismiss = { menuAnchor = null },
+            onEdit = { showEdit = true },
+            onChangeTemplate = { showLibrary = true },
+            onAdd = { showAddLibrary = true },
+            onPageEdit = { PageEditState.enterSurface("security_door") },
+            onDelete = { showDelete = true },
+        )
+    }
+    if (showEdit) {
+        CardEditSheetHost(
+            title = "Sửa thẻ camera",
+            initialName = shownName,
+            initialIconKey = override?.iconKey ?: "house",
+            fields = emptyList(),
+            iconKeys = com.smarthome.hume.core.ui.components
+                .cameraCardIconKeys,
+            note = "Luồng hình lấy theo camera Frigate đang chọn ở hàng trên; đổi tên áp lên nhãn tên trên thẻ.",
+            onDismiss = { showEdit = false },
+            onSave = { name, iconKey, bindings ->
+                com.smarthome.hume.core.ui.components.saveCardEdit(
+                    context, surface, camKey, name, iconKey, bindings,
+                )
+                version++
+                showEdit = false
+            },
+            onRestore = {
+                com.smarthome.hume.core.ui.components.clearCardOverride(
+                    context, surface, camKey,
+                )
+                version++
+                showEdit = false
+            },
+            onChangeTemplate = {
+                showEdit = false
+                showLibrary = true
+            },
+        )
+    }
+    if (showLibrary) {
+        TemplateLibraryHost(
+            kind = "camera",
+            onDismiss = { showLibrary = false },
+            currentTemplateId = override?.templateId
+                ?: defaultTemplateId("camera"),
+            onPick = { templateId ->
+                saveCardTemplate(context, surface, camKey, templateId)
+                version++
+                showLibrary = false
+            },
+            preview = { templateId ->
+                Box(
+                    Modifier.then(
+                        if (templateId.isCompactTemplate()) {
+                            Modifier.padding(horizontal = 24.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                ) {
+                    CameraFeedCard(
+                        camKey = camKey,
+                        camName = shownName,
+                        snapshotUrl = vm.snapshotUrl(camKey),
+                        unlocked = false,
+                        onUnlock = {},
+                    )
+                }
+            },
+        )
+    }
+    if (showAddLibrary) {
+        TemplateLibraryHost(
+            kind = "sensor",
+            onDismiss = { showAddLibrary = false },
+            onPick = { templateId ->
+                addAddedCard(
+                    context, "security_door",
+                    AddedCard(
+                        id = java.util.UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        name = "Cảm biến mới",
+                        iconKey = "motion",
+                        entityId = "",
+                    ),
+                )
+                PageEditState.bumpAdded()
+                showAddLibrary = false
+            },
+            preview = { templateId ->
+                SensorCard(
+                    s = SensorUi(
+                        entityId = "binary_sensor.sample",
+                        name = "Cảm biến mẫu",
+                        iconKey = "motion",
+                        kind = SensorKind.Motion,
+                        isOn = true,
+                        lastChange = "Vừa xong",
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    templateId = templateId,
+                )
+            },
+        )
+    }
+    if (showDelete) {
+        com.smarthome.hume.core.ui.components.CardDeleteConfirm(
+            onDismiss = { showDelete = false },
+            onConfirm = {
+                com.smarthome.hume.core.ui.components.hideCard(
+                    context, surface, camKey,
+                )
+                version++
+            },
+        )
+    }
 }
 
 // ---------- recordings ----------
@@ -495,7 +657,9 @@ private fun SensorGrid(
             it.entityId to cardOverrideOf(context, surfaceKey, it.entityId)
         }
     }
-    val added = remember(v, surfaceKey) { addedCardsOf(context, surfaceKey) }
+    val added = remember(
+        v, surfaceKey, PageEditState.addedVersion,
+    ) { addedCardsOf(context, surfaceKey) }
 
     fun effective(s: SensorUi): SensorUi {
         val o = overrides[s.entityId] ?: return s
@@ -919,6 +1083,227 @@ private fun SensorCard(
         // long the o 3-4/dong): pillWidth = min(120, cardWidth-2*pad)
         // nhu iOS.
         val pillWidth = minOf(120.dp, (cardWidth - pad * 2).coerceAtLeast(0.dp))
+
+        // Mau cam bien v120/v121 (5 mau): row/hero/timeline/minimal
+        // render rieng nhu iOS M3ESensorCard template; standard di
+        // duong cu ben duoi. Preview = the that nay.
+        val sensorLayout = templateId.templateLayout()
+        if (sensorLayout in setOf("row", "hero", "timeline", "minimal")) {
+            @Composable
+            fun sensorDisc() {
+                Box(
+                    Modifier.size(disc).clip(CircleShape).background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MsIcon(
+                        icon, contentDescription = null,
+                        tint = iconTint, modifier = Modifier.size(glyph),
+                    )
+                }
+            }
+            @Composable
+            fun sensorPill(large: Boolean = false) {
+                Text(
+                    chipLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (large) 17.sp else 11.sp,
+                        lineHeight = if (large) 20.7.sp else 13.4.sp,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = if (large) 0.2.sp else 0.8.sp,
+                    textAlign = TextAlign.Center,
+                    color = pillText,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .padding(
+                            horizontal = if (large) 18.dp else 12.dp,
+                            vertical = if (large) 11.dp else 6.dp,
+                        ),
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (maxHeight != androidx.compose.ui.unit.Dp.Infinity) {
+                            Modifier.height(maxHeight)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(RoundedCornerShape(corner))
+                    .background(cardBg)
+                    .borderBeam(
+                        active = on && s.warn,
+                        color = cs.tertiary,
+                        cornerRadius = corner,
+                        degreesPerSecond = 170f,
+                        showDot = true,
+                    )
+                    .padding(pad),
+            ) {
+                when (sensorLayout) {
+                    "row" -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        sensorDisc()
+                        Column(Modifier.weight(1f)) {
+                            MarqueeText(
+                                text = s.name, style = nameStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = nameColor,
+                            )
+                            Text(
+                                agoText, style = agoStyle,
+                                fontWeight = FontWeight.Medium,
+                                color = timeColor, maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        sensorPill()
+                    }
+                    "hero" -> Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        sensorDisc()
+                        sensorPill(large = true)
+                        MarqueeText(
+                            text = s.name, style = nameStyle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = nameColor,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            agoText, style = agoStyle,
+                            fontWeight = FontWeight.Medium,
+                            color = timeColor, maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    "timeline" -> Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = 3.dp),
+                        ) {
+                            Box(
+                                Modifier.size(10.dp).clip(CircleShape)
+                                    .background(
+                                        when {
+                                            on && s.warn -> cs.tertiary
+                                            on -> cs.primary
+                                            else -> cs.onSurfaceVariant
+                                        },
+                                    ),
+                            )
+                            Box(
+                                Modifier.width(2.dp).height(30.dp)
+                                    .background(
+                                        cs.onSurfaceVariant.copy(alpha = 0.3f),
+                                    ),
+                            )
+                            Box(
+                                Modifier.size(7.dp).clip(CircleShape)
+                                    .background(
+                                        cs.onSurfaceVariant.copy(alpha = 0.45f),
+                                    ),
+                            )
+                            Box(
+                                Modifier.width(2.dp).height(24.dp)
+                                    .background(
+                                        cs.onSurfaceVariant.copy(alpha = 0.3f),
+                                    ),
+                            )
+                            Box(
+                                Modifier.size(7.dp).clip(CircleShape)
+                                    .background(
+                                        cs.onSurfaceVariant.copy(alpha = 0.3f),
+                                    ),
+                            )
+                        }
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            MarqueeText(
+                                text = s.name, style = nameStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = nameColor,
+                            )
+                            Text(
+                                chipLabel,
+                                style = MaterialTheme.typography.titleMedium
+                                    .copy(
+                                        fontSize = if (cardWidth < 110.dp) {
+                                            15.sp
+                                        } else {
+                                            18.sp
+                                        },
+                                    ),
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    on && s.warn -> cs.tertiary
+                                    on -> cs.primary
+                                    else -> nameColor
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "Lần gần nhất · $agoText",
+                                style = agoStyle,
+                                fontWeight = FontWeight.Medium,
+                                color = timeColor, maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "Đang giám sát",
+                                style = agoStyle,
+                                fontWeight = FontWeight.Medium,
+                                color = timeColor, maxLines = 1,
+                            )
+                        }
+                    }
+                    else -> Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sensorDisc()
+                        MarqueeText(
+                            text = s.name, style = nameStyle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = nameColor,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Box(
+                            Modifier.size(7.dp).clip(CircleShape)
+                                .background(
+                                    when {
+                                        on && s.warn -> cs.tertiary
+                                        on -> cs.primary
+                                        else -> cs.onSurfaceVariant
+                                            .copy(alpha = 0.45f)
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
 
         Box(
             Modifier

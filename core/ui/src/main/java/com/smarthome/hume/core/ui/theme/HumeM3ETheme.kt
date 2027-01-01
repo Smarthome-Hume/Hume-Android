@@ -12,6 +12,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -21,6 +23,9 @@ import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.ui.R
+import com.smarthome.hume.core.ui.wallpaper.WallpaperStore
+import com.smarthome.hume.core.ui.wallpaper.wallpaperColorScheme
+import com.smarthome.hume.core.ui.wallpaper.wallpaperNeutrals
 
 /**
  * Hume M3 Expressive theme — port tu demo HTML (hume-m3e-v4-dashboard.html).
@@ -271,14 +276,47 @@ fun HumeM3ETheme(
     fontFamily: String = "Montserrat",
     content: @Composable () -> Unit,
 ) {
-    val scheme = if (customSeedColor != null) {
+    val baseScheme = if (customSeedColor != null) {
         colorSchemeForCustom(customSeedColor, darkTheme)
     } else {
         colorSchemeFor(seed, darkTheme)
     }
+    // Hai hoa mau theo hinh nen (iOS v120 muc 8): co anh hieu luc
+    // dung che do sang/toi thi bang token suy tu seed anh (primary
+    // hue seed, secondary +32 do, tertiary +64 do, neutral thang
+    // lop, chu tuong phan >=4,5:1); mau ngu nghia error/success/
+    // info/violet/pink giu tu bang hien tai. Chua dat hinh nen (hoac
+    // che do Sang ma dang Toi va nguoc lai): giu nguyen mau cu.
+    val wallpaper by WallpaperStore.state.collectAsState()
+    // Nap hinh nen/palette tu dia ngay o theme (man login khong co
+    // WallpaperBackground de reload ho).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        WallpaperStore.reload(context)
+    }
+    val palette = wallpaper.paletteForTheme(darkTheme)
+    val scheme = if (palette != null) {
+        wallpaperColorScheme(palette, darkTheme, baseScheme)
+    } else {
+        baseScheme
+    }
     val typography = remember(fontFamily) { humeTypography(fontFamily) }
+    val extra = extraColors(seed, darkTheme, scheme, customSeedColor != null)
     CompositionLocalProvider(
-        LocalHumeExtraColors provides extraColors(seed, darkTheme, scheme, customSeedColor != null)
+        LocalHumeExtraColors provides if (palette != null) {
+            // Bac surface extra theo cung thang neutral cua palette;
+            // success/info/violet/pink (ngu nghia) va pageBackground
+            // den/trang thuan giu nguyen.
+            val neutrals = wallpaperNeutrals(palette, darkTheme)
+            extra.copy(
+                surfaceLow = neutrals.surfaceLow,
+                surfaceHigh = neutrals.surfaceHigh,
+                surfaceHighest = neutrals.surfaceHighest,
+                surfaceLowest = neutrals.surfaceLowest,
+            )
+        } else {
+            extra
+        }
     ) {
         MaterialTheme(
             colorScheme = scheme,

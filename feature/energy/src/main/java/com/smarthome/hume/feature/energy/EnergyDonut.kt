@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,12 +25,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.model.EnergyDonutSlice
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.cardTapObserve
 import com.smarthome.hume.core.ui.components.M3EPopupAnimation
 import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.theme.M3ETokens
@@ -387,12 +386,15 @@ fun EnergyDonut(
     LaunchedEffect(selectedSlice) {
         if (selectedSlice != selected) applySelection(selectedSlice)
     }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(
-        modifier = modifier.pointerInput(slices) {
-            detectTapGestures { offset ->
+        // cardTapObserve khong nuot long-press mo menu the cua luoi
+        // cha (detectTapGestures cu an mat cu chi giu yen 2s tren
+        // vung donut).
+        modifier = modifier.cardTapObserve { offset, size ->
                 val w = size.width.toFloat()
                 val h = size.height.toFloat()
-                if (w <= 0 || h <= 0) return@detectTapGestures
+                if (w <= 0 || h <= 0) return@cardTapObserve
                 val cx = w / 2f
                 val cy = h / 2f
                 val dx = offset.x - cx
@@ -406,7 +408,7 @@ fun EnergyDonut(
                     dist > rPx + with(density) { 17.dp.toPx() }
                 ) {
                     if (selected != null) applySelection(null)
-                    return@detectTapGestures
+                    return@cardTapObserve
                 }
                 // Goc tap theo he drawArc: 0 = 3h, duong = cung chieu kim dong ho
                 val ang = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
@@ -436,7 +438,6 @@ fun EnergyDonut(
                     acc += sweep + hitGap
                 }
                 idx?.let { applySelection(if (selected == it) null else it) }
-            }
         },
         contentAlignment = Alignment.Center,
     ) {

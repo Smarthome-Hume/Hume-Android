@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,7 +33,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,9 +69,10 @@ fun WeekChartD(
             .fillMaxWidth()
             // Cat duoi iOS theo lenh user 22:03: 150 -> 120dp (token Height.WeekChart).
             .height(M3ETokens.Height.WeekChart)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { showAvg = !showAvg })
-            },
+            // cardTapObserve khong nuot long-press: detectTapGestures
+            // o day an mat cu chi giu yen 2s mo menu the cua luoi cha
+            // khi an vao vung bieu do (user: bieu do khong ra menu).
+            .cardTapObserve { _, _ -> showAvg = !showAvg },
     ) {
         val w = maxWidth
         val sx = w / 320.dp
@@ -136,10 +135,8 @@ fun WeekChartD(
                     .height(animH)
                     .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
                     .background(barColor)
-                    .pointerInput(i) {
-                        detectTapGestures(onTap = {
-                            selected = if (selected == i) null else i
-                        })
+                    .cardTapObserve { _, _ ->
+                        selected = if (selected == i) null else i
                     },
             )
             if (selected == i) {

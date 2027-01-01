@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -42,9 +44,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 /**
@@ -155,11 +166,22 @@ fun saveCardEdit(
 
 // ---------- mau the (templateId) ap khi render ----------
 
-/** Mau Gon (suffix .compact cua registry). */
-fun String?.isCompactTemplate(): Boolean = this?.endsWith(".compact") == true
+/**
+ * Hau to layout mau da chuan hoa (v120/v121: compact cu -> row,
+ * section.compact -> list). Render theo layout nay, khong theo id
+ * tho, de override cu van ra mau that.
+ */
+fun String?.templateLayout(): String? = CardTemplates.layoutOf(this)
+
+/**
+ * Mau hang ngang/gon: row moi + compact cu chua anh xa duoc
+ * (climate.compact khong co climate.row trong registry v121).
+ */
+fun String?.isCompactTemplate(): Boolean =
+    templateLayout() == "row" || templateLayout() == "compact"
 
 /** Mau Toi gian (suffix .minimal cua registry). */
-fun String?.isMinimalTemplate(): Boolean = this?.endsWith(".minimal") == true
+fun String?.isMinimalTemplate(): Boolean = templateLayout() == "minimal"
 
 /** Mau mac dinh chung loai khi the chua doi mau (dau "Dang dung"). */
 fun defaultTemplateId(kind: String): String? =
@@ -304,6 +326,212 @@ fun cardIconKeysForKind(kind: String): List<String> = when (kind) {
     else -> deviceCardIconKeys
 }
 
+
+// ---------- cu chi giu yen 2s (iOS v121) ----------
+
+/**
+ * An giu YEN tong 2s -> [onLongPress] (title muc vao che do sua,
+ * the them/EnvTile mo menu — iOS onLongPressGesture 2s, truoc day
+ * Android detectTapGestures ~0,5s mo som). Di chuyen qua touch
+ * slop truoc 2s = cuon/keo, huy hen; nha truoc 2s = cham [onTap].
+ * The trong DragCardGrid khong dung ham nay (luoi tu xu: long-press
+ * + keo = drag ngay, giu yen 2s = menu).
+ */
+fun Modifier.longPress2s(
+    onLongPress: () -> Unit,
+    onTap: (() -> Unit)? = null,
+): Modifier = this.pointerInput(onLongPress, onTap) {
+    val slop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent()
+                .changes.firstOrNull { it.changedToDown() } ?: continue
+            val start = down.position
+            var fired = false
+            var cancelled = false
+            val released = withTimeoutOrNull(2000L) {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes
+                        .firstOrNull { it.id == down.id } ?: continue
+                    if ((change.position - start).getDistance() > slop) {
+                        cancelled = true
+                        break
+                    }
+                    if (!change.pressed) break
+                }
+                true
+            }
+            if (released == null && !cancelled) {
+                fired = true
+                onLongPress()
+                // Nuot den khi nha tay de khong ban tap/click duoi.
+                while (true) {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                    if (event.changes.none { it.pressed }) break
+                }
+            } else if (!cancelled && !fired) {
+                onTap?.invoke()
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.input.pointer.PointerInputChange
+    .changedToDown(): Boolean = pressed && !previousPressed
+
+/**
+ * Thong tin sua mot the co san (iOS CardCustomizeInfo): ten/icon mac
+ * dinh + cac truong entity the dang hien (gia tri hien tai trong
+ * [CardEditField.valueText]) + chung loai mau. Be mat cap qua
+ * DragCardGrid.customizeInfo, luoi tu gan menu an giu du 5 muc
+ * (Sua/Doi mau/Them/Sua trang/Xoa) nhu iOS DragReorderGrid.
+ * [fields] rong = the cai dat/tu kham pha, form chi ten/icon + [note].
+ */
+data class CardCustomizeInfo(
+    val name: String,
+    val iconKey: String,
+    val kind: String,
+    val fields: List<CardEditField> = emptyList(),
+    val note: String? = null,
+)
+
+/**
+ * Cham nhe trong the (tooltip cot bieu do, chon slice donut) ma
+ * KHONG nuot su kien: quan sat o Initial pass, khong consume.
+ * detectTapGestures trong the bieu do nuot long-press nen luoi cha
+ * (detectDragGesturesAfterLongPress) khong bao gio nhac the/mo menu
+ * khi an vao vung bieu do (user check bieu do khong ra menu).
+ * Cham = nha tay truoc nguong long-press, lech <= touch slop.
+ */
+fun Modifier.cardTapObserve(
+    onTap: (Offset, IntSize) -> Unit,
+): Modifier = this.pointerInput(onTap) {
+    val slop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent(PointerEventPass.Initial)
+                .changes.firstOrNull { it.changedToDown() } ?: continue
+            val start = down.position
+            var cancelled = false
+            var upPos: Offset? = null
+            val released = withTimeoutOrNull(
+                viewConfiguration.longPressTimeoutMillis,
+            ) {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes
+                        .firstOrNull { it.id == down.id } ?: continue
+                    if ((change.position - start).getDistance() > slop) {
+                        cancelled = true
+                        break
+                    }
+                    if (!change.pressed) {
+                        upPos = change.position
+                        break
+                    }
+                }
+                true
+            }
+            if (released != null && !cancelled) {
+                upPos?.let { onTap(it, size) }
+            }
+        }
+    }
+}
+
+/**
+ * An giu yen 2s tren the NGOAI DragCardGrid (camera An ninh, the goi
+ * y, tile sheet phong, the dieu hoa, the da them): mo menu neo dung
+ * khung the (toa do cua so px cho CardEditMenu). Dung longPress2s
+ * (khong consume truoc 2s nen cham/cuon/keo-xoa cua the van chay;
+ * di chuyen qua slop thi huy hen menu).
+ */
+fun Modifier.cardLongPressMenu(
+    onMenu: (Rect) -> Unit,
+): Modifier = composed {
+    var rect by remember { mutableStateOf(Rect.Zero) }
+    this
+        .onGloballyPositioned { coords ->
+            val pos = coords.positionInWindow()
+            rect = Rect(
+                pos.x, pos.y,
+                pos.x + coords.size.width,
+                pos.y + coords.size.height,
+            )
+        }
+        .longPress2s(onLongPress = { onMenu(rect) })
+}
+
+// ---------- the muc trang: vo section + menu/thu vien ----------
+
+/**
+ * Boc the muc trang bang vo mau section dang ap (iOS v121
+ * SectionTemplateShell ca preview lan the da ap). [version] tang
+ * sau khi doi mau de doc lai override.
+ */
+@Composable
+fun SectionTemplateCard(
+    surface: String,
+    cardKey: String,
+    version: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val templateId = remember(version, surface, cardKey) {
+        cardOverrideOf(context, surface, cardKey)?.templateId
+    }
+    SectionTemplateShell(templateId = templateId, modifier = modifier) {
+        content()
+    }
+}
+
+/**
+ * Menu an-giu + thu vien mau section cho mot the muc trang: preview
+ * la chinh the that boc vo mau dang xem ([preview] nhan templateId,
+ * be mat ve the cua no trong SectionTemplateShell(templateId)).
+ * [anchor] null = khong hien menu (chi thu vien khi [libraryOpen]).
+ */
+@Composable
+fun SectionTemplateMenuLibrary(
+    surface: String,
+    cardKey: String,
+    anchor: androidx.compose.ui.geometry.Rect?,
+    libraryOpen: Boolean,
+    onDismissMenu: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onDismissLibrary: () -> Unit,
+    onChanged: () -> Unit,
+    onPageEdit: (() -> Unit)? = null,
+    preview: @Composable (templateId: String) -> Unit,
+) {
+    val context = LocalContext.current
+    if (anchor != null) {
+        CardEditMenu(
+            anchor = anchor,
+            onDismiss = onDismissMenu,
+            onChangeTemplate = onOpenLibrary,
+            onPageEdit = onPageEdit,
+        )
+    }
+    if (libraryOpen) {
+        TemplateLibraryHost(
+            kind = "section",
+            onDismiss = onDismissLibrary,
+            currentTemplateId = cardOverrideOf(context, surface, cardKey)
+                ?.templateId ?: defaultTemplateId("section"),
+            onPick = { templateId ->
+                saveCardTemplate(context, surface, cardKey, templateId)
+                onChanged()
+                onDismissLibrary()
+            },
+            preview = preview,
+        )
+    }
+}
+
 // ---------- sheet wrappers ----------
 
 @Composable
@@ -318,6 +546,7 @@ fun CardEditSheetHost(
     onDelete: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     onChangeTemplate: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     CardEditSheet(
         title = title,
@@ -333,6 +562,7 @@ fun CardEditSheetHost(
         onDelete = onDelete,
         onRestore = onRestore,
         onChangeTemplate = onChangeTemplate,
+        note = note,
     )
 }
 
@@ -448,10 +678,14 @@ fun AddCardTile(
 }
 
 /**
- * The nguoi dung them (AddedCard) render trong luoi: icon + ten +
- * trang thai entity + switch neu entity bat/tat duoc. Sua/xoa qua
- * an giu yen (onCardEditMenu cua DragCardGrid) hoac badge tru o che
- * do sua trang.
+ * The nguoi dung them (AddedCard) render trong luoi theo MAU that
+ * (iOS AddedCardView v120/v121): layout theo hau to templateId —
+ * standard/row/minimal/ring/dial/hero/tempHero/badge/column/meter/
+ * stepper/compare/sentence/viewfinder/timeline/attention/rail/
+ * band/list; chart.* ve TemplateChartView. Preview thu vien va the
+ * da ap cung mot duong render nay (khong chi doi tieu de).
+ * Sua/xoa qua an giu yen (onCardEditMenu cua DragCardGrid, giu yen
+ * 2s) hoac badge tru o che do sua trang.
  */
 @Composable
 fun AddedCardTile(
@@ -462,12 +696,139 @@ fun AddedCardTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    // Mau Gon/Toi gian ap ca the them (iOS AddedCardView): gon disc
-    // nho + dem chat, toi gian an dong trang thai.
-    val compact = card.templateId.isCompactTemplate()
-    val minimal = card.templateId.isMinimalTemplate()
-    val discSize = if (compact) 32.dp else 38.dp
-    val glyphSize = if (compact) 18.dp else 22.dp
+    val layout = card.templateId.templateLayout() ?: "standard"
+    val nameColor = if (isOn) cs.onPrimaryContainer else cs.onSurface
+    val subColor = if (isOn) {
+        cs.onPrimaryContainer.copy(alpha = 0.75f)
+    } else {
+        cs.onSurfaceVariant
+    }
+    val iconTint = if (isOn) cs.primary else cs.onSurfaceVariant
+
+    @Composable
+    fun tileIcon(size: androidx.compose.ui.unit.Dp) {
+        when (card.iconKeyOrEmpty) {
+            in roomCardIconKeys -> MsIcon(
+                M3EIcons.room(card.iconKeyOrEmpty), null,
+                tint = iconTint, modifier = Modifier.size(size),
+            )
+            "door" -> MsIcon(
+                M3EIcons.Door, null, tint = iconTint,
+                modifier = Modifier.size(size),
+            )
+            "motion" -> MsIcon(
+                M3EIcons.Motion, null, tint = iconTint,
+                modifier = Modifier.size(size),
+            )
+            "presence" -> MsIcon(
+                M3EIcons.Presence, null, tint = iconTint,
+                modifier = Modifier.size(size),
+            )
+            "smoke" -> MsIcon(
+                M3EIcons.Smoke, null, tint = iconTint,
+                modifier = Modifier.size(size),
+            )
+            "leak" -> MsIcon(
+                M3EIcons.Leak, null, tint = iconTint,
+                modifier = Modifier.size(size),
+            )
+            else -> DeviceIcon(
+                card.iconKeyOrEmpty, null,
+                tint = iconTint, modifier = Modifier.size(size),
+            )
+        }
+    }
+
+    @Composable
+    fun disc(size: androidx.compose.ui.unit.Dp, glyph: androidx.compose.ui.unit.Dp) {
+        Box(
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(if (isOn) cs.primary else cs.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Icon tren disc primary phai onPrimary, khong phai primary.
+            val tint = if (isOn) cs.onPrimary else cs.onSurfaceVariant
+            when (card.iconKeyOrEmpty) {
+                in roomCardIconKeys -> MsIcon(
+                    M3EIcons.room(card.iconKeyOrEmpty), null,
+                    tint = tint, modifier = Modifier.size(glyph),
+                )
+                "door" -> MsIcon(M3EIcons.Door, null, tint = tint, modifier = Modifier.size(glyph))
+                "motion" -> MsIcon(M3EIcons.Motion, null, tint = tint, modifier = Modifier.size(glyph))
+                "presence" -> MsIcon(M3EIcons.Presence, null, tint = tint, modifier = Modifier.size(glyph))
+                "smoke" -> MsIcon(M3EIcons.Smoke, null, tint = tint, modifier = Modifier.size(glyph))
+                "leak" -> MsIcon(M3EIcons.Leak, null, tint = tint, modifier = Modifier.size(glyph))
+                else -> DeviceIcon(card.iconKeyOrEmpty, null, tint = tint, modifier = Modifier.size(glyph))
+            }
+        }
+    }
+
+    @Composable
+    fun nameText(
+        sizeSp: Int = 14,
+        center: Boolean = false,
+        mod: Modifier = Modifier,
+    ) {
+        Text(
+            card.name,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = sizeSp.sp,
+                lineHeight = (sizeSp * 1.219f).sp,
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = nameColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (center) {
+                androidx.compose.ui.text.style.TextAlign.Center
+            } else {
+                androidx.compose.ui.text.style.TextAlign.Start
+            },
+            modifier = mod,
+        )
+    }
+
+    @Composable
+    fun statusText(sizeSp: Int = 12, center: Boolean = false) {
+        Text(
+            stateText,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = sizeSp.sp,
+                lineHeight = (sizeSp * 1.219f).sp,
+            ),
+            fontWeight = FontWeight.Medium,
+            color = subColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (center) {
+                androidx.compose.ui.text.style.TextAlign.Center
+            } else {
+                androidx.compose.ui.text.style.TextAlign.Start
+            },
+        )
+    }
+
+    @Composable
+    fun chip(text: String) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp, lineHeight = 13.4.sp,
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = subColor,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(cs.surfaceContainer)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -477,90 +838,422 @@ fun AddedCardTile(
                 if (isOn) cs.primaryContainer else cs.surfaceContainerHighest,
             )
             .padding(
-                horizontal = if (compact) 12.dp else 16.dp,
-                vertical = if (compact) 10.dp else 14.dp,
+                horizontal = if (layout == "viewfinder") 10.dp else 14.dp,
+                vertical = if (layout == "row") 10.dp else 12.dp,
             ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isOn) cs.primary else cs.surfaceContainer,
-                    ),
-                contentAlignment = Alignment.Center,
+        when {
+            card.templateId.startsWith("chart.") -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tileIcon(20.dp)
+                    nameText(15, mod = Modifier.weight(1f))
+                    statusText(11)
+                }
+                Spacer(Modifier.height(10.dp))
+                // Cung du lieu mau tuan nhu iOS AddedCardView chart
+                // (the them chua co lich su entity tuan that).
+                TemplateChartView(
+                    templateId = card.templateId,
+                    values = listOf(3.2f, 4.1f, 2.8f, 5.0f, 4.4f, 6.2f, 5.6f),
+                    labels = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN"),
+                )
+            }
+            layout == "row" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Icon theo khoa: phong qua map phong, cam bien qua
-                // glyph cam bien, con lai qua DeviceIcon.
-                val iconTint =
-                    if (isOn) cs.onPrimary else cs.onSurfaceVariant
-                when (card.iconKeyOrEmpty) {
-                    in roomCardIconKeys -> MsIcon(
-                        M3EIcons.room(card.iconKeyOrEmpty), null,
-                        tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                disc(42.dp, 21.dp)
+                Column(Modifier.weight(1f)) {
+                    nameText(14)
+                    statusText(11)
+                }
+                if (onToggle != null) {
+                    M3ESwitch(checked = isOn, onCheckedChange = { onToggle() })
+                }
+            }
+            layout == "minimal" -> Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                disc(58.dp, 29.dp)
+                nameText(14, center = true)
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isOn) cs.primary
+                            else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                        ),
+                )
+            }
+            layout in setOf("ring", "dial", "hero", "tempHero", "badge") ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Box(
+                            Modifier.size(82.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(Modifier.size(82.dp)) {
+                                val stroke = 7.dp.toPx()
+                                val inset = stroke / 2
+                                val arcSize = androidx.compose.ui.geometry.Size(
+                                    size.width - stroke, size.height - stroke,
+                                )
+                                drawArc(
+                                    color = cs.onSurfaceVariant
+                                        .copy(alpha = 0.22f),
+                                    startAngle = 0f, sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry
+                                        .Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke),
+                                )
+                                drawArc(
+                                    color = if (isOn) cs.primary
+                                    else cs.onSurfaceVariant,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f *
+                                        if (isOn) 0.82f else 0.18f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry
+                                        .Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(
+                                        width = stroke, cap = StrokeCap.Round,
+                                    ),
+                                )
+                            }
+                            tileIcon(30.dp)
+                        }
+                        if (layout == "badge") {
+                            Text(
+                                if (isOn) "MỚI" else "ỔN",
+                                style = MaterialTheme.typography.labelSmall
+                                    .copy(fontSize = 9.sp, lineHeight = 11.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOn) cs.onPrimary
+                                else cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .offset(x = 8.dp, y = (-4).dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isOn) cs.primary
+                                        else cs.surfaceContainer,
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    statusText(14, center = true)
+                    nameText(14, center = true)
+                }
+            layout == "column" -> Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(16.dp)
+                        .height(72.dp)
+                        .clip(CircleShape)
+                        .background(cs.onSurfaceVariant.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        Modifier
+                            .width(16.dp)
+                            .height(if (isOn) 64.dp else 18.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isOn) cs.primary
+                                else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                            ),
                     )
-                    "door" -> MsIcon(
-                        M3EIcons.Door, null, tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    tileIcon(24.dp)
+                    nameText(14)
+                    statusText(12)
+                    if (onToggle != null) {
+                        M3ESwitch(
+                            checked = isOn, onCheckedChange = { onToggle() },
+                        )
+                    }
+                }
+            }
+            layout in setOf("meter", "stepper", "compare") -> Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    tileIcon(20.dp)
+                    Spacer(Modifier.weight(1f))
+                    if (onToggle != null) {
+                        M3ESwitch(
+                            checked = isOn, onCheckedChange = { onToggle() },
+                        )
+                    }
+                }
+                Text(
+                    stateText,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 34.sp, lineHeight = 41.sp,
+                    ),
+                    fontWeight = FontWeight.Light,
+                    color = nameColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style
+                        .TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when (layout) {
+                    "stepper" -> Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            8.dp, Alignment.CenterHorizontally,
+                        ),
+                    ) {
+                        chip("−"); chip(stateText); chip("+")
+                    }
+                    "compare" -> Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            6.dp, Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        chip("Hiện tại")
+                        Text("→", color = subColor)
+                        chip("Mục tiêu")
+                    }
+                }
+                nameText(14, center = true, mod = Modifier.fillMaxWidth())
+            }
+            layout == "sentence" -> Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    tileIcon(20.dp)
+                    Spacer(Modifier.weight(1f))
+                    if (onToggle != null) {
+                        M3ESwitch(
+                            checked = isOn, onCheckedChange = { onToggle() },
+                        )
+                    }
+                }
+                Text(
+                    "${card.name} · ${stateText.lowercase()}",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 21.sp, lineHeight = 25.6.sp,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = nameColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            layout == "viewfinder" -> Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(cs.onSurfaceVariant.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    tileIcon(38.dp)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        chip(stateText)
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isOn) cs.primary
+                                    else cs.onSurfaceVariant,
+                                ),
+                        )
+                    }
+                }
+                nameText(14)
+            }
+            layout == "timeline" -> Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 3.dp),
+                ) {
+                    Box(
+                        Modifier.size(10.dp).clip(CircleShape)
+                            .background(
+                                if (isOn) cs.primary else cs.onSurfaceVariant,
+                            ),
                     )
-                    "motion" -> MsIcon(
-                        M3EIcons.Motion, null, tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                    Box(
+                        Modifier.width(2.dp).height(28.dp)
+                            .background(cs.onSurfaceVariant.copy(alpha = 0.3f)),
                     )
-                    "presence" -> MsIcon(
-                        M3EIcons.Presence, null, tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                    Box(
+                        Modifier.size(7.dp).clip(CircleShape)
+                            .background(
+                                cs.onSurfaceVariant.copy(alpha = 0.45f),
+                            ),
                     )
-                    "smoke" -> MsIcon(
-                        M3EIcons.Smoke, null, tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                    Box(
+                        Modifier.width(2.dp).height(22.dp)
+                            .background(cs.onSurfaceVariant.copy(alpha = 0.3f)),
                     )
-                    "leak" -> MsIcon(
-                        M3EIcons.Leak, null, tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                    Box(
+                        Modifier.size(7.dp).clip(CircleShape)
+                            .background(cs.onSurfaceVariant.copy(alpha = 0.3f)),
                     )
-                    else -> DeviceIcon(
-                        card.iconKeyOrEmpty, null,
-                        tint = iconTint,
-                        modifier = Modifier.size(glyphSize),
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    nameText(14)
+                    Text(
+                        stateText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp, lineHeight = 22.sp,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = nameColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "Lần gần nhất",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subColor,
+                    )
+                    Text(
+                        "Trước đó",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subColor,
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            if (onToggle != null) {
-                M3ESwitch(checked = isOn, onCheckedChange = { onToggle() })
+            layout == "attention" -> Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    disc(40.dp, 20.dp)
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isOn) cs.primary else cs.surfaceContainer,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (isOn) "!" else "✓",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isOn) cs.onPrimary
+                            else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                nameText(14)
+                Text(
+                    if (isOn) "Cần chú ý · $stateText" else "Ổn · $stateText",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = subColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        }
-        Spacer(Modifier.height(if (minimal) 6.dp else 10.dp))
-        Text(
-            card.name,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isOn) cs.onPrimaryContainer else cs.onSurface,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!minimal) {
-            Text(
-                stateText,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = if (isOn) {
-                    cs.onPrimaryContainer.copy(alpha = 0.75f)
-                } else {
-                    cs.onSurfaceVariant
-                },
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
-            )
+            layout in setOf("rail", "band", "list") -> Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (layout == "rail") {
+                    Box(
+                        Modifier
+                            .width(5.dp)
+                            .height(56.dp)
+                            .clip(CircleShape)
+                            .background(cs.primary),
+                    )
+                }
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (layout == "list") 3.dp else 7.dp,
+                    ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tileIcon(20.dp)
+                        nameText(
+                            if (layout == "band") 17 else 15,
+                            mod = Modifier.weight(1f),
+                        )
+                        if (layout == "band") chip(stateText)
+                    }
+                    if (layout != "band") statusText(12)
+                    if (layout == "list") {
+                        HorizontalDivider(
+                            color = cs.outlineVariant.copy(alpha = 0.35f),
+                        )
+                        Text(
+                            "Danh sách gọn",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subColor,
+                        )
+                    }
+                }
+            }
+            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    disc(48.dp, 24.dp)
+                    Spacer(Modifier.weight(1f))
+                    if (onToggle != null) {
+                        M3ESwitch(
+                            checked = isOn, onCheckedChange = { onToggle() },
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    nameText(14)
+                    statusText(12)
+                }
+            }
         }
     }
 }
@@ -706,12 +1399,10 @@ fun EditableSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.pointerInput(editMode, surface) {
-                detectTapGestures(
-                    onLongPress = { onEnterEditMode() },
-                    onTap = { if (editMode) renaming = true },
-                )
-            },
+            modifier = Modifier.longPress2s(
+                onLongPress = { onEnterEditMode() },
+                onTap = { if (editMode) renaming = true },
+            ),
         ) {
             Text(
                 shown,
@@ -1075,13 +1766,36 @@ fun AddedSectionCards(
     val added = remember(version, surface) { addedCardsOf(context, surface) }
     val editing = PageEditState.isEditing(surface)
     var showLibrary by remember { mutableStateOf(false) }
+    // Giu yen 2s the them -> menu doi mau/xoa (iOS AddedCardView
+    // onLongPressGesture 2s); truoc day chi xoa duoc o che do sua.
+    var menuCard by remember { mutableStateOf<AddedCard?>(null) }
+    var cardAnchors by remember {
+        mutableStateOf<Map<String, androidx.compose.ui.geometry.Rect>>(
+            emptyMap(),
+        )
+    }
+    var libraryCard by remember { mutableStateOf<AddedCard?>(null) }
     if (added.isEmpty() && !editing) return
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         added.forEach { card ->
-            Box {
+            Box(
+                Modifier
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        val rect = androidx.compose.ui.geometry.Rect(
+                            pos.x, pos.y,
+                            pos.x + coords.size.width,
+                            pos.y + coords.size.height,
+                        )
+                        if (cardAnchors[card.id] != rect) {
+                            cardAnchors = cardAnchors + (card.id to rect)
+                        }
+                    }
+                    .longPress2s(onLongPress = { menuCard = card }),
+            ) {
                 AddedCardTile(
                     card = card,
                     stateText = stateText(card),
@@ -1100,6 +1814,46 @@ fun AddedSectionCards(
                 }
             }
         }
+    }
+    menuCard?.let { card ->
+        CardEditMenu(
+            anchor = cardAnchors[card.id]
+                ?: androidx.compose.ui.geometry.Rect.Zero,
+            onDismiss = { menuCard = null },
+            onChangeTemplate = {
+                libraryCard = card
+                menuCard = null
+            },
+            onPageEdit = { PageEditState.enterSurface(surface) },
+            onDelete = {
+                removeAddedCard(context, surface, card.id)
+                PageEditState.bumpAdded()
+                menuCard = null
+            },
+        )
+    }
+    libraryCard?.let { card ->
+        TemplateLibraryHost(
+            kind = "section",
+            onDismiss = { libraryCard = null },
+            currentTemplateId = card.templateId,
+            onPick = { templateId ->
+                updateAddedCard(
+                    context, surface, card.copy(templateId = templateId),
+                )
+                PageEditState.bumpAdded()
+                libraryCard = null
+            },
+            preview = { templateId ->
+                AddedCardTile(
+                    card = card.copy(templateId = templateId),
+                    stateText = stateText(card),
+                    isOn = isOn(card),
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        )
     }
     if (showLibrary) {
         TemplateLibraryHost(
