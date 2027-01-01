@@ -130,6 +130,11 @@ fun <T> DragCardGrid(
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragOffset += amount
+                                        // Chua keo du xa thi khong doi vi tri
+                                        // (an giu da nhay lung tung - 16:39).
+                                        if (dragOffset.getDistance() < 14.dp.toPx()) {
+                                            return@detectDragGesturesAfterLongPress
+                                        }
                                         val frame = frames[key] ?: return@detectDragGesturesAfterLongPress
                                         val center = Offset(
                                             frame.center.x + dragOffset.x,
