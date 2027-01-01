@@ -80,6 +80,11 @@ fun <T> DragCardGrid(
     // KHONG lay frame slot hien tai (slot doi sau moi lan sap xep lai
     // lam tam nhay theo -> dich den nhay lung tung, user 17:14).
     var dragStartCenter by remember { mutableStateOf(Offset.Zero) }
+    // Tam luc sap xep lai gan nhat: sau khi doi slot, layout dich
+    // (hang co/gian) lam dai hang truot duoi ngon tay dung yen ->
+    // the tu nhay tiep hang tren (emulator 17:49: tha hang 2 dap
+    // hang 1). Chi sap xep tiep khi ngon tay di them >28dp.
+    var lastReorderCenter by remember { mutableStateOf<Offset?>(null) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
@@ -150,6 +155,7 @@ fun <T> DragCardGrid(
                                             dragOffset = Offset.Zero
                                             dragStartCenter = frames[key]?.center
                                                 ?: Offset.Zero
+                                            lastReorderCenter = null
                                             haptic()
                                         }
                                     },
@@ -182,6 +188,12 @@ fun <T> DragCardGrid(
                                             return@detectDragGesturesAfterLongPress
                                         }
                                         val center = dragStartCenter + dragOffset
+                                        val last = lastReorderCenter
+                                        if (last != null &&
+                                            (center - last).getDistance() < 28.dp.toPx()
+                                        ) {
+                                            return@detectDragGesturesAfterLongPress
+                                        }
                                         // Hang dich theo dai doc chua tam the keo.
                                         val rowBands = rows.map { r ->
                                             val rects = r.mapNotNull { frames[it] }
@@ -240,6 +252,7 @@ fun <T> DragCardGrid(
                                         }
                                         if (newRows.map { it.toList() } != rows) {
                                             rows = newRows.map { it.toList() }
+                                            lastReorderCenter = center
                                             persist()
                                             haptic()
                                         }
