@@ -3,10 +3,11 @@ package com.smarthome.hume.core.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -143,9 +144,6 @@ fun <T> DragCardGrid(
     val rectAnims = remember {
         mutableMapOf<String, Animatable<Rect, AnimationVector4D>>()
     }
-    // Be rong dich da do chieu cao tu nhien theo key: chi do lai khi
-    // be rong dich doi (doi mat do), tranh do 2 lan moi frame.
-    val naturalWidths = remember { mutableMapOf<String, Int>() }
     LaunchedEffect(tapLockKey) {
         if (tapLockKey != null) {
             delay(400)
@@ -534,7 +532,7 @@ fun <T> DragCardGrid(
                         }
                     },
                 )
-            },
+            }
             // Cao luoi = gia tri dang spring; doc trong layout phase
             // nen khong recompose moi frame. Con do khong gioi han
             // cao de the dat dung o dich cua no.
@@ -553,7 +551,7 @@ fun <T> DragCardGrid(
                     },
                     heightAnim.value.roundToInt().coerceAtLeast(0),
                 ) { placeable.place(0, 0) }
-            },
+            }
     ) {
         // ForEach phang, key on dinh theo the: doi hang/mat do
         // khong huy/tao lai the (identity + state noi bo giu nguyen),
@@ -575,8 +573,8 @@ fun <T> DragCardGrid(
                     settleFrom = if (settleKey == cardKey) settleFrom else null,
                     settleSeq = settleSeq,
                     onSettleDone = { if (settleKey == cardKey) settleKey = null },
-                    naturalWidthCache = naturalWidths,
-                    cardKey = cardKey,
+                    isRowTallest = target.height.roundToInt() ==
+                        (naturalHeights[cardKey] ?: 0),
                     onNaturalHeight = { h ->
                         if (naturalHeights[cardKey] != h) {
                             naturalHeights = naturalHeights + (cardKey to h)
@@ -637,10 +635,9 @@ private fun DragCardSlot(
     settleFrom: Offset?,
     settleSeq: Int,
     onSettleDone: () -> Unit,
-    naturalWidthCache: MutableMap<String, Int>,
-    cardKey: String,
+    isRowTallest: Boolean,
     onNaturalHeight: (Int) -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     var snapped by remember { mutableStateOf(false) }
     LaunchedEffect(target) {
@@ -681,15 +678,26 @@ private fun DragCardSlot(
             }
             .layout { measurable, _ ->
                 val r = rectAnim.value
+                val animW = r.width.roundToInt().coerceAtLeast(0)
+                val animH = r.height.roundToInt().coerceAtLeast(0)
+                val settled = !rectAnim.isRunning &&
+                    kotlin.math.abs(r.height - target.height) < 1f &&
+                    kotlin.math.abs(r.width - target.width) < 1f
+                val measureNatural = settled && isRowTallest
                 val placeable = measurable.measure(
-                    Constraints.fixed(
-                        r.width.roundToInt().coerceAtLeast(0),
-                        r.height.roundToInt().coerceAtLeast(0),
+                    Constraints(
+                        minWidth = animW,
+                        maxWidth = animW,
+                        minHeight = if (measureNatural) 0 else animH,
+                        maxHeight = Constraints.Infinity,
                     ),
                 )
-                layout(placeable.width, placeable.height) {
-                    placeable.place(0, 0)
+                if (placeable.height > 0 &&
+                    (measureNatural || placeable.height > animH)
+                ) {
+                    onNaturalHeight(placeable.height)
                 }
+                layout(animW, animH) { placeable.place(0, 0) }
             }
             .graphicsLayer {
                 val translation = if (isDrag) {
@@ -704,44 +712,6 @@ private fun DragCardSlot(
                 shadowElevation = shadow
             },
     ) {
-        // Do chieu cao tu nhien o be rong DICH (khong gioi han cao:
-        // fillMaxHeight trong the lui ve chieu cao noi dung) chi
-        // khi be rong dich doi; cac frame con lai do 1 lan dung
-        // kich thuoc dang animate de the gian dung cao hang.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .layout { measurable, constraints ->
-                    val targetW = target.width.roundToInt()
-                    if (targetW > 0 &&
-                        (naturalWidthCache[cardKey] != targetW ||
-                            !rectAnim.isRunning)
-                    ) {
-                        naturalWidthCache[cardKey] = targetW
-                        val natural = measurable.measure(
-                            Constraints(
-                                minWidth = targetW,
-                                maxWidth = targetW,
-                                minHeight = 0,
-                                maxHeight = Constraints.Infinity,
-                            ),
-                        )
-                        if (natural.height > 0) {
-                            onNaturalHeight(natural.height)
-                        }
-                    }
-                    val placeable = measurable.measure(
-                        Constraints.fixed(
-                            constraints.maxWidth,
-                            constraints.maxHeight,
-                        ),
-                    )
-                    layout(placeable.width, placeable.height) {
-                        placeable.place(0, 0)
-                    }
-                },
-        ) {
-            content()
-        }
+        content()
     }
 }

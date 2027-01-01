@@ -208,6 +208,11 @@ fun BatteryCard(
                     value = bigMinutes.toDouble(),
                     format = { formatDurationBig(it.toInt()) },
                     style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = if (bigMinutes >= 24 * 60) {
+                            MaterialTheme.typography.displaySmall.fontSize
+                        } else {
+                            MaterialTheme.typography.displayMedium.fontSize
+                        },
                         lineHeight = TextUnit.Unspecified,
                         letterSpacing = (-0.5).sp,
                     ),
