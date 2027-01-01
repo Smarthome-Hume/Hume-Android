@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -426,57 +427,64 @@ private fun CardCustomSheetContainer(
 }
 
 /**
- * Dau muc form (iOS Form Section header): nhan ngan ben trai, gia
- * tri hien tai ben phai neu co. Khong dong chu thich nao khac.
+ * The nhom cua mot muc form: MOT nen tonal duy nhat cho ca muc —
+ * nhan muc + gia tri hien tai nam TRONG the (hang dau), noi dung
+ * ben duoi. O nhap/disc ben trong dung surfaceContainerHighest
+ * (cao hon nen the 1 bac) de phan cap, khong 2 lop nen trung nhau,
+ * khong nhan treo ngoai nen. [title] null = the hanh dong thuan.
  */
 @Composable
-private fun CardCustomSectionHeader(text: String, trailing: String? = null) {
+private fun CardCustomSectionCard(
+    title: String? = null,
+    trailing: String? = null,
+    content: @Composable () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = M3ETokens.Text.BodySmall.fontSize,
-                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-            ),
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (!trailing.isNullOrBlank()) {
-            Text(
-                trailing,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.BodySmall.fontSize,
-                    lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-}
-
-/** The nhom cua mot muc form: nen tonal, bo goc the, dem 16. */
-@Composable
-private fun CardCustomSectionCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(cs.surfaceContainer)
             .padding(16.dp),
-    ) { content() }
+    ) {
+        if (title != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = M3ETokens.Text.BodySmall.fontSize,
+                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!trailing.isNullOrBlank()) {
+                    Text(
+                        trailing,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = M3ETokens.Text.BodySmall.fontSize,
+                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        content()
+    }
 }
 
 /** Nhan muc entity ngan: bo tien to "Entity " thua ("Entity ID" -> "Entity"). */
 private fun shortFieldLabel(label: String): String =
     label.removePrefix("Entity ").ifBlank { "Entity" }
+        .replaceFirstChar { it.uppercase() }
 
 /**
  * Sheet sửa một thẻ, cấu trúc Form iOS v119: header Hủy | title |
@@ -553,20 +561,19 @@ fun CardEditSheet(
             )
         },
     ) {
-        CardCustomSectionHeader("Tên")
-        CardCustomSectionCard {
+        CardCustomSectionCard(title = "Tên") {
             M3ETextField(
                 value = name,
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Tên thẻ",
+                containerColor = cs.surfaceContainerHighest,
             )
         }
 
         if (shownIconKeys.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            CardCustomSectionHeader("Icon")
-            CardCustomSectionCard {
+            Spacer(Modifier.height(16.dp))
+            CardCustomSectionCard(title = "Icon") {
                 shownIconKeys.chunked(6).forEachIndexed { rowIndex, rowKeys ->
                     if (rowIndex > 0) Spacer(Modifier.height(10.dp))
                     Row(
@@ -606,12 +613,11 @@ fun CardEditSheet(
 
         fields.forEach { field ->
             val value = bindings[field.key] ?: field.entityId
-            Spacer(Modifier.height(20.dp))
-            CardCustomSectionHeader(
-                shortFieldLabel(field.label),
+            Spacer(Modifier.height(16.dp))
+            CardCustomSectionCard(
+                title = shortFieldLabel(field.label),
                 trailing = field.valueText.ifBlank { null },
-            )
-            CardCustomSectionCard {
+            ) {
                 M3ETextField(
                     value = value,
                     onValueChange = { bindings = bindings + (field.key to it) },
@@ -622,6 +628,7 @@ fun CardEditSheet(
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
                     ),
+                    containerColor = cs.surfaceContainerHighest,
                 )
                 if (!isValidEntityId(value)) {
                     Spacer(Modifier.height(8.dp))
@@ -635,7 +642,8 @@ fun CardEditSheet(
                     )
                 }
                 if (field.knownEntities.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                     var menuOpen by remember(stateKey, field.key) {
                         mutableStateOf(false)
                     }
@@ -645,7 +653,7 @@ fun CardEditSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                                 .clickable { menuOpen = true }
-                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -700,7 +708,7 @@ fun CardEditSheet(
         }
 
         if (onChangeTemplate != null || onRestore != null) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             CardCustomSectionCard {
                 if (onChangeTemplate != null) {
                     Row(
@@ -708,7 +716,7 @@ fun CardEditSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                             .clickable(onClick = onChangeTemplate)
-                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MsIcon(
@@ -735,7 +743,7 @@ fun CardEditSheet(
                     }
                 }
                 if (onChangeTemplate != null && onRestore != null) {
-                    Spacer(Modifier.height(4.dp))
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 }
                 if (onRestore != null) {
                     Row(
@@ -746,7 +754,7 @@ fun CardEditSheet(
                                 onRestore()
                                 onDismiss()
                             }
-                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MsIcon(

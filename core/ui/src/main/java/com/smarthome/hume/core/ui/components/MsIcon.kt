@@ -194,6 +194,13 @@ object Ms {
     // dung cho cac nut Sua/Xoa/sap xep trong Quan ly phong.
     val edit = "\uE3C9"
     val delete = "\uE872"
+    // (2027-01-01) grid_view/add_box/edit_note + archive (E149, icon
+    // camera spareroom): codepoint dung chuan Material Symbols nhung
+    // KHONG co trong font subset cu -> fallback font he thong hien
+    // chu Trung. Da regen subset tu font goc v2.978 (cung version):
+    // 151 glyph cu 0 diff outline o ca 2 bien the app dung, them 4
+    // glyph nay. Them glyph moi BAT BUOC regen subset, khong chi
+    // khai codepoint o day.
     val grid_view = "\uE9B0"
     val add_box = "\uE146"
     val edit_note = "\uE745"

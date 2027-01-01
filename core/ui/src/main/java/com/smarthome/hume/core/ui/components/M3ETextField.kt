@@ -68,6 +68,10 @@ fun M3ETextField(
     // VisualTransformation.None truoc day); pass PasswordOutputTransformation
     // (duoi file) = an mat khau.
     outputTransformation: OutputTransformation? = null,
+    /** Nen o nhap; mac dinh surfaceContainer. Form nam trong the
+     *  surfaceContainer truyen surfaceContainerHighest de phan cap
+     *  ro 1 bac, khong trung nen the chua. */
+    containerColor: Color? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -139,10 +143,10 @@ fun M3ETextField(
             else TextFieldLineLimits.MultiLine(),
             shape = shape,
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = cs.surfaceContainer,
-                unfocusedContainerColor = cs.surfaceContainer,
-                disabledContainerColor = cs.surfaceContainer,
-                errorContainerColor = cs.surfaceContainer,
+                focusedContainerColor = containerColor ?: cs.surfaceContainer,
+                unfocusedContainerColor = containerColor ?: cs.surfaceContainer,
+                disabledContainerColor = containerColor ?: cs.surfaceContainer,
+                errorContainerColor = containerColor ?: cs.surfaceContainer,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,
