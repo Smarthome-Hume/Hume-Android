@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -165,6 +166,7 @@ private fun RoomCard(
     var lastLightTapMs by remember { mutableLongStateOf(0L) }
     Box(
         modifier = modifier
+            .fillMaxHeight()
             .pressMorphCard(
                 pressedScale = 0.95f,
                 corner = M3ETokens.Corner.Card,
@@ -240,7 +242,7 @@ private fun RoomCard(
                                 maxWidth.roundToPx()
                             }
                             // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
-                            val temperatureFontSize = (if (narrow) listOf(17, 15, 13, 12) else listOf(26, 24, 22, 20, 18, 16, 14, 12))
+                            val temperatureFontSize = (if (narrow) listOf(21, 19, 17, 15) else listOf(26, 24, 22, 20, 18, 16, 14, 12))
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,
@@ -263,7 +265,7 @@ private fun RoomCard(
                                     fontSize = temperatureFontSize,
                                     lineHeight = M3ETokens.naturalLineHeight(temperatureFontSize),
                                 ),
-                                fontWeight = FontWeight.Light,
+                                fontWeight = if (narrow) FontWeight.Normal else FontWeight.Light,
                                 color = if (room.lightOn) cs.onPrimaryContainer
                                 else cs.onSurface,
                             )

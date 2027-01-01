@@ -4,6 +4,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -114,13 +117,17 @@ fun <T> DragCardGrid(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                modifier = Modifier.height(IntrinsicSize.Max),
+            ) {
                 row.forEach { key ->
                     val item = byKey[key] ?: return@forEach
                     val isDrag = dragKey == key
                     Box(
                         Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot() - gridOrigin
                                 val rect = Rect(
