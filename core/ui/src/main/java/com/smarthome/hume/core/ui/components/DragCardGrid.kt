@@ -1,12 +1,15 @@
 package com.smarthome.hume.core.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector4D
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,12 +22,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
@@ -32,6 +39,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * Khoa drag toan cuc cho be mat long nhau (iOS DragGridCoordinator
@@ -122,6 +130,22 @@ fun <T> DragCardGrid(
     // khong kich click/toggle trong the.
     var dragMovedFar by remember { mutableStateOf(false) }
     var tapLockKey by remember { mutableStateOf<String?>(null) }
+    // Nha tay: the dang keo animate spring ve o dich tu do lech hien
+    // tai (iOS settleDrag withAnimation smooth), khong dap ngay.
+    var settleKey by remember { mutableStateOf<String?>(null) }
+    var settleFrom by remember { mutableStateOf(Offset.Zero) }
+    var settleSeq by remember { mutableStateOf(0) }
+    // Animatable frame tung the theo key (identity on dinh qua doi
+    // hang/mat do): moi the tu spring vi tri + kich thuoc ve o dich
+    // nhu SwiftUI Layout + withAnimation cua iOS, thay vi Column/Row
+    // weight nhay ngay vao hang (user 22:21: the chui vao hang ngay,
+    // khong co chuyen dong bien doi tung the).
+    val rectAnims = remember {
+        mutableMapOf<String, Animatable<Rect, AnimationVector4D>>()
+    }
+    // Be rong dich da do chieu cao tu nhien theo key: chi do lai khi
+    // be rong dich doi (doi mat do), tranh do 2 lan moi frame.
+    val naturalWidths = remember { mutableMapOf<String, Int>() }
     LaunchedEffect(tapLockKey) {
         if (tapLockKey != null) {
             delay(400)
@@ -167,8 +191,6 @@ fun <T> DragCardGrid(
             tapLockKey = hold
         }
     }
-    // Tap the item doi (them/bot the) thi do lai chieu cao tu nhien.
-    LaunchedEffect(items.map(keyOf)) { naturalHeights = emptyMap() }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
@@ -225,13 +247,54 @@ fun <T> DragCardGrid(
         }
     }
 
+    // O dich tung the tu cau truc hang + chieu cao tu nhien da do:
+    // rong chia deu theo mat do hang, cao = the cao nhat hang.
+    // frames cho cu chi = o dich (iOS slotFrames dung lai sau moi
+    // lan sap xep), khong lay frame dang animate de tranh phan hoi.
+    val targetRects = remember(rows, naturalHeights, gridWidthPx, spacingPx) {
+        if (gridWidthPx <= 0f) {
+            emptyMap()
+        } else {
+            val out = mutableMapOf<String, Rect>()
+            var y = 0f
+            rows.forEach { row ->
+                val cardW = (gridWidthPx - spacingPx * (row.size - 1)) /
+                    row.size.coerceAtLeast(1)
+                val rowH = row.maxOfOrNull {
+                    (naturalHeights[it] ?: 0).toFloat()
+                } ?: 0f
+                row.forEachIndexed { i, k ->
+                    val x = i * (cardW + spacingPx)
+                    out[k] = Rect(x, y, x + cardW, y + rowH)
+                }
+                y += rowH + spacingPx
+            }
+            out
+        }
+    }
+    val targetHeightPx = targetRects.values.maxOfOrNull { it.bottom } ?: 0f
+    LaunchedEffect(targetRects) { frames = targetRects }
+    // Chieu cao luoi spring theo dich (hang them/bot, co/gian).
+    val heightAnim = remember { Animatable(0f) }
+    var heightSnapped by remember { mutableStateOf(false) }
+    LaunchedEffect(targetHeightPx) {
+        if (!heightSnapped) {
+            if (targetHeightPx > 0f) {
+                heightAnim.snapTo(targetHeightPx)
+                heightSnapped = true
+            }
+        } else {
+            heightAnim.animateTo(targetHeightPx, M3EMotion.smooth())
+        }
+    }
+
     fun persist() {
         prefs.edit().putString(
             "rows", rows.joinToString(";") { it.joinToString(",") },
         ).apply()
     }
 
-    Column(
+    Box(
         modifier
             .nestedScroll(nestedConnection, nestedDispatcher)
             .onGloballyPositioned {
@@ -321,6 +384,13 @@ fun <T> DragCardGrid(
                         val key = dragKey
                         if (key != null) {
                             persist()
+                            // Animate ve o dich tu do lech hien tai.
+                            settleFrom = dragStartCenter + dragOffset +
+                                (dragGridOriginStart - gridOrigin) -
+                                (rectAnims[key]?.value?.center
+                                    ?: frames[key]?.center ?: Offset.Zero)
+                            settleKey = key
+                            settleSeq += 1
                             // Keo that thi khoa tap 400ms
                             // (LaunchedEffect tu mo).
                             if (dragMovedFar) tapLockKey = key
@@ -335,6 +405,13 @@ fun <T> DragCardGrid(
                         val key = dragKey
                         if (key != null) {
                             if (dragMovedFar) tapLockKey = key
+                            // Animate ve o dich tu do lech hien tai.
+                            settleFrom = dragStartCenter + dragOffset +
+                                (dragGridOriginStart - gridOrigin) -
+                                (rectAnims[key]?.value?.center
+                                    ?: frames[key]?.center ?: Offset.Zero)
+                            settleKey = key
+                            settleSeq += 1
                             dragKey = null
                             dragOffset = Offset.Zero
                             if (DragGridCoordinator.activeSurface == surfaceKey) {
@@ -447,10 +524,10 @@ fun <T> DragCardGrid(
                         }
                         if (newRows.map { it.toList() } != rows) {
                             rows = newRows.map { it.toList() }
-                            // Cau truc hang doi: do lai cao
-                            // tu nhien de hang co/gian theo
-                            // the moi (khong giu cao cu).
-                            naturalHeights = emptyMap()
+                            // naturalHeights giu lam dich uoc
+                            // luong; the do lai o be rong moi
+                            // (naturalWidths lech) roi spring
+                            // retarget, hang co/gian muot.
                             lastReorderCenter = center
                             persist()
                             haptic()
@@ -458,100 +535,213 @@ fun <T> DragCardGrid(
                     },
                 )
             },
-        verticalArrangement = Arrangement.spacedBy(spacing),
+            // Cao luoi = gia tri dang spring; doc trong layout phase
+            // nen khong recompose moi frame. Con do khong gioi han
+            // cao de the dat dung o dich cua no.
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minHeight = 0,
+                        maxHeight = Constraints.Infinity,
+                    ),
+                )
+                layout(
+                    if (constraints.hasBoundedWidth) {
+                        constraints.maxWidth
+                    } else {
+                        placeable.width
+                    },
+                    heightAnim.value.roundToInt().coerceAtLeast(0),
+                ) { placeable.place(0, 0) }
+            },
     ) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                // Cao hang = the cao nhat hang; chi ep khi da do du
-                // moi the trong hang (thieu mot the chua do ma ep theo
-                // the thap hon se cat the cao).
-                val rowHeightPx = row.mapNotNull { naturalHeights[it] }
-                    .takeIf { it.size == row.size }?.maxOrNull()
-                row.forEach { key ->
-                    val item = byKey[key] ?: return@forEach
-                    val isDrag = dragKey == key
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .then(
-                                rowHeightPx?.let { h ->
-                                    Modifier.height(with(density) { h.toDp() })
-                                } ?: Modifier,
-                            )
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInRoot() - gridOrigin
-                                val rect = Rect(
-                                    pos.x, pos.y,
-                                    pos.x + coords.size.width,
-                                    pos.y + coords.size.height,
-                                )
-                                if (frames[key] != rect) {
-                                    frames = frames + (key to rect)
-                                }
-                            }
-                            .graphicsLayer {
-                                if (isDrag) {
-                                    val slot = frames[key]
-                                    val anchor = if (slot != null) {
-                                        dragStartCenter - slot.center
-                                    } else Offset.Zero
-                                    translationX = dragOffset.x + anchor.x
-                                    translationY = dragOffset.y + anchor.y
-                                    scaleX = 1.03f
-                                    scaleY = 1.03f
-                                    shadowElevation = 24f
-                                }
-                            }
-                    ) {
-                        // Do chieu cao tu nhien cua NOI DUNG (khong do o
-                        // ngoai da ep cao hang). Chi ghi o frame hang
-                        // CHUA ep cao (do lai sau khi rows doi/xoa map):
-                        // khi da ep, the thap gian theo hang se do ra
-                        // dung cao hang, ghi vao la hong ban ghi tu
-                        // nhien va hang khong bao gio co lai. Noi dung
-                        // gian trong cung cau truc hang (expand tron
-                        // dong) di qua doi rows nen duoc do lai o frame
-                        // chua ep.
+        // ForEach phang, key on dinh theo the: doi hang/mat do
+        // khong huy/tao lai the (identity + state noi bo giu nguyen),
+        // tung the spring frame ve o dich nhu iOS.
+        rows.flatten().forEach { cardKey ->
+            val item = byKey[cardKey] ?: return@forEach
+            val target = targetRects[cardKey] ?: return@forEach
+            key(cardKey) {
+                DragCardSlot(
+                    target = target,
+                    rectAnim = rectAnims.getOrPut(cardKey) {
+                        Animatable(target, RectVectorConverter)
+                    },
+                    isDrag = dragKey == cardKey,
+                    fingerCenter = {
+                        dragStartCenter + dragOffset +
+                            (dragGridOriginStart - gridOrigin)
+                    },
+                    settleFrom = if (settleKey == cardKey) settleFrom else null,
+                    settleSeq = settleSeq,
+                    onSettleDone = { if (settleKey == cardKey) settleKey = null },
+                    naturalWidthCache = naturalWidths,
+                    cardKey = cardKey,
+                    onNaturalHeight = { h ->
+                        if (naturalHeights[cardKey] != h) {
+                            naturalHeights = naturalHeights + (cardKey to h)
+                        }
+                    },
+                ) {
+                    cellContent(item)
+                    // Tap-lock 400ms sau keo that: lop chan tren the
+                    // vua tha, nuot moi pointer change (click/toggle
+                    // trong the khong kich).
+                    if (tapLockKey == cardKey && dragKey == null) {
                         Box(
-                            Modifier.onGloballyPositioned { coords ->
-                                val h = coords.size.height
-                                // Chan do phai: the fillMaxHeight trong
-                                // hang chua ep cao co the gian het man
-                                // hinh, ghi vao la hang gian vinh vien.
-                                val capPx = with(density) { 340.dp.toPx() }
-                                if (h > 0 && h <= capPx && rowHeightPx == null &&
-                                    naturalHeights[key] != h
-                                ) {
-                                    naturalHeights =
-                                        naturalHeights + (key to h)
-                                }
-                            },
-                        ) {
-                            cellContent(item)
-                        }
-                        // Tap-lock 400ms sau keo that: lop chan tren the
-                        // vua tha, nuot moi pointer change (click/toggle
-                        // trong the khong kich). Chi the vua tha, cac the
-                        // khac bam thuong.
-                        if (tapLockKey == key && dragKey == null) {
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .pointerInput(key) {
-                                        awaitPointerEventScope {
-                                            while (true) {
-                                                awaitPointerEvent()
-                                                    .changes.forEach {
-                                                        it.consume()
-                                                    }
-                                            }
+                            Modifier
+                                .matchParentSize()
+                                .pointerInput(cardKey) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent()
+                                                .changes.forEach {
+                                                    it.consume()
+                                                }
                                         }
-                                    },
-                            )
-                        }
+                                    }
+                                },
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+private val RectVectorConverter = TwoWayConverter<Rect, AnimationVector4D>(
+    convertToVector = {
+        AnimationVector4D(it.left, it.top, it.right, it.bottom)
+    },
+    convertFromVector = { Rect(it.v1, it.v2, it.v3, it.v4) },
+)
+
+/**
+ * Mot o the: frame (vi tri + kich thuoc) spring smooth k180/zeta
+ * 0,97 ve o dich moi khi cau truc hang doi — the con lai truot/co/
+ * gian lien tuc nhu iOS withAnimation(M3EMotion.smooth) tren
+ * VariableDensityLayout. Gia tri animate doc trong layout/draw
+ * phase (offset/layout/graphicsLayer lambda) nen frame animation
+ * khong recompose ca luoi; chi the dang bien doi remeasure theo
+ * be rong dang chay (noi dung tu scale theo be rong nhu iOS).
+ * The dang keo: o dich van spring (kich thuoc bien doi) nhung
+ * translation bu de tam the bam ngon tay; nha tay thi translation
+ * spring ve 0 (settle) thay vi dap ngay vao o.
+ */
+@Composable
+private fun DragCardSlot(
+    target: Rect,
+    rectAnim: Animatable<Rect, AnimationVector4D>,
+    isDrag: Boolean,
+    fingerCenter: () -> Offset,
+    settleFrom: Offset?,
+    settleSeq: Int,
+    onSettleDone: () -> Unit,
+    naturalWidthCache: MutableMap<String, Int>,
+    cardKey: String,
+    onNaturalHeight: (Int) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var snapped by remember { mutableStateOf(false) }
+    LaunchedEffect(target) {
+        if (!snapped) {
+            // Frame dau chua do xong (rong/cao 0): cho dich that
+            // roi snap, khong animate tu 0 luc mo trang.
+            if (target.width > 0f && target.height > 0f) {
+                rectAnim.snapTo(target)
+                snapped = true
+            }
+        } else {
+            rectAnim.animateTo(target, M3EMotion.smooth())
+        }
+    }
+    val settleAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    LaunchedEffect(settleSeq, settleFrom) {
+        val from = settleFrom ?: return@LaunchedEffect
+        settleAnim.snapTo(from)
+        settleAnim.animateTo(Offset.Zero, M3EMotion.smooth())
+        onSettleDone()
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (isDrag) 1.03f else 1f,
+        animationSpec = M3EMotion.smooth(),
+        label = "dragScale",
+    )
+    val shadow by animateFloatAsState(
+        targetValue = if (isDrag) 24f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "dragShadow",
+    )
+    Box(
+        Modifier
+            .zIndex(if (isDrag || settleFrom != null) 1f else 0f)
+            .offset {
+                val r = rectAnim.value
+                IntOffset(r.left.roundToInt(), r.top.roundToInt())
+            }
+            .layout { measurable, _ ->
+                val r = rectAnim.value
+                val placeable = measurable.measure(
+                    Constraints.fixed(
+                        r.width.roundToInt().coerceAtLeast(0),
+                        r.height.roundToInt().coerceAtLeast(0),
+                    ),
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0)
+                }
+            }
+            .graphicsLayer {
+                val translation = if (isDrag) {
+                    fingerCenter() - rectAnim.value.center
+                } else {
+                    settleAnim.value
+                }
+                translationX = translation.x
+                translationY = translation.y
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = shadow
+            },
+    ) {
+        // Do chieu cao tu nhien o be rong DICH (khong gioi han cao:
+        // fillMaxHeight trong the lui ve chieu cao noi dung) chi
+        // khi be rong dich doi; cac frame con lai do 1 lan dung
+        // kich thuoc dang animate de the gian dung cao hang.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val targetW = target.width.roundToInt()
+                    if (targetW > 0 &&
+                        (naturalWidthCache[cardKey] != targetW ||
+                            !rectAnim.isRunning)
+                    ) {
+                        naturalWidthCache[cardKey] = targetW
+                        val natural = measurable.measure(
+                            Constraints(
+                                minWidth = targetW,
+                                maxWidth = targetW,
+                                minHeight = 0,
+                                maxHeight = Constraints.Infinity,
+                            ),
+                        )
+                        if (natural.height > 0) {
+                            onNaturalHeight(natural.height)
+                        }
+                    }
+                    val placeable = measurable.measure(
+                        Constraints.fixed(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                        ),
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                },
+        ) {
+            content()
         }
     }
 }
