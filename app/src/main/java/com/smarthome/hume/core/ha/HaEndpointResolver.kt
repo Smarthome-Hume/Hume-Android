@@ -102,17 +102,29 @@ class HaEndpointResolver(
      * duong truyen toi duoc may chu.
      */
     private fun probeOk(base: String): Boolean = runCatching {
-        val req = Request.Builder().url(base.trimEnd('/') + "/api/").get().build()
-        // LAN: bind WiFi nhu validate dang nhap (LanNetwork), remote
-        // https giu client mac dinh.
-        val client = if (com.smarthome.hume.core.network.LanNetwork.isPrivateHost(base)) {
-            com.smarthome.hume.core.network.LanNetwork.wifiSocketFactory(context)
-                ?.let { probeClient.newBuilder().socketFactory(it).build() }
-                ?: probeClient
+        val url = base.trimEnd('/') + "/api/"
+        // LAN: HttpURLConnection qua Network WiFi nhu validate dang
+        // nhap (OkHttp timeout TCP tren may that du bind socketFactory);
+        // remote https giu OkHttp mac dinh.
+        if (com.smarthome.hume.core.network.LanNetwork.isPrivateHost(base)) {
+            val target = java.net.URL(url)
+            val wifi = com.smarthome.hume.core.network.LanNetwork.wifiNetwork(context)
+            val conn = (wifi?.openConnection(target)
+                ?: target.openConnection(java.net.Proxy.NO_PROXY))
+                as java.net.HttpURLConnection
+            try {
+                conn.connectTimeout = 4_000
+                conn.readTimeout = 4_000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                code == 200 || code == 401
+            } finally {
+                conn.disconnect()
+            }
         } else {
-            probeClient
+            val req = Request.Builder().url(url).get().build()
+            probeClient.newCall(req).execute().use { it.code == 200 || it.code == 401 }
         }
-        client.newCall(req).execute().use { it.code == 200 || it.code == 401 }
     }.getOrDefault(false)
 
     companion object {

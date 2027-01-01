@@ -2,6 +2,7 @@ package com.smarthome.hume.core.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
 import javax.net.SocketFactory
@@ -19,8 +20,8 @@ import javax.net.SocketFactory
  */
 object LanNetwork {
 
-    /** SocketFactory cua mang WiFi hien tai, null neu khong co WiFi. */
-    fun wifiSocketFactory(context: Context?): SocketFactory? {
+    /** Mang WiFi vat ly hien tai, null neu khong co WiFi. */
+    fun wifiNetwork(context: Context?): Network? {
         if (context == null) return null
         return runCatching {
             val cm = context.getSystemService(ConnectivityManager::class.java)
@@ -36,9 +37,13 @@ object LanNetwork {
             } else {
                 Log.i("LanNetwork", "no wifi network")
             }
-            wifi?.socketFactory
+            wifi
         }.getOrNull()
     }
+
+    /** SocketFactory cua mang WiFi hien tai, null neu khong co WiFi. */
+    fun wifiSocketFactory(context: Context?): SocketFactory? =
+        wifiNetwork(context)?.socketFactory
 
     /** Host la IP private/loopback/link-local thi coi la LAN. */
     fun isPrivateHost(url: String): Boolean {
