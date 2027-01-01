@@ -44,9 +44,21 @@ class AuthRepository(
         val remote = HaAuthValidator.normalizeUrl(rawRemoteUrl) ?: rawRemoteUrl.trim().trimEnd('/')
         val candidates = listOf(local, remote).filter { it.isNotBlank() }.distinct()
         if (candidates.isEmpty()) return AuthResult.Error("Nhập địa chỉ máy chủ (nội bộ hoặc domain).")
-        var lastError: AuthResult.Error? = null
+        // Uu tien wifi/VPN local truoc, remote https chi khi local
+        // khong toi duoc. Local thu 2 lan nhu HaEndpointResolver
+        // (WiFi nha lan dau hay cham ARP/roaming); loi token 401 thi
+        // dung ngay, khong thu remote de tranh loi 530 che mat goc.
+        val errors = mutableListOf<String>()
         for (url in candidates) {
-            when (val result = validator.validate(url, token)) {
+            val attempts = if (url == local && local.isNotBlank()) 2 else 1
+            var result: AuthResult = AuthResult.Error("Không kết nối được máy chủ.")
+            for (attempt in 1..attempts) {
+                result = validator.validate(url, token)
+                if (result is AuthResult.Success) break
+                val msg = (result as AuthResult.Error).message
+                if (msg.startsWith("Token không đúng")) return result
+            }
+            when (result) {
                 is AuthResult.Success -> {
                     // Lay avatar user tu HA (khong bat buoc, that bai -> bo qua)
                     val avatar = runCatching { validator.fetchAvatarUrl(url, token) }
@@ -64,10 +76,18 @@ class AuthRepository(
                     }
                     return AuthResult.Success
                 }
-                is AuthResult.Error -> lastError = result
+                is AuthResult.Error -> {
+                    val label = if (url == local && local.isNotBlank()) "Nội bộ" else "Domain"
+                    errors += "$label: ${result.message}"
+                }
             }
         }
-        return lastError ?: AuthResult.Error("Không kết nối được máy chủ.")
+        // Bao ca hai duong: loi remote (vd HTTP 530 tunnel chet)
+        // khong duoc che loi local, nguoc lai cung vay.
+        return AuthResult.Error(
+            if (errors.isEmpty()) "Không kết nối được máy chủ."
+            else errors.joinToString(" · "),
+        )
     }
 
     suspend fun logout() {
