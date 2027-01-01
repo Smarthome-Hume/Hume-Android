@@ -86,31 +86,55 @@ fun Modifier.borderBeam(
         val a = alpha.value
         if (a <= 0.01f) return@drawWithContent
         val beamColor = color.copy(alpha = color.alpha * a)
-        // Stop conic theo iOS: clear 0 -> clear 262/360 -> mau 332/360
-        // -> clear 1 (vet sang rong ~98 do, dinh lech cuoi vet).
-        val sweep = Brush.sweepGradient(
-            0f to Color.Transparent,
-            262f / 360f to Color.Transparent,
-            332f / 360f to beamColor,
-            1f to Color.Transparent,
-        )
+        // Vet sang chay DOC VIEN the: doan cung tren chu vi bo goc,
+        // khong xoay ca hinh chu nhat (ban cu xoay rect quanh tam
+        // nen vet cat cheo qua the, khong bam vien).
         val inset = strokeWidth.toPx() / 2f
-        with(drawContext.canvas) {
-            save()
-            translate(size.width / 2f, size.height / 2f)
-            rotate(if (reduceMotion) 0f else angle.value)
-            translate(-size.width / 2f, -size.height / 2f)
-            drawRoundRect(
-                brush = sweep,
-                topLeft = Offset(inset, inset),
-                size = androidx.compose.ui.geometry.Size(
-                    size.width - strokeWidth.toPx(),
-                    size.height - strokeWidth.toPx(),
+        val path = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = inset, top = inset,
+                    right = size.width - inset,
+                    bottom = size.height - inset,
+                    cornerRadius = CornerRadius(cornerRadius.toPx()),
                 ),
-                cornerRadius = CornerRadius(cornerRadius.toPx()),
-                style = Stroke(width = strokeWidth.toPx()),
             )
-            restore()
+        }
+        val measure = androidx.compose.ui.graphics.PathMeasure()
+        measure.setPath(path, true)
+        val perimeter = measure.length
+        val beamLen = perimeter * 98f / 360f
+        val head = (if (reduceMotion) 0f else angle.value) / 360f * perimeter
+        val segments = 24
+        for (i in 0 until segments) {
+            val f0 = i.toFloat() / segments
+            val f1 = (i + 1).toFloat() / segments
+            // Dinh sang o 70/98 cua vet, mo dan 2 dau nhu conic iOS.
+            val peak = 70f / 98f
+            val alphaF = if (f0 < peak) f0 / peak else (1f - f0) / (1f - peak)
+            val seg = androidx.compose.ui.graphics.Path()
+            val start = head - beamLen + beamLen * f0
+            val end = head - beamLen + beamLen * f1
+            // PathMeasure khong wrap: ve 2 doan khi vat qua diem 0.
+            fun drawSeg(s: Float, e: Float) {
+                if (e <= s) return
+                seg.reset()
+                if (measure.getSegment(s, e, seg, true)) {
+                    drawPath(
+                        path = seg,
+                        color = beamColor.copy(
+                            alpha = beamColor.alpha * alphaF.coerceIn(0f, 1f),
+                        ),
+                        style = Stroke(width = strokeWidth.toPx()),
+                    )
+                }
+            }
+            if (start < 0f) {
+                drawSeg(start + perimeter, perimeter)
+                drawSeg(0f, end)
+            } else {
+                drawSeg(start, end)
+            }
         }
         if (showDot) {
             // Cham pulse 1,1s ease-in-out (sin) nhu iOS BorderBeam.swift:56.
