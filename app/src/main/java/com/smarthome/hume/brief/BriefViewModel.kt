@@ -54,7 +54,7 @@ class BriefViewModel(app: Application) : AndroidViewModel(app) {
         if (c?.daily?.dateLabel != yesterday) {
             refresh()
         } else if (r.hasLocationPermission()) {
-            val w = c.daily?.weather
+            val w = c?.daily?.weather
             if (w == null || !w.hasLocation || w.conditionVi == BriefRepository.WEATHER_NO_DATA) {
                 viewModelScope.launch {
                     if (r.refreshWeatherOnly()) _cache.value = r.loadCache()
