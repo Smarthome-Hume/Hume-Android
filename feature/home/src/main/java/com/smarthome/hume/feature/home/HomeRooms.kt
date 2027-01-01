@@ -379,11 +379,17 @@ private fun RoomCard(
                     // 147,6 -> 135,3dp vua. lineHeight giu 14,6sp ca 2 co
                     // de chieu cao the khong doi khi doi co.
                     val textMeasurer = rememberTextMeasurer()
-                    val fullSub = if (room.roomPowerW > 0) {
-                        "${room.deviceCount} thiết bị · ${room.devicesOn} bật · " +
-                            formatRoomPowerText(room.roomPowerW)
+                    // The hep (4/dong): rut gon chu de khong ellipsis
+                    // an mat phan bat/cong suat.
+                    val countPart = if (s < 0.65f) {
+                        "${room.deviceCount} tb · ${room.devicesOn} bật"
                     } else {
                         "${room.deviceCount} thiết bị · ${room.devicesOn} bật"
+                    }
+                    val fullSub = if (room.roomPowerW > 0) {
+                        countPart + " · " + formatRoomPowerText(room.roomPowerW)
+                    } else {
+                        countPart
                     }
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxWidth(),
@@ -408,7 +414,7 @@ private fun RoomCard(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "${room.deviceCount} thiết bị · ${room.devicesOn} bật",
+                                    countPart,
                                     style = sizedSubStyle,
                                     fontWeight = FontWeight.Medium,
                                     color = subColor,
@@ -428,7 +434,7 @@ private fun RoomCard(
                             }
                         } else {
                             Text(
-                                "${room.deviceCount} thiết bị · ${room.devicesOn} bật",
+                                countPart,
                                 style = sizedSubStyle,
                                 fontWeight = FontWeight.Medium,
                                 color = subColor,
