@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
@@ -79,8 +80,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.ClimateUi
 import com.smarthome.hume.core.model.DeviceUi
+import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.RoomUi
+import com.smarthome.hume.core.ui.components.AddCardTile
+import com.smarthome.hume.core.ui.components.AddedCard
+import com.smarthome.hume.core.ui.components.AddedCardTile
+import com.smarthome.hume.core.ui.components.CardDeleteBadge
+import com.smarthome.hume.core.ui.components.CardEditField
+import com.smarthome.hume.core.ui.components.CardEditSheetHost
+import com.smarthome.hume.core.ui.components.CardOverride
+import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.addAddedCard
+import com.smarthome.hume.core.ui.components.addedCardsOf
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.clearCardOverride
+import com.smarthome.hume.core.ui.components.deviceCardIconKeys
+import com.smarthome.hume.core.ui.components.entityIdOrEmpty
+import com.smarthome.hume.core.ui.components.hideCard
+import com.smarthome.hume.core.ui.components.iconKeyOrEmpty
+import com.smarthome.hume.core.ui.components.isToggleableEntity
+import com.smarthome.hume.core.ui.components.removeAddedCard
+import com.smarthome.hume.core.ui.components.roomCardIconKeys
+import com.smarthome.hume.core.ui.components.saveCardEdit
+import com.smarthome.hume.core.ui.components.updateAddedCard
+import java.util.UUID
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.components.DeviceIcon
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
@@ -115,6 +143,70 @@ private fun formatRoomPowerText(w: Double): String =
  * :active{scale(.95); radius 20px} spring; rise stagger .36s + i*.03s.
  * (Tieu de "Phong" do HomeScreen ve — khong ve trung o day.)
  */
+/** Be mat luoi phong (khoa override/the them + persist DragCardGrid). */
+internal const val HOME_ROOMS_SURFACE = "home_rooms"
+
+/** Item luoi phong: the phong that hoac the nguoi dung them. */
+private data class RoomGridItem(
+    val key: String,
+    val room: RoomUi?,
+    val added: AddedCard?,
+)
+
+/**
+ * Ap override the phong khi render (Dot 3): ten/icon override +
+ * rebind nhiet do/do am qua entityStates (entity khong co trong
+ * entityStates thi giu gia tri goc cua phong).
+ */
+internal fun effectiveRoom(
+    room: RoomUi,
+    override: CardOverride?,
+    entityStates: Map<String, HomeEntity>,
+): RoomUi {
+    if (override == null) return room
+    val b = override.entityBindings
+    return room.copy(
+        name = override.name ?: room.name,
+        iconKey = override.iconKey ?: room.iconKey,
+        tempC = b["temp"]?.let { entityStates[it]?.numericState }
+            ?: room.tempC,
+        humidityPct = b["humidity"]?.let { entityStates[it]?.numericState }
+            ?: room.humidityPct,
+    )
+}
+
+/**
+ * Ap override the thiet bi/den khi render (Dot 3): ten/icon override,
+ * rebind entity chinh (trang thai + toggle theo entity moi) va entity
+ * cong suat qua entityStates.
+ */
+internal fun effectiveDevice(
+    d: DeviceUi,
+    override: CardOverride?,
+    entityStates: Map<String, HomeEntity>,
+): DeviceUi {
+    if (override == null) return d
+    val b = override.entityBindings
+    val mainId = b["main"]?.takeIf { it.isNotBlank() }
+    val mainEntity = mainId?.let { entityStates[it] }
+    return d.copy(
+        entityId = mainId ?: d.entityId,
+        label = override.name ?: d.label,
+        iconKey = override.iconKey ?: d.iconKey,
+        isOn = mainEntity?.isOn ?: d.isOn,
+        powerW = b["power"]?.let { entityStates[it]?.numericState }
+            ?: d.powerW,
+        powerEntityId = b["power"] ?: d.powerEntityId,
+    )
+}
+
+/** Gia tri hien trong form sua: so -> dang gon, con lai state tho. */
+internal fun entityValueText(entity: HomeEntity?): String = when {
+    entity == null -> "—"
+    entity.numericState != null -> "%.1f".format(Locale.US, entity.numericState)
+    else -> entity.state
+}
+
 @Composable
 fun RoomGrid(
     rooms: List<RoomUi>,
@@ -123,35 +215,444 @@ fun RoomGrid(
     onToggleLight: (String) -> Unit,
     onToggleLights: ((List<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    // Dot 3: trang thai tho HA de ap rebind + the them; che do sua
+    // trang (badge tru + o them the); addRequest tang = mo thu vien
+    // mau tu nut + tren title muc (HomeScreen).
+    entityStates: Map<String, HomeEntity> = emptyMap(),
+    editMode: Boolean = false,
+    addRequest: Int = 0,
+    restoreRequest: Int = 0,
 ) {
-    // v111: DragCardGrid dung chung (keo-tha + mat do 2/3/4 + resize).
-    com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = rooms,
-        surfaceKey = "home_rooms",
-        keyOf = { it.key },
-        modifier = modifier,
-    ) { room ->
-        RoomCard(
-            room = room,
-            onOpen = { onRoom(room) },
-            onToggleLight = {
-                val ids = room.devices.filter {
-                    it.entityId.startsWith("light.")
-                }.map { it.entityId }
-                if (ids.isNotEmpty()) {
-                    if (onToggleLights != null) {
-                        onToggleLights(ids)
-                    } else {
-                        room.devices.filter {
-                            it.entityId.startsWith("light.") &&
-                                it.isOn == room.lightOn
-                        }.forEach { onToggleLight(it.entityId) }
-                    }
+    val context = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    var editKey by remember { mutableStateOf<String?>(null) }
+    var showLibrary by remember { mutableStateOf(false) }
+    LaunchedEffect(addRequest) {
+        if (addRequest > 0) showLibrary = true
+    }
+    // Nut Khoi phuc o title muc (HomeScreen) da ghi store; tang
+    // version de luoi doc lai override (the an hien lai).
+    LaunchedEffect(restoreRequest) {
+        if (restoreRequest > 0) version++
+    }
+    // Doc version de recompose sau moi lan luu/xoa/khoi phuc.
+    val v = version
+    val overrides = remember(v, rooms) {
+        rooms.associate { it.key to cardOverrideOf(context, HOME_ROOMS_SURFACE, it.key) }
+    }
+    val added = remember(v) { addedCardsOf(context, HOME_ROOMS_SURFACE) }
+    val items = buildList {
+        rooms.filter { overrides[it.key]?.hidden != true }
+            .forEach { add(RoomGridItem(it.key, it, null)) }
+        added.forEach { add(RoomGridItem("added:${it.id}", null, it)) }
+    }
+    Column(modifier) {
+        // v111: DragCardGrid dung chung (keo-tha + mat do 2/3/4 +
+        // resize). Dot 3: an giu yen 0,7s sau nhac -> menu sua the.
+        com.smarthome.hume.core.ui.components.DragCardGrid(
+            items = items,
+            surfaceKey = HOME_ROOMS_SURFACE,
+            keyOf = { it.key },
+            onCardEditMenu = { editKey = it },
+        ) { item ->
+            Box {
+                val room = item.room
+                if (room != null) {
+                    RoomCard(
+                        room = effectiveRoom(room, overrides[room.key], entityStates),
+                        onOpen = { onRoom(room) },
+                        onToggleLight = {
+                            val ids = room.devices.filter {
+                                it.entityId.startsWith("light.")
+                            }.map { it.entityId }
+                            if (ids.isNotEmpty()) {
+                                if (onToggleLights != null) {
+                                    onToggleLights(ids)
+                                } else {
+                                    room.devices.filter {
+                                        it.entityId.startsWith("light.") &&
+                                            it.isOn == room.lightOn
+                                    }.forEach { onToggleLight(it.entityId) }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (item.added != null) {
+                    val card = item.added
+                    val entity = entityStates[card.entityIdOrEmpty]
+                    AddedCardTile(
+                        card = card,
+                        stateText = when {
+                            card.entityIdOrEmpty.isBlank() -> "Chưa gắn entity"
+                            entity == null -> card.entityIdOrEmpty
+                            else -> entityValueText(entity)
+                        },
+                        isOn = entity?.isOn == true,
+                        onToggle = if (isToggleableEntity(card.entityIdOrEmpty)) {
+                            { onToggleLight(card.entityIdOrEmpty) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
+                if (editMode) {
+                    CardDeleteBadge(
+                        onClick = {
+                            if (item.added != null) {
+                                removeAddedCard(
+                                    context, HOME_ROOMS_SURFACE, item.added.id,
+                                )
+                            } else {
+                                hideCard(context, HOME_ROOMS_SURFACE, item.key)
+                            }
+                            version++
+                        },
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                }
+            }
+        }
+        if (editMode) {
+            Spacer(Modifier.height(12.dp))
+            AddCardTile(onClick = { showLibrary = true })
+        }
+    }
+    // Form sua the phong / the them (Dot 3).
+    editKey?.let { key ->
+        val room = rooms.firstOrNull { it.key == key }
+        val addedCard = added.firstOrNull { "added:${it.id}" == key }
+        when {
+            room != null -> {
+                val override = overrides[room.key]
+                val b = override?.entityBindings.orEmpty()
+                val eff = effectiveRoom(room, override, entityStates)
+                val climateId = b["climate"] ?: room.climate?.entityId ?: ""
+                CardEditSheetHost(
+                    title = "Sửa thẻ phòng",
+                    initialName = override?.name ?: room.name,
+                    initialIconKey = override?.iconKey ?: room.iconKey,
+                    fields = listOf(
+                        CardEditField(
+                            key = "temp",
+                            label = "Entity nhiệt độ",
+                            entityId = b["temp"] ?: room.tempEntityId ?: "",
+                            valueText = eff.tempC
+                                ?.let { "%.1f°".format(Locale.US, it) } ?: "—",
+                        ),
+                        CardEditField(
+                            key = "humidity",
+                            label = "Entity độ ẩm",
+                            entityId = b["humidity"]
+                                ?: room.humidityEntityId ?: "",
+                            valueText = eff.humidityPct
+                                ?.let { "%.0f%%".format(it) } ?: "—",
+                        ),
+                        CardEditField(
+                            key = "climate",
+                            label = "Entity điều hòa",
+                            entityId = climateId,
+                            valueText = entityStates[climateId]?.let { e ->
+                                val cur = (e.attributes["current_temperature"]
+                                    as? JsonPrimitive)?.doubleOrNull
+                                if (cur != null) {
+                                    "${e.state} · %.1f°".format(Locale.US, cur)
+                                } else {
+                                    e.state
+                                }
+                            } ?: room.climate?.let {
+                                "${it.hvacMode}" + (it.currentTemp?.let { t ->
+                                    " · %.1f°".format(Locale.US, t)
+                                } ?: "")
+                            } ?: "Chưa gắn",
+                        ),
+                    ),
+                    iconKeys = roomCardIconKeys,
+                    onDismiss = { editKey = null },
+                    onSave = { name, iconKey, bindings ->
+                        saveCardEdit(
+                            context, HOME_ROOMS_SURFACE, room.key,
+                            name, iconKey, bindings,
+                        )
+                        version++
+                        editKey = null
+                    },
+                    onDelete = {
+                        hideCard(context, HOME_ROOMS_SURFACE, room.key)
+                        version++
+                        editKey = null
+                    },
+                    onRestore = {
+                        clearCardOverride(context, HOME_ROOMS_SURFACE, room.key)
+                        version++
+                        editKey = null
+                    },
+                )
+            }
+            addedCard != null -> {
+                CardEditSheetHost(
+                    title = "Sửa thẻ đã thêm",
+                    initialName = addedCard.name,
+                    initialIconKey = addedCard.iconKeyOrEmpty,
+                    fields = listOf(
+                        CardEditField(
+                            key = "main",
+                            label = "Entity ID",
+                            entityId = addedCard.entityIdOrEmpty,
+                            valueText = entityValueText(
+                                entityStates[addedCard.entityIdOrEmpty],
+                            ),
+                        ),
+                    ),
+                    iconKeys = roomCardIconKeys,
+                    onDismiss = { editKey = null },
+                    onSave = { name, iconKey, bindings ->
+                        updateAddedCard(
+                            context, HOME_ROOMS_SURFACE,
+                            addedCard.copy(
+                                name = name.trim().ifEmpty { addedCard.name },
+                                iconKey = iconKey.trim()
+                                    .ifEmpty { addedCard.iconKeyOrEmpty },
+                                entityId = bindings["main"]?.trim() ?: "",
+                            ),
+                        )
+                        version++
+                        editKey = null
+                    },
+                    onDelete = {
+                        removeAddedCard(
+                            context, HOME_ROOMS_SURFACE, addedCard.id,
+                        )
+                        version++
+                        editKey = null
+                    },
+                )
+            }
+            else -> Unit // khoa cu (the da xoa): khong mo sheet
+        }
+    }
+    // Thu vien mau phong: preview bang chinh RoomCard du lieu gia.
+    if (showLibrary) {
+        TemplateLibraryHost(
+            kind = "room",
+            onDismiss = { showLibrary = false },
+            onPick = { templateId ->
+                val card = AddedCard(
+                    id = UUID.randomUUID().toString(),
+                    templateId = templateId,
+                    name = "Phòng mới",
+                    iconKey = "home",
+                    entityId = "",
+                )
+                addAddedCard(context, HOME_ROOMS_SURFACE, card)
+                version++
+                showLibrary = false
+                // Mo ngay form sua de gan entity/ten cho the vua them.
+                editKey = "added:${card.id}"
             },
-            modifier = Modifier.fillMaxWidth(),
+            preview = { templateId ->
+                RoomCard(
+                    room = RoomUi(
+                        key = "sample",
+                        name = when {
+                            templateId.endsWith("compact") -> "Phòng mẫu · Gọn"
+                            templateId.endsWith("minimal") -> "Phòng mẫu · Tối giản"
+                            else -> "Phòng mẫu"
+                        },
+                        iconKey = "sofa",
+                        tempC = 24.5,
+                        humidityPct = 58.0,
+                        lightOn = true,
+                        devicesOn = 2,
+                        deviceCount = 5,
+                        roomPowerW = 320.0,
+                    ),
+                    onOpen = {},
+                    onToggleLight = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
         )
     }
+}
+
+/** Item luoi thiet bi/den: the that hoac the nguoi dung them. */
+internal data class DeviceGridItem(
+    val key: String,
+    val device: DeviceUi?,
+    val added: AddedCard?,
+)
+
+/**
+ * Form sua the thiet bi/den + the them dung chung sheet phong va
+ * sheet den (Dot 3): ten/icon, entity chinh + entity cong suat
+ * (neu co) kem gia tri that, xoa = hidden, khoi phuc ca be mat.
+ */
+@Composable
+internal fun DeviceCardEditSheets(
+    surface: String,
+    editKey: String?,
+    devices: List<DeviceUi>,
+    added: List<AddedCard>,
+    entityStates: Map<String, HomeEntity>,
+    iconKeys: List<String>,
+    editTitle: String,
+    onDismiss: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val context = LocalContext.current
+    val key = editKey ?: return
+    val device = devices.firstOrNull { it.entityId == key }
+    val addedCard = added.firstOrNull { "added:${it.id}" == key }
+    when {
+        device != null -> {
+            val override = cardOverrideOf(context, surface, device.entityId)
+            val b = override?.entityBindings.orEmpty()
+            val eff = effectiveDevice(device, override, entityStates)
+            val powerId = b["power"] ?: device.powerEntityId
+            CardEditSheetHost(
+                title = editTitle,
+                initialName = override?.name ?: device.label,
+                initialIconKey = override?.iconKey ?: device.iconKey,
+                fields = buildList {
+                    add(
+                        CardEditField(
+                            key = "main",
+                            label = "Entity ID",
+                            entityId = b["main"] ?: device.entityId,
+                            valueText = buildString {
+                                append(if (eff.isOn) "Đang bật" else "Đang tắt")
+                                eff.powerW?.takeIf { it > 0 }?.let {
+                                    append(" · %.0f W".format(it))
+                                }
+                            },
+                        ),
+                    )
+                    if (powerId != null) {
+                        add(
+                            CardEditField(
+                                key = "power",
+                                label = "Entity công suất",
+                                entityId = powerId,
+                                valueText = eff.powerW
+                                    ?.let { "%.0f W".format(it) } ?: "—",
+                            ),
+                        )
+                    }
+                },
+                iconKeys = iconKeys,
+                onDismiss = onDismiss,
+                onSave = { name, iconKey, bindings ->
+                    saveCardEdit(
+                        context, surface, device.entityId,
+                        name, iconKey, bindings,
+                    )
+                    onChanged()
+                    onDismiss()
+                },
+                onDelete = {
+                    hideCard(context, surface, device.entityId)
+                    onChanged()
+                    onDismiss()
+                },
+                onRestore = {
+                    clearCardOverride(context, surface, device.entityId)
+                    onChanged()
+                    onDismiss()
+                },
+            )
+        }
+        addedCard != null -> {
+            CardEditSheetHost(
+                title = "Sửa thẻ đã thêm",
+                initialName = addedCard.name,
+                initialIconKey = addedCard.iconKeyOrEmpty,
+                fields = listOf(
+                    CardEditField(
+                        key = "main",
+                        label = "Entity ID",
+                        entityId = addedCard.entityIdOrEmpty,
+                        valueText = entityValueText(
+                            entityStates[addedCard.entityIdOrEmpty],
+                        ),
+                    ),
+                ),
+                iconKeys = iconKeys,
+                onDismiss = onDismiss,
+                onSave = { name, iconKey, bindings ->
+                    updateAddedCard(
+                        context, surface,
+                        addedCard.copy(
+                            name = name.trim().ifEmpty { addedCard.name },
+                            iconKey = iconKey.trim()
+                                .ifEmpty { addedCard.iconKeyOrEmpty },
+                            entityId = bindings["main"]?.trim() ?: "",
+                        ),
+                    )
+                    onChanged()
+                    onDismiss()
+                },
+                onDelete = {
+                    removeAddedCard(context, surface, addedCard.id)
+                    onChanged()
+                    onDismiss()
+                },
+            )
+        }
+        else -> Unit // khoa cu (the da xoa): khong mo sheet
+    }
+}
+
+/**
+ * Thu vien mau den/thiet bi: preview bang chinh DeviceRow du lieu
+ * gia; chon mau -> them AddedCard roi bao ve de mo form gan entity.
+ */
+@Composable
+internal fun DeviceTemplateLibrary(
+    surface: String,
+    kind: String,
+    defaultName: String,
+    defaultIconKey: String,
+    sampleLabel: String,
+    onDismiss: () -> Unit,
+    onAdded: (AddedCard) -> Unit,
+) {
+    val context = LocalContext.current
+    TemplateLibraryHost(
+        kind = kind,
+        onDismiss = onDismiss,
+        onPick = { templateId ->
+            val card = AddedCard(
+                id = UUID.randomUUID().toString(),
+                templateId = templateId,
+                name = defaultName,
+                iconKey = defaultIconKey,
+                entityId = "",
+            )
+            addAddedCard(context, surface, card)
+            onAdded(card)
+        },
+        preview = { templateId ->
+            DeviceRow(
+                DeviceUi(
+                    entityId = "light.sample",
+                    label = when {
+                        templateId.endsWith("compact") -> "$sampleLabel · Gọn"
+                        templateId.endsWith("minimal") -> "$sampleLabel · Tối giản"
+                        else -> sampleLabel
+                    },
+                    sub = "",
+                    iconKey = defaultIconKey,
+                    isOn = true,
+                    powerW = 12.0,
+                ),
+                compact = true,
+                onToggle = {},
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+    )
 }
 
 @Composable
@@ -486,6 +987,51 @@ fun RoomSheet(
     expandedActions: ExpandedActions = ExpandedActions(),
 ) {
     val cs = MaterialTheme.colorScheme
+    // Dot 3: chinh sua the thiet bi trong sheet phong + override the
+    // phong (nhiet do/do am/dieu hoa) ap vao env tile + ClimateCard.
+    val context = LocalContext.current
+    val deviceSurface = "room_devices_" + room.key
+    var customVersion by remember { mutableIntStateOf(0) }
+    var editDeviceKey by remember { mutableStateOf<String?>(null) }
+    var showDeviceLibrary by remember { mutableStateOf(false) }
+    val customV = customVersion
+    val roomOverride = remember(customV, room.key) {
+        cardOverrideOf(context, HOME_ROOMS_SURFACE, room.key)
+    }
+    val effRoom = effectiveRoom(room, roomOverride, entityStates)
+    // Rebind dieu hoa: entity moi co trong entityStates thi dung
+    // trang thai/nhiet do/mode cua no, cong suat giu cua dieu hoa cu.
+    val effClimate: ClimateUi? = run {
+        val boundId = roomOverride?.entityBindings?.get("climate")
+            ?.takeIf { it.isNotBlank() && it != room.climate?.entityId }
+        val bound = boundId?.let { entityStates[it] }
+        if (boundId != null && bound != null) {
+            ClimateUi(
+                entityId = boundId,
+                currentTemp = (bound.attributes["current_temperature"]
+                    as? JsonPrimitive)?.doubleOrNull,
+                targetTemp = (bound.attributes["temperature"]
+                    as? JsonPrimitive)?.doubleOrNull,
+                hvacMode = bound.state,
+                isOn = bound.state != "off" && bound.state != "unavailable",
+                modes = (bound.attributes["hvac_modes"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    ?.filter { it != "off" }
+                    .orEmpty(),
+                powerW = room.climate?.powerW,
+            )
+        } else {
+            room.climate
+        }
+    }
+    val deviceOverrides = remember(customV, room.devices) {
+        room.devices.associate {
+            it.entityId to cardOverrideOf(context, deviceSurface, it.entityId)
+        }
+    }
+    val addedDevices = remember(customV, room.key) {
+        addedCardsOf(context, deviceSurface)
+    }
     // Thiet bi dang mo rong (tap don vao cum icon+ten) — 1 the mo 1 luc,
     // nho theo entityId nhu iOS expandedDevice (HomeRooms.swift).
     var expandedDeviceId by remember { mutableStateOf<String?>(null) }
@@ -626,7 +1172,7 @@ fun RoomSheet(
                             icon = Icons.Outlined.Thermostat, label = "Nhiệt độ",
                             // Dot 2B: so EnvTile NumberFlow (format giu
                             // nguyen chuoi cu); null -> "—" nhu cu.
-                            value = room.tempC,
+                            value = effRoom.tempC,
                             format = { "%.1f°".format(Locale.US, it) },
                             container = cs.primaryContainer,
                             onContainer = cs.onPrimaryContainer,
@@ -634,7 +1180,7 @@ fun RoomSheet(
                         )
                         EnvTile(
                             icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
-                            value = room.humidityPct,
+                            value = effRoom.humidityPct,
                             format = { "%.0f%%".format(it.coerceIn(0.0, 100.0)) },
                             // A16 (iOS v94): icon do am theo primary nhu nhiet do.
                             container = cs.primaryContainer,
@@ -643,12 +1189,12 @@ fun RoomSheet(
                         )
                     }
                 }
-                // Dieu hoa
-                room.climate?.let { c ->
+                // Dieu hoa (da ap rebind tu form sua the phong)
+                effClimate?.let { c ->
                     item { ClimateCard(c, onClimateTemp, onHvacMode, onToggleClimate) }
                 }
                 // Thiet bi
-                if (room.devices.isNotEmpty()) {
+                if (room.devices.isNotEmpty() || addedDevices.isNotEmpty()) {
                     item {
                         Text(
                             "Thiết bị",
@@ -668,6 +1214,11 @@ fun RoomSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
                             val expandedDev = room.devices.firstOrNull {
                                 it.entityId == expandedDeviceId
+                            }?.let {
+                                effectiveDevice(
+                                    it, deviceOverrides[it.entityId],
+                                    entityStates,
+                                )
                             }
                             if (expandedDev != null) {
                                 DeviceRow(
@@ -685,28 +1236,76 @@ fun RoomSheet(
                                     },
                                 )
                             }
-                            com.smarthome.hume.core.ui.components.DragCardGrid(
-                                items = room.devices.filter {
-                                    it.entityId != expandedDeviceId
-                                },
-                                surfaceKey = "room_devices_" + room.key,
-                                keyOf = { it.entityId },
-                            ) { d ->
-                                DeviceRow(
-                                    d,
-                                    compact = true,
-                                    contactOpen = contactOpenForDevice(
-                                        d.iconKey, d.label, notifications,
-                                    ),
-                                    onToggle = { onToggle(d.entityId) },
-                                    expanded = false,
-                                    onToggleExpand = { expandedDeviceId = d.entityId },
-                                    expandedContent = {
-                                        RoomExpandedContent(d, entityStates, expandedActions)
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                            // Dot 3: an the hidden, them the nguoi dung
+                            // them, an giu yen mo form sua.
+                            val deviceItems = buildList {
+                                room.devices
+                                    .filter { it.entityId != expandedDeviceId }
+                                    .filter {
+                                        deviceOverrides[it.entityId]?.hidden != true
+                                    }
+                                    .forEach {
+                                        add(DeviceGridItem(it.entityId, it, null))
+                                    }
+                                addedDevices.forEach {
+                                    add(DeviceGridItem("added:${it.id}", null, it))
+                                }
                             }
+                            com.smarthome.hume.core.ui.components.DragCardGrid(
+                                items = deviceItems,
+                                surfaceKey = deviceSurface,
+                                keyOf = { it.key },
+                                onCardEditMenu = { editDeviceKey = it },
+                            ) { item ->
+                                val raw = item.device
+                                if (raw != null) {
+                                    val d = effectiveDevice(
+                                        raw, deviceOverrides[raw.entityId],
+                                        entityStates,
+                                    )
+                                    DeviceRow(
+                                        d,
+                                        compact = true,
+                                        contactOpen = contactOpenForDevice(
+                                            d.iconKey, d.label, notifications,
+                                        ),
+                                        onToggle = { onToggle(d.entityId) },
+                                        expanded = false,
+                                        onToggleExpand = {
+                                            expandedDeviceId = raw.entityId
+                                        },
+                                        expandedContent = {
+                                            RoomExpandedContent(d, entityStates, expandedActions)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else if (item.added != null) {
+                                    val card = item.added
+                                    val entity = entityStates[card.entityIdOrEmpty]
+                                    AddedCardTile(
+                                        card = card,
+                                        stateText = when {
+                                            card.entityIdOrEmpty.isBlank() ->
+                                                "Chưa gắn entity"
+                                            entity == null -> card.entityIdOrEmpty
+                                            else -> entityValueText(entity)
+                                        },
+                                        isOn = entity?.isOn == true,
+                                        onToggle = if (
+                                            isToggleableEntity(card.entityIdOrEmpty)
+                                        ) {
+                                            { onToggle(card.entityIdOrEmpty) }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            AddCardTile(
+                                label = "Thêm thẻ thiết bị",
+                                onClick = { showDeviceLibrary = true },
+                            )
                         }
                     }
                 }
@@ -739,13 +1338,13 @@ fun RoomSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MsIcon(
-                                M3EIcons.room(room.iconKey), null,
+                                M3EIcons.room(effRoom.iconKey), null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(30.dp),
                             )
                             Spacer(Modifier.width(M3ETokens.Spacing.RowGap))
                             Text(
-                                room.name,
+                                effRoom.name,
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontSize = M3ETokens.Text.SheetTitle.fontSize,
                                     lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
@@ -815,6 +1414,33 @@ fun RoomSheet(
             // vung nay vi no nam trong container cua sheet.
             Spacer(Modifier.height(sheetMargin))
         }
+    }
+    // Dot 3: form sua the thiet bi + thu vien mau (sheet tren sheet).
+    DeviceCardEditSheets(
+        surface = deviceSurface,
+        editKey = editDeviceKey,
+        devices = room.devices,
+        added = addedDevices,
+        entityStates = entityStates,
+        iconKeys = deviceCardIconKeys,
+        editTitle = "Sửa thẻ thiết bị",
+        onDismiss = { editDeviceKey = null },
+        onChanged = { customVersion++ },
+    )
+    if (showDeviceLibrary) {
+        DeviceTemplateLibrary(
+            surface = deviceSurface,
+            kind = "device",
+            defaultName = "Thiết bị mới",
+            defaultIconKey = "plug",
+            sampleLabel = "Thiết bị mẫu",
+            onDismiss = { showDeviceLibrary = false },
+            onAdded = { card ->
+                customVersion++
+                showDeviceLibrary = false
+                editDeviceKey = "added:${card.id}"
+            },
+        )
     }
 }
 

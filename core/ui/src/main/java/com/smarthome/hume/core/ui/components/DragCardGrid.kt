@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,12 @@ object DragGridCoordinator {
  * [maxDensityCap] khoa tran them (1 = chi sap xep doc tron dong).
  * Thu tu + mat do tung hang persist theo [surfaceKey], luu ngay khi doi.
  * [handleHeight]: chi nhan giu-keo trong dai tren cua the (Ho so).
+ * [onCardEditMenu] (v115): sau khi nhac the, giu yen lech <=10dp
+ * them 0,7s thi huy drag (the ve cho cu, khong persist doi vi tri)
+ * va goi callback voi key the de mo menu chinh sua. Keo qua 10dp
+ * thi huy hen, drag binh thuong. Null = khong co menu, giu yen chi
+ * nhac the nhu cu. Dat truoc [cellContent] de call site giu trailing
+ * lambda.
  */
 @Composable
 fun <T> DragCardGrid(
@@ -54,6 +61,7 @@ fun <T> DragCardGrid(
     maxDensityCap: Int = Int.MAX_VALUE,
     spacing: Dp = 12.dp,
     handleHeight: Dp? = null,
+    onCardEditMenu: ((String) -> Unit)? = null,
     cellContent: @Composable (T) -> Unit,
 ) {
     val context = LocalContext.current
@@ -114,6 +122,45 @@ fun <T> DragCardGrid(
             tapLockKey = null
         }
     }
+    // v115 menu chinh sua: snapshot rows luc nhac the de huy drag
+    // tra the ve cho cu; menuHoldKey = menu da mo, ngon tay van dang
+    // giu (Initial consume o Column chan click luc nha tay, nha xong
+    // chuyen tap-lock 400ms).
+    var rowsSnapshot by remember { mutableStateOf<List<List<String>>>(emptyList()) }
+    var menuHoldKey by remember { mutableStateOf<String?>(null) }
+    // Hen 0,7s sau lift: drag ket thuc truoc thi dragKey doi ->
+    // effect huy delay; keo qua 10dp thi dragMovedFar=true (khong
+    // bao gio tat lai trong luot keo, ke ca keo ve cho cu) -> het
+    // hen khong mo menu. Lech <=10dp thi chua qua nguong sap xep
+    // lai 14dp nen rows chua doi; van khoi phuc snapshot cho chac
+    // va khong persist.
+    val currentOnCardEditMenu by rememberUpdatedState(onCardEditMenu)
+    LaunchedEffect(dragKey) {
+        val key = dragKey ?: return@LaunchedEffect
+        val callback = currentOnCardEditMenu ?: return@LaunchedEffect
+        delay(700)
+        if (dragKey == key && !dragMovedFar) {
+            rows = rowsSnapshot
+            menuHoldKey = key
+            dragKey = null
+            dragOffset = Offset.Zero
+            if (DragGridCoordinator.activeSurface == surfaceKey) {
+                DragGridCoordinator.activeSurface = null
+            }
+            callback(key)
+        }
+    }
+    // Phong khi su kien nha tay khong ve luoi (menu mo dialog/sheet
+    // cua so khac giua cu chi): menuHoldKey ket se nuot moi cham
+    // sau do. Qua 2s tu mo, chuyen tap-lock 400ms nhu nha tay that.
+    LaunchedEffect(menuHoldKey) {
+        val hold = menuHoldKey ?: return@LaunchedEffect
+        delay(2000)
+        if (menuHoldKey == hold) {
+            menuHoldKey = null
+            tapLockKey = hold
+        }
+    }
     // Tap the item doi (them/bot the) thi do lai chieu cao tu nhien.
     LaunchedEffect(items.map(keyOf)) { naturalHeights = emptyMap() }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -138,25 +185,204 @@ fun <T> DragCardGrid(
                 gridOrigin = it.positionInRoot()
                 gridWidthPx = it.size.width.toFloat()
             }
-            // Scroll-lock khi keo (iOS scrollLock/scrollDisabled):
-            // nestedScroll connection gan tren luoi KHONG nhan delta
-            // cua scrollable to tien (connection chi nhan dispatch tu
-            // scrollable con chau), nen khoa bang cach tieu thu moi
-            // pointer change o Initial pass trong luc dang keo: Initial
-            // chay truoc Main pass cua scrollable cha -> awaitTouchSlop
-            // cua cha thay change da consumed va huy cuon; detector
-            // keo cua o con (Main, khong kiem consumed trong vong keo)
-            // van nhan duoc. Khong keo thi khong tieu thu gi: cuon/tap
-            // thuong nhu cu.
+            // Menu v115 dang mo, ngon tay van dang giu: tieu thu o
+            // Initial de nha tay khong ban click trong the de len
+            // menu (iOS tapLocked toi khi nha han). Chi trong trang
+            // thai menuHoldKey (drag da huy), khong bao gio khi dang
+            // keo. Nha tay xong chuyen sang tap-lock 400ms nhu sau
+            // keo that.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (dragKey != null) {
+                        val hold = menuHoldKey
+                        if (hold != null) {
+                            event.changes.forEach { it.consume() }
+                            if (event.changes.any { !it.pressed }) {
+                                menuHoldKey = null
+                                tapLockKey = hold
+                            }
+                        }
+                    }
+                }
+            }
+            // Scroll-lock chi khi keo that (lech >10dp): tieu thu o
+            // Final pass, SAU Main pass cua detector keo. Ban dot 1
+            // tieu thu o Initial ngay tu luc nhac the: change toi
+            // detector (Main) da consumed -> awaitDragOrCancellation
+            // thay positionChangeConsumed va huy drag o su kien di
+            // chuyen dau tien (onDragCancel, the khong di duoc).
+            // Gate >10dp o Initial cung chet y het o su kien ke tiep.
+            // Khoa cuon that su do chinh detector lam: no consume
+            // position change o Main (con truoc to tien) nen
+            // scrollable cha huy awaitTouchSlop; Final consume o day
+            // chi chan them cac detector con lai sau khi keo that.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        if (dragKey != null && dragMovedFar) {
                             event.changes.forEach { it.consume() }
                         }
                     }
                 }
+            }
+            .pointerInput(surfaceKey, handlePx) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { offset ->
+                        // Hit-test the theo frame luoi (offset + frames
+                        // cung goc Column): detector o cap luoi nen sap
+                        // xep lai doi hang/identity o khong huy detector
+                        // giua chung (detector gan tung o bi cancel khi
+                        // the doi hang -> drag chet sau lan doi cho dau).
+                        // Chi the con trong rows: frames khong don the
+                        // da xoa, frame cu de len the moi se thang
+                        // hit-test va nhac key khong ton tai.
+                        val placed = rows.flatten().toSet()
+                        val key = frames.entries
+                            .firstOrNull {
+                                it.key in placed && it.value.contains(offset)
+                            }?.key
+                        val frame = key?.let { frames[it] }
+                        val locked = DragGridCoordinator.activeSurface
+                        if (key == null || frame == null ||
+                            (locked != null && locked != surfaceKey) ||
+                            (handlePx != null && offset.y - frame.top > handlePx)
+                        ) {
+                            // Khong nhac: ngoai the, be mat khac dang keo,
+                            // hoac ngoai dai handle.
+                        } else {
+                            DragGridCoordinator.activeSurface = surfaceKey
+                            rowsSnapshot = rows
+                            dragKey = key
+                            dragMovedFar = false
+                            tapLockKey = null
+                            dragOffset = Offset.Zero
+                            dragStartCenter = frame.center
+                            lastReorderCenter = null
+                            dragGridOriginStart = gridOrigin
+                            haptic()
+                        }
+                    },
+                    onDragEnd = {
+                        val key = dragKey
+                        if (key != null) {
+                            persist()
+                            // Keo that thi khoa tap 400ms
+                            // (LaunchedEffect tu mo).
+                            if (dragMovedFar) tapLockKey = key
+                            dragKey = null
+                            dragOffset = Offset.Zero
+                            if (DragGridCoordinator.activeSurface == surfaceKey) {
+                                DragGridCoordinator.activeSurface = null
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        val key = dragKey
+                        if (key != null) {
+                            if (dragMovedFar) tapLockKey = key
+                            dragKey = null
+                            dragOffset = Offset.Zero
+                            if (DragGridCoordinator.activeSurface == surfaceKey) {
+                                DragGridCoordinator.activeSurface = null
+                            }
+                        }
+                    },
+                    onDrag = { change, amount ->
+                        val key = dragKey
+                            ?: return@detectDragGesturesAfterLongPress
+                        change.consume()
+                        dragOffset += amount
+                        if (dragOffset.getDistance() > 10.dp.toPx()) {
+                            dragMovedFar = true
+                        }
+                        // Chua keo du xa thi khong doi vi tri
+                        // (an giu da nhay lung tung - 16:39).
+                        if (dragOffset.getDistance() < 14.dp.toPx()) {
+                            return@detectDragGesturesAfterLongPress
+                        }
+                        val center = dragStartCenter + dragOffset +
+                            (dragGridOriginStart - gridOrigin)
+                        val last = lastReorderCenter
+                        if (last != null &&
+                            (center - last).getDistance() < 28.dp.toPx()
+                        ) {
+                            return@detectDragGesturesAfterLongPress
+                        }
+                        // Hang dich theo dai doc chua tam the keo.
+                        // Loai the dang keo khoi dai hang:
+                        // frame cua no mang translation
+                        // bam ngon tay, keo dai hang chua
+                        // no truot theo ngon -> dich sai.
+                        val rowBands = rows.map { r ->
+                            val rects = r.filter { it != key }
+                                .mapNotNull { frames[it] }
+                            if (rects.isEmpty()) null
+                            else rects.minOf { it.top } to rects.maxOf { it.bottom }
+                        }
+                        var targetRow = rowBands.indexOfFirst { band ->
+                            band != null && center.y in band.first..band.second
+                        }
+                        if (targetRow < 0) {
+                            targetRow = if (rowBands.isNotEmpty() &&
+                                center.y > (rowBands.last()?.second ?: 0f)
+                            ) rows.lastIndex else 0
+                        }
+                        val fromRow = rows.indexOfFirst { key in it }
+                        if (fromRow < 0) return@detectDragGesturesAfterLongPress
+                        if (targetRow == fromRow && rows[fromRow].size == 1) {
+                            return@detectDragGesturesAfterLongPress
+                        }
+                        val rowFull = targetRow != fromRow &&
+                            rows[targetRow].size >= maxDensity
+                        val newRows = rows.map { it.toMutableList() }
+                            .toMutableList()
+                        newRows[fromRow].remove(key)
+                        var removedRow = false
+                        if (newRows[fromRow].isEmpty()) {
+                            newRows.removeAt(fromRow)
+                            removedRow = true
+                            if (targetRow > fromRow) targetRow -= 1
+                        }
+                        if (rowFull) {
+                            // Hang dich day (vd khoa 1/dong):
+                            // chen thanh hang moi tren/duoi
+                            // theo tam keo so voi tam hang.
+                            val band = rowBands[
+                                if (removedRow && targetRow < rows.lastIndex) {
+                                    targetRow + 1
+                                } else targetRow
+                            ]
+                            val below = band != null &&
+                                center.y > (band.first + band.second) / 2f
+                            val insertRow = (targetRow + if (below) 1 else 0)
+                                .coerceIn(0, newRows.size)
+                            // Chen lai dung cho cu = khong doi.
+                            if (removedRow && insertRow == fromRow) {
+                                return@detectDragGesturesAfterLongPress
+                            }
+                            newRows.add(insertRow, mutableListOf(key))
+                        } else {
+                            val targetKeys = newRows[targetRow]
+                            val insertAt = targetKeys.count { k ->
+                                val r = frames[k]
+                                r != null && center.x > r.center.x
+                            }.coerceIn(0, targetKeys.size)
+                            targetKeys.add(insertAt, key)
+                        }
+                        if (newRows.map { it.toList() } != rows) {
+                            rows = newRows.map { it.toList() }
+                            // Cau truc hang doi: do lai cao
+                            // tu nhien de hang co/gian theo
+                            // the moi (khong giu cao cu).
+                            naturalHeights = emptyMap()
+                            lastReorderCenter = center
+                            persist()
+                            haptic()
+                        }
+                    },
+                )
             },
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -202,144 +428,6 @@ fun <T> DragCardGrid(
                                     shadowElevation = 24f
                                 }
                             }
-                            .pointerInput(key) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { offset ->
-                                        val locked = DragGridCoordinator.activeSurface
-                                        if ((locked != null && locked != surfaceKey) ||
-                                            (handlePx != null && offset.y > handlePx)
-                                        ) {
-                                            dragKey = null
-                                        } else {
-                                            DragGridCoordinator.activeSurface = surfaceKey
-                                            dragKey = key
-                                            dragMovedFar = false
-                                            tapLockKey = null
-                                            dragOffset = Offset.Zero
-                                            dragStartCenter = frames[key]?.center
-                                                ?: Offset.Zero
-                                            lastReorderCenter = null
-                                            dragGridOriginStart = gridOrigin
-                                            haptic()
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        if (dragKey == key) {
-                                            persist()
-                                            // Keo that thi khoa tap 400ms
-                                            // (LaunchedEffect tu mo).
-                                            if (dragMovedFar) tapLockKey = key
-                                            dragKey = null
-                                            dragOffset = Offset.Zero
-                                            if (DragGridCoordinator.activeSurface == surfaceKey) {
-                                                DragGridCoordinator.activeSurface = null
-                                            }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        if (dragKey == key) {
-                                            if (dragMovedFar) tapLockKey = key
-                                            dragKey = null
-                                            dragOffset = Offset.Zero
-                                            if (DragGridCoordinator.activeSurface == surfaceKey) {
-                                                DragGridCoordinator.activeSurface = null
-                                            }
-                                        }
-                                    },
-                                    onDrag = { change, amount ->
-                                        if (dragKey != key) return@detectDragGesturesAfterLongPress
-                                        change.consume()
-                                        dragOffset += amount
-                                        if (dragOffset.getDistance() > 10.dp.toPx()) {
-                                            dragMovedFar = true
-                                        }
-                                        // Chua keo du xa thi khong doi vi tri
-                                        // (an giu da nhay lung tung - 16:39).
-                                        if (dragOffset.getDistance() < 14.dp.toPx()) {
-                                            return@detectDragGesturesAfterLongPress
-                                        }
-                                        val center = dragStartCenter + dragOffset +
-                                            (dragGridOriginStart - gridOrigin)
-                                        val last = lastReorderCenter
-                                        if (last != null &&
-                                            (center - last).getDistance() < 28.dp.toPx()
-                                        ) {
-                                            return@detectDragGesturesAfterLongPress
-                                        }
-                                        // Hang dich theo dai doc chua tam the keo.
-                                        // Loai the dang keo khoi dai hang:
-                                        // frame cua no mang translation
-                                        // bam ngon tay, keo dai hang chua
-                                        // no truot theo ngon -> dich sai.
-                                        val rowBands = rows.map { r ->
-                                            val rects = r.filter { it != key }
-                                                .mapNotNull { frames[it] }
-                                            if (rects.isEmpty()) null
-                                            else rects.minOf { it.top } to rects.maxOf { it.bottom }
-                                        }
-                                        var targetRow = rowBands.indexOfFirst { band ->
-                                            band != null && center.y in band.first..band.second
-                                        }
-                                        if (targetRow < 0) {
-                                            targetRow = if (rowBands.isNotEmpty() &&
-                                                center.y > (rowBands.last()?.second ?: 0f)
-                                            ) rows.lastIndex else 0
-                                        }
-                                        val fromRow = rows.indexOfFirst { key in it }
-                                        if (fromRow < 0) return@detectDragGesturesAfterLongPress
-                                        if (targetRow == fromRow && rows[fromRow].size == 1) {
-                                            return@detectDragGesturesAfterLongPress
-                                        }
-                                        val rowFull = targetRow != fromRow &&
-                                            rows[targetRow].size >= maxDensity
-                                        val newRows = rows.map { it.toMutableList() }
-                                            .toMutableList()
-                                        newRows[fromRow].remove(key)
-                                        var removedRow = false
-                                        if (newRows[fromRow].isEmpty()) {
-                                            newRows.removeAt(fromRow)
-                                            removedRow = true
-                                            if (targetRow > fromRow) targetRow -= 1
-                                        }
-                                        if (rowFull) {
-                                            // Hang dich day (vd khoa 1/dong):
-                                            // chen thanh hang moi tren/duoi
-                                            // theo tam keo so voi tam hang.
-                                            val band = rowBands[
-                                                if (removedRow && targetRow < rows.lastIndex) {
-                                                    targetRow + 1
-                                                } else targetRow
-                                            ]
-                                            val below = band != null &&
-                                                center.y > (band.first + band.second) / 2f
-                                            val insertRow = (targetRow + if (below) 1 else 0)
-                                                .coerceIn(0, newRows.size)
-                                            // Chen lai dung cho cu = khong doi.
-                                            if (removedRow && insertRow == fromRow) {
-                                                return@detectDragGesturesAfterLongPress
-                                            }
-                                            newRows.add(insertRow, mutableListOf(key))
-                                        } else {
-                                            val targetKeys = newRows[targetRow]
-                                            val insertAt = targetKeys.count { k ->
-                                                val r = frames[k]
-                                                r != null && center.x > r.center.x
-                                            }.coerceIn(0, targetKeys.size)
-                                            targetKeys.add(insertAt, key)
-                                        }
-                                        if (newRows.map { it.toList() } != rows) {
-                                            rows = newRows.map { it.toList() }
-                                            // Cau truc hang doi: do lai cao
-                                            // tu nhien de hang co/gian theo
-                                            // the moi (khong giu cao cu).
-                                            naturalHeights = emptyMap()
-                                            lastReorderCenter = center
-                                            persist()
-                                            haptic()
-                                        }
-                                    },
-                                )
-                            },
                     ) {
                         // Do chieu cao tu nhien cua NOI DUNG (khong do o
                         // ngoai da ep cao hang). Chi ghi o frame hang

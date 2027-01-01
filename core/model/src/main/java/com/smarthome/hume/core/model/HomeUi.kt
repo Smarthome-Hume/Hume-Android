@@ -105,6 +105,10 @@ data class RoomUi(
     val iconKey: String,
     val tempC: Double? = null,
     val humidityPct: Double? = null,
+    /** Entity nhiet do/do am cua phong (Dot 3: form sua the phong
+     * hien entity that + rebind ap qua entityStates). */
+    val tempEntityId: String? = null,
+    val humidityEntityId: String? = null,
     val lightEntityId: String? = null,
     val lightOn: Boolean = false,
     val devicesOn: Int = 0,

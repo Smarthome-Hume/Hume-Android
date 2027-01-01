@@ -835,6 +835,8 @@ class AppHomeRepository(
             iconKey = room.icon,
             tempC = entities[room.tempEntity]?.numericState,
             humidityPct = entities[room.humidityEntity]?.numericState,
+            tempEntityId = room.tempEntity,
+            humidityEntityId = room.humidityEntity,
             lightEntityId = lights.firstOrNull()?.entity,
             lightOn = lightOn,
             devicesOn = devices.count { it.isOn },

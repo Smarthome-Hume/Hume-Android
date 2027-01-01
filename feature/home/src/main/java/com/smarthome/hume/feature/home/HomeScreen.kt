@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -41,9 +42,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -56,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +87,9 @@ import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.unhideAllCards
+import com.smarthome.hume.core.ui.components.saveSectionTitle
+import com.smarthome.hume.core.ui.components.sectionTitleOf
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,6 +134,14 @@ fun HomeScreen(
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var chartDetail by remember { mutableStateOf<ChartDetailType?>(null) }
+    // Dot 3 che do sua trang (iOS v117, don gian hoa M3E): an giu
+    // title muc "Phong" -> badge tru tren the + nut them/khoi phuc/
+    // Xong + doi ten title muc persist.
+    var roomsEditMode by remember { mutableStateOf(false) }
+    var addRoomRequest by remember { mutableIntStateOf(0) }
+    var restoreRoomsRequest by remember { mutableIntStateOf(0) }
+    var renameRoomsOpen by remember { mutableStateOf(false) }
+    var roomsTitleVersion by remember { mutableIntStateOf(0) }
     val tips = buildSuggestTips(state)
     val aiState by viewModel.aiState.collectAsState()
     val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
@@ -299,19 +316,118 @@ fun HomeScreen(
                                     onClick = onOpenPowerwall,
                                 )
                                 else -> Column {
-                                    M3ESectionTitle(
-                                        "Phòng",
-                                        modifier = Modifier.padding(
-                                            top = 6.dp,
-                                            bottom = M3ETokens.Spacing.Md,
-                                        ),
-                                    )
+                                    // Dot 3: an giu title muc vao che do
+                                    // sua trang; trong che do sua, cham
+                                    // title de doi ten (persist), nut +
+                                    // mo thu vien mau, Khoi phuc hien lai
+                                    // the da xoa, Xong thoat.
+                                    val roomsTitle = remember(roomsTitleVersion) {
+                                        sectionTitleOf(
+                                            context, HOME_ROOMS_SURFACE, "Phòng",
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                top = 6.dp,
+                                                bottom = M3ETokens.Spacing.Md,
+                                            ),
+                                        verticalAlignment =
+                                            Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            Modifier.pointerInput(roomsEditMode) {
+                                                detectTapGestures(
+                                                    onLongPress = {
+                                                        roomsEditMode = true
+                                                    },
+                                                    onTap = {
+                                                        if (roomsEditMode) {
+                                                            renameRoomsOpen = true
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        ) {
+                                            M3ESectionTitle(roomsTitle)
+                                        }
+                                        if (roomsEditMode) {
+                                            Spacer(Modifier.weight(1f))
+                                            Box(
+                                                Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        cs.primaryContainer,
+                                                    )
+                                                    .clickable {
+                                                        addRoomRequest++
+                                                    },
+                                                contentAlignment =
+                                                    Alignment.Center,
+                                            ) {
+                                                MsIcon(
+                                                    Ms.add, "Thêm thẻ",
+                                                    tint = cs.onPrimaryContainer,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                            Spacer(Modifier.size(8.dp))
+                                            Text(
+                                                "Khôi phục",
+                                                style = MaterialTheme
+                                                    .typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = cs.primary,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        // Hien lai the phong
+                                                        // da xoa (an), giu
+                                                        // override/the them.
+                                                        unhideAllCards(
+                                                            context,
+                                                            HOME_ROOMS_SURFACE,
+                                                            state.rooms
+                                                                .map { it.key },
+                                                        )
+                                                        restoreRoomsRequest++
+                                                    }
+                                                    .padding(
+                                                        horizontal = 10.dp,
+                                                        vertical = 8.dp,
+                                                    ),
+                                            )
+                                            Text(
+                                                "Xong",
+                                                style = MaterialTheme
+                                                    .typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = cs.onPrimary,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(cs.primary)
+                                                    .clickable {
+                                                        roomsEditMode = false
+                                                    }
+                                                    .padding(
+                                                        horizontal = 16.dp,
+                                                        vertical = 8.dp,
+                                                    ),
+                                            )
+                                        }
+                                    }
                                     RoomGrid(
                                         rooms = state.rooms,
                                         notifications = state.notifications,
                                         onRoom = { viewModel.selectRoom(it) },
                                         onToggleLight = { viewModel.toggle(it) },
                                         onToggleLights = { viewModel.toggleRoomLights(it) },
+                                        entityStates = entityStates,
+                                        editMode = roomsEditMode,
+                                        addRequest = addRoomRequest,
+                                        restoreRequest = restoreRoomsRequest,
                                     )
                                 }
                             }
@@ -437,6 +553,44 @@ fun HomeScreen(
                         rooms = state.rooms,
                         onDismiss = { viewModel.openLights(false) },
                         onToggle = { viewModel.toggle(it) },
+                        entityStates = entityStates,
+                    )
+                }
+                // Dot 3: doi ten title muc "Phong" (persist).
+                if (renameRoomsOpen) {
+                    var draft by remember {
+                        mutableStateOf(
+                            sectionTitleOf(context, HOME_ROOMS_SURFACE, "Phòng"),
+                        )
+                    }
+                    AlertDialog(
+                        onDismissRequest = { renameRoomsOpen = false },
+                        title = { Text("Đổi tên mục") },
+                        text = {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                singleLine = true,
+                                label = { Text("Tên mục") },
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    saveSectionTitle(
+                                        context, HOME_ROOMS_SURFACE,
+                                        "Phòng", draft,
+                                    )
+                                    roomsTitleVersion++
+                                    renameRoomsOpen = false
+                                },
+                            ) { Text("Lưu") }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = { renameRoomsOpen = false },
+                            ) { Text("Hủy") }
+                        },
                     )
                 }
                 // (Dialog tiet kiem dien di kem FAB — tam xoa theo)

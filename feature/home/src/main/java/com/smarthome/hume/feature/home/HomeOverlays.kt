@@ -24,6 +24,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,12 +36,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.model.DeviceUi
+import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.RoomUi
+import com.smarthome.hume.core.ui.components.AddCardTile
+import com.smarthome.hume.core.ui.components.AddedCardTile
+import com.smarthome.hume.core.ui.components.addedCardsOf
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.entityIdOrEmpty
+import com.smarthome.hume.core.ui.components.isToggleableEntity
+import com.smarthome.hume.core.ui.components.lightCardIconKeys
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -54,8 +68,23 @@ fun LightsSheet(
     // lightsOn o repository khong mang 2 truong nay nen tra cuu tu
     // rooms theo entityId; mac dinh rong = khong hien ten phong.
     rooms: List<RoomUi> = emptyList(),
+    // Dot 3: trang thai tho HA de ap rebind den/cong suat + the them.
+    entityStates: Map<String, HomeEntity> = emptyMap(),
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val surface = "home_lights"
+    var customVersion by remember { mutableIntStateOf(0) }
+    var editKey by remember { mutableStateOf<String?>(null) }
+    var showLibrary by remember { mutableStateOf(false) }
+    val customV = customVersion
+    val distinctLights = lights.distinctBy { it.entityId }
+    val overrides = remember(customV, distinctLights) {
+        distinctLights.associate {
+            it.entityId to cardOverrideOf(context, surface, it.entityId)
+        }
+    }
+    val added = remember(customV) { addedCardsOf(context, surface) }
     // The noi giong RoomSheet (fix 3d): top gap 183dp, the cao = screenH - 183 - 8, cach deu 3 canh 8dp.
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     val sheetMargin = 8.dp
@@ -103,52 +132,140 @@ fun LightsSheet(
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (lights.isEmpty()) {
+                        if (lights.isEmpty() && added.isEmpty()) {
                             item {
-                                Text(
-                                    "Không có đèn nào đang sáng.",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = M3ETokens.Text.Body.fontSize,
-                                        lineHeight = M3ETokens.Text.Body.lineHeight,
-                                    ),
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 24.dp),
-                                    textAlign = TextAlign.Center,
-                                )
+                                Column(
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(16.dp),
+                                ) {
+                                    Text(
+                                        "Không có đèn nào đang sáng.",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = M3ETokens.Text.Body.fontSize,
+                                            lineHeight = M3ETokens.Text.Body.lineHeight,
+                                        ),
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 24.dp),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    AddCardTile(
+                                        label = "Thêm thẻ đèn",
+                                        onClick = { showLibrary = true },
+                                    )
+                                }
                             }
                         } else {
                             item {
-                                // v111 iOS home.lights: 2 den/dong,
-                                // keo-tha doi thu tu + mat do hang tu
-                                // do; dong le 1 den tron dong (cell
-                                // rong >=260dp tu chuyen bo cuc hang
-                                // goc trong DeviceRow compact).
-                                com.smarthome.hume.core.ui.components.DragCardGrid(
-                                    items = lights.distinctBy { it.entityId },
-                                    surfaceKey = "home_lights",
-                                    keyOf = { it.entityId },
-                                    defaultColumns = 2,
-                                    spacing = 10.dp,
-                                ) { d ->
-                                    val room = rooms.firstOrNull { r ->
-                                        r.devices.any { it.entityId == d.entityId }
+                                Column(
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(10.dp),
+                                ) {
+                                    // v111 iOS home.lights: 2 den/dong,
+                                    // keo-tha doi thu tu + mat do hang tu
+                                    // do; dong le 1 den tron dong (cell
+                                    // rong >=260dp tu chuyen bo cuc hang
+                                    // goc trong DeviceRow compact).
+                                    // Dot 3: an the hidden, them the
+                                    // nguoi dung them, an giu yen mo
+                                    // form sua (ten/icon/entity/cong suat).
+                                    val lightItems = buildList {
+                                        distinctLights
+                                            .filter {
+                                                overrides[it.entityId]
+                                                    ?.hidden != true
+                                            }
+                                            .forEach {
+                                                add(
+                                                    DeviceGridItem(
+                                                        it.entityId, it, null,
+                                                    ),
+                                                )
+                                            }
+                                        added.forEach {
+                                            add(
+                                                DeviceGridItem(
+                                                    "added:${it.id}", null, it,
+                                                ),
+                                            )
+                                        }
                                     }
-                                    val roomDevice = room?.devices
-                                        ?.firstOrNull { it.entityId == d.entityId }
-                                    DeviceRow(
-                                        // Bo sung cong suat tu thiet bi
-                                        // trong phong neu lightsOn thieu.
-                                        if (d.powerW == null && roomDevice?.powerW != null) {
-                                            d.copy(powerW = roomDevice.powerW)
-                                        } else {
-                                            d
-                                        },
-                                        compact = true,
-                                        roomLabel = room?.name,
-                                        onToggle = { onToggle(d.entityId) },
-                                        modifier = Modifier.fillMaxWidth(),
+                                    com.smarthome.hume.core.ui.components.DragCardGrid(
+                                        items = lightItems,
+                                        surfaceKey = surface,
+                                        keyOf = { it.key },
+                                        defaultColumns = 2,
+                                        spacing = 10.dp,
+                                        onCardEditMenu = { editKey = it },
+                                    ) { item ->
+                                        val raw = item.device
+                                        if (raw != null) {
+                                            val room = rooms.firstOrNull { r ->
+                                                r.devices.any {
+                                                    it.entityId == raw.entityId
+                                                }
+                                            }
+                                            val roomDevice = room?.devices
+                                                ?.firstOrNull {
+                                                    it.entityId == raw.entityId
+                                                }
+                                            // Bo sung cong suat + powerEntity
+                                            // tu thiet bi trong phong neu
+                                            // lightsOn thieu, roi ap override.
+                                            val base = raw.copy(
+                                                powerW = raw.powerW
+                                                    ?: roomDevice?.powerW,
+                                                powerEntityId =
+                                                    raw.powerEntityId
+                                                        ?: roomDevice
+                                                            ?.powerEntityId,
+                                            )
+                                            val d = effectiveDevice(
+                                                base,
+                                                overrides[raw.entityId],
+                                                entityStates,
+                                            )
+                                            DeviceRow(
+                                                d,
+                                                compact = true,
+                                                roomLabel = room?.name,
+                                                onToggle = {
+                                                    onToggle(d.entityId)
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        } else if (item.added != null) {
+                                            val card = item.added
+                                            val entity =
+                                                entityStates[card.entityIdOrEmpty]
+                                            AddedCardTile(
+                                                card = card,
+                                                stateText = when {
+                                                    card.entityIdOrEmpty.isBlank() ->
+                                                        "Chưa gắn entity"
+                                                    entity == null ->
+                                                        card.entityIdOrEmpty
+                                                    else ->
+                                                        entityValueText(entity)
+                                                },
+                                                isOn = entity?.isOn == true,
+                                                onToggle = if (
+                                                    isToggleableEntity(
+                                                        card.entityIdOrEmpty,
+                                                    )
+                                                ) {
+                                                    { onToggle(card.entityIdOrEmpty) }
+                                                } else {
+                                                    null
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                    AddCardTile(
+                                        label = "Thêm thẻ đèn",
+                                        onClick = { showLibrary = true },
                                     )
                                 }
                             }
@@ -203,6 +320,41 @@ fun LightsSheet(
             // Spacer TRONG SUOT duoi the: day the cach mep duoi dung 8dp.
             Spacer(Modifier.height(sheetMargin))
         }
+    }
+    // Dot 3: form sua the den + thu vien mau den (sheet tren sheet).
+    DeviceCardEditSheets(
+        surface = surface,
+        editKey = editKey,
+        devices = distinctLights.map { d ->
+            val roomDevice = rooms.firstOrNull { r ->
+                r.devices.any { it.entityId == d.entityId }
+            }?.devices?.firstOrNull { it.entityId == d.entityId }
+            d.copy(
+                powerW = d.powerW ?: roomDevice?.powerW,
+                powerEntityId = d.powerEntityId ?: roomDevice?.powerEntityId,
+            )
+        },
+        added = added,
+        entityStates = entityStates,
+        iconKeys = lightCardIconKeys,
+        editTitle = "Sửa thẻ đèn",
+        onDismiss = { editKey = null },
+        onChanged = { customVersion++ },
+    )
+    if (showLibrary) {
+        DeviceTemplateLibrary(
+            surface = surface,
+            kind = "light",
+            defaultName = "Đèn mới",
+            defaultIconKey = "bulb",
+            sampleLabel = "Đèn mẫu",
+            onDismiss = { showLibrary = false },
+            onAdded = { card ->
+                customVersion++
+                showLibrary = false
+                editKey = "added:${card.id}"
+            },
+        )
     }
 }
 

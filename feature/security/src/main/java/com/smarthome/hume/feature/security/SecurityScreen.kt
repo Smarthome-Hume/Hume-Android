@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,10 +71,31 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import com.smarthome.hume.core.data.HumeGraph
+import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.RecordingUi
 import com.smarthome.hume.core.model.SecurityUiState
 import com.smarthome.hume.core.model.SensorKind
 import com.smarthome.hume.core.model.SensorUi
+import com.smarthome.hume.core.ui.components.AddCardTile
+import com.smarthome.hume.core.ui.components.AddedCard
+import com.smarthome.hume.core.ui.components.AddedCardTile
+import com.smarthome.hume.core.ui.components.CardEditField
+import com.smarthome.hume.core.ui.components.CardEditSheetHost
+import com.smarthome.hume.core.ui.components.TemplateLibraryHost
+import com.smarthome.hume.core.ui.components.addAddedCard
+import com.smarthome.hume.core.ui.components.addedCardsOf
+import com.smarthome.hume.core.ui.components.cardOverrideOf
+import com.smarthome.hume.core.ui.components.clearCardOverride
+import com.smarthome.hume.core.ui.components.entityIdOrEmpty
+import com.smarthome.hume.core.ui.components.hideCard
+import com.smarthome.hume.core.ui.components.iconKeyOrEmpty
+import com.smarthome.hume.core.ui.components.removeAddedCard
+import com.smarthome.hume.core.ui.components.saveCardEdit
+import com.smarthome.hume.core.ui.components.sensorCardIconKeys
+import com.smarthome.hume.core.ui.components.updateAddedCard
+import java.util.UUID
+import java.util.Locale
 import com.smarthome.hume.core.ui.camera.CameraFeedCard
 import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3ECard
@@ -113,6 +135,10 @@ fun SecurityScreen(
     // Sensor hien data that tu HA (repo). Da xoa "live flicker" demo
     // (random toggle + "Vua xong" moi 22s) ngay 2026-09-30.
     val motionSensors = state.motionSensors
+    // Dot 3: trang thai tho HA de ap rebind cam bien + the them.
+    val entityStates by remember {
+        HumeGraph.get().homeRepository.entityStates
+    }.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
         // Full-bleed tran duoi status bar trong suot (2026-09-30): khong
@@ -209,11 +235,20 @@ fun SecurityScreen(
 
             // Sensor grids
             M3ESectionHeader(title = "Cửa", delayMs = 500)
-            SensorGrid(sensors = state.doorSensors, surfaceKey = "security_door")
+            SensorGrid(
+                sensors = state.doorSensors, surfaceKey = "security_door",
+                entityStates = entityStates,
+            )
             M3ESectionHeader(title = "Chuyển động", delayMs = 520)
-            SensorGrid(sensors = motionSensors, surfaceKey = "security_motion")
+            SensorGrid(
+                sensors = motionSensors, surfaceKey = "security_motion",
+                entityStates = entityStates,
+            )
             M3ESectionHeader(title = "Môi trường", delayMs = 540)
-            SensorGrid(sensors = state.envSensors, surfaceKey = "security_env")
+            SensorGrid(
+                sensors = state.envSensors, surfaceKey = "security_env",
+                entityStates = entityStates,
+            )
         }
 
         // (N-06) Fade gradient + pill title co dinh (port iOS
@@ -407,17 +442,230 @@ private fun RecCard(
 
 // ---------- sensors ----------
 
+/** Item luoi cam bien: the that hoac the nguoi dung them. */
+private data class SensorGridItem(
+    val key: String,
+    val sensor: SensorUi?,
+    val added: AddedCard?,
+)
+
 @Composable
-private fun SensorGrid(sensors: List<SensorUi>, surfaceKey: String) {
+private fun SensorGrid(
+    sensors: List<SensorUi>,
+    surfaceKey: String,
+    entityStates: Map<String, HomeEntity> = emptyMap(),
+) {
     // v111: keo-tha + mat do 2/3/4 nhu the phong. Persist RIENG tung
     // luoi (iOS security.door/motion/env): truoc day 3 luoi chung
     // "security_sensors" ghi de thu tu/mat do cua nhau.
-    com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = sensors,
-        surfaceKey = surfaceKey,
-        keyOf = { it.entityId },
-    ) { s ->
-        SensorCard(s, Modifier.fillMaxWidth())
+    // Dot 3: an giu yen mo form sua (ten/icon/entity), xoa = hidden,
+    // khoi phuc ca luoi, them the qua thu vien mau cam bien.
+    val context = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    var editKey by remember { mutableStateOf<String?>(null) }
+    var showLibrary by remember { mutableStateOf(false) }
+    val v = version
+    val overrides = remember(v, sensors) {
+        sensors.associate {
+            it.entityId to cardOverrideOf(context, surfaceKey, it.entityId)
+        }
+    }
+    val added = remember(v, surfaceKey) { addedCardsOf(context, surfaceKey) }
+
+    fun effective(s: SensorUi): SensorUi {
+        val o = overrides[s.entityId] ?: return s
+        val boundId = o.entityBindings["main"]?.takeIf { it.isNotBlank() }
+        val bound = boundId?.let { entityStates[it] }
+        return s.copy(
+            name = o.name ?: s.name,
+            iconKey = o.iconKey ?: s.iconKey,
+            // Rebind: trang thai theo entity moi (on/off); thoi gian
+            // doi gan nhat lay tu entity moi neu tinh duoc.
+            isOn = bound?.isOn ?: s.isOn,
+            lastChange = bound?.minutesAgo()?.let { mins ->
+                when {
+                    mins < 1 -> "Vừa xong"
+                    mins < 60 -> "$mins phút trước"
+                    mins < 1440 -> "${mins / 60} giờ trước"
+                    else -> "${mins / 1440} ngày trước"
+                }
+            } ?: s.lastChange,
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val items = buildList {
+            sensors
+                .filter { overrides[it.entityId]?.hidden != true }
+                .forEach { add(SensorGridItem(it.entityId, it, null)) }
+            added.forEach { add(SensorGridItem("added:${it.id}", null, it)) }
+        }
+        com.smarthome.hume.core.ui.components.DragCardGrid(
+            items = items,
+            surfaceKey = surfaceKey,
+            keyOf = { it.key },
+            onCardEditMenu = { editKey = it },
+        ) { item ->
+            val s = item.sensor
+            if (s != null) {
+                SensorCard(effective(s), Modifier.fillMaxWidth())
+            } else if (item.added != null) {
+                val card = item.added
+                val entity = entityStates[card.entityIdOrEmpty]
+                AddedCardTile(
+                    card = card,
+                    stateText = when {
+                        card.entityIdOrEmpty.isBlank() -> "Chưa gắn entity"
+                        entity == null -> card.entityIdOrEmpty
+                        entity.numericState != null ->
+                            "%.1f".format(Locale.US, entity.numericState)
+                        else -> entity.state
+                    },
+                    isOn = entity?.isOn == true,
+                    onToggle = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        AddCardTile(
+            label = "Thêm thẻ cảm biến",
+            onClick = { showLibrary = true },
+        )
+    }
+    // Form sua cam bien / the them.
+    editKey?.let { key ->
+        val sensor = sensors.firstOrNull { it.entityId == key }
+        val addedCard = added.firstOrNull { "added:${it.id}" == key }
+        when {
+            sensor != null -> {
+                val o = overrides[sensor.entityId]
+                val eff = effective(sensor)
+                CardEditSheetHost(
+                    title = "Sửa thẻ cảm biến",
+                    initialName = o?.name ?: sensor.name,
+                    initialIconKey = o?.iconKey ?: sensor.iconKey,
+                    fields = listOf(
+                        CardEditField(
+                            key = "main",
+                            label = "Entity cảm biến",
+                            entityId = o?.entityBindings?.get("main")
+                                ?: sensor.entityId,
+                            valueText = buildString {
+                                append(
+                                    when (sensor.kind) {
+                                        SensorKind.Door ->
+                                            if (eff.isOn) "Đang mở" else "Đang đóng"
+                                        SensorKind.Motion ->
+                                            if (eff.isOn) "Có chuyển động"
+                                            else "Yên tĩnh"
+                                        else ->
+                                            if (eff.isOn) "Báo động" else "An toàn"
+                                    },
+                                )
+                                if (eff.lastChange.isNotBlank()) {
+                                    append(" · ").append(eff.lastChange)
+                                }
+                            },
+                        ),
+                    ),
+                    iconKeys = sensorCardIconKeys,
+                    onDismiss = { editKey = null },
+                    onSave = { name, iconKey, bindings ->
+                        saveCardEdit(
+                            context, surfaceKey, sensor.entityId,
+                            name, iconKey, bindings,
+                        )
+                        version++
+                        editKey = null
+                    },
+                    onDelete = {
+                        hideCard(context, surfaceKey, sensor.entityId)
+                        version++
+                        editKey = null
+                    },
+                    onRestore = {
+                        clearCardOverride(context, surfaceKey, sensor.entityId)
+                        version++
+                        editKey = null
+                    },
+                )
+            }
+            addedCard != null -> {
+                CardEditSheetHost(
+                    title = "Sửa thẻ đã thêm",
+                    initialName = addedCard.name,
+                    initialIconKey = addedCard.iconKeyOrEmpty,
+                    fields = listOf(
+                        CardEditField(
+                            key = "main",
+                            label = "Entity ID",
+                            entityId = addedCard.entityIdOrEmpty,
+                            valueText = entityStates[addedCard.entityIdOrEmpty]
+                                ?.state ?: "—",
+                        ),
+                    ),
+                    iconKeys = sensorCardIconKeys,
+                    onDismiss = { editKey = null },
+                    onSave = { name, iconKey, bindings ->
+                        updateAddedCard(
+                            context, surfaceKey,
+                            addedCard.copy(
+                                name = name.trim().ifEmpty { addedCard.name },
+                                iconKey = iconKey.trim()
+                                    .ifEmpty { addedCard.iconKeyOrEmpty },
+                                entityId = bindings["main"]?.trim() ?: "",
+                            ),
+                        )
+                        version++
+                        editKey = null
+                    },
+                    onDelete = {
+                        removeAddedCard(context, surfaceKey, addedCard.id)
+                        version++
+                        editKey = null
+                    },
+                )
+            }
+            else -> Unit // khoa cu (the da xoa): khong mo sheet
+        }
+    }
+    // Thu vien mau cam bien: preview bang chinh SensorCard du lieu gia.
+    if (showLibrary) {
+        TemplateLibraryHost(
+            kind = "sensor",
+            onDismiss = { showLibrary = false },
+            onPick = { templateId ->
+                val card = AddedCard(
+                    id = UUID.randomUUID().toString(),
+                    templateId = templateId,
+                    name = "Cảm biến mới",
+                    iconKey = "motion",
+                    entityId = "",
+                )
+                addAddedCard(context, surfaceKey, card)
+                version++
+                showLibrary = false
+                editKey = "added:${card.id}"
+            },
+            preview = { templateId ->
+                SensorCard(
+                    SensorUi(
+                        entityId = "binary_sensor.sample",
+                        name = when {
+                            templateId.endsWith("compact") -> "Cảm biến mẫu · Gọn"
+                            templateId.endsWith("minimal") ->
+                                "Cảm biến mẫu · Tối giản"
+                            else -> "Cảm biến mẫu"
+                        },
+                        iconKey = "motion",
+                        kind = SensorKind.Motion,
+                        isOn = true,
+                        lastChange = "Vừa xong",
+                    ),
+                    Modifier.fillMaxWidth(),
+                )
+            },
+        )
     }
 }
 
