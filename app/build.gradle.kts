@@ -13,7 +13,8 @@ android {
     // targetSdk GIU 37 (chi nang compileSdk, khong doi hanh vi runtime).
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            // 37.2: backdrop 2.0.2 yeu cau compileSdk >= 37.2 (01/01/2027).
+            minorApiLevel = 2
         }
     }
     defaultConfig {
