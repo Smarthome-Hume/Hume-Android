@@ -80,7 +80,6 @@ import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.RoomUi
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.components.DeviceIcon
-import com.smarthome.hume.core.ui.components.glassCard
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -182,10 +181,8 @@ private fun RoomCard(
                     }
                 },
             )
-            // Liquid glass-look (A13): fill mo + vien + highlight mep tren.
-            .glassCard(
-                shape = RoundedCornerShape(M3ETokens.Corner.Card),
-                tint = if (room.lightOn) cs.primaryContainer
+            .background(
+                if (room.lightOn) cs.primaryContainer
                 else cs.surfaceContainerHighest,
             )
             // (A8, iOS v87-v89) Padding ngang 16 / doc 20.
@@ -261,8 +258,10 @@ private fun RoomCard(
                                         constraints = Constraints(maxWidth = maxTextWidthPx),
                                     ).hasVisualOverflow
                                 }?.sp ?: M3ETokens.Text.BodySmall.fontSize
-                            Text(
-                                temperatureText,
+                            // A3 NumberFlow: nhiet do cuon digit nhu iOS.
+                            com.smarthome.hume.core.ui.components.NumberFlowText(
+                                value = temp,
+                                format = { "%.1f°".format(Locale.US, it) },
                                 style = baseTemperatureStyle.copy(
                                     fontSize = temperatureFontSize,
                                     lineHeight = M3ETokens.naturalLineHeight(temperatureFontSize),
@@ -270,9 +269,6 @@ private fun RoomCard(
                                 fontWeight = FontWeight.Light,
                                 color = if (room.lightOn) cs.onPrimaryContainer
                                 else cs.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
                             )
                         }
                     } else {

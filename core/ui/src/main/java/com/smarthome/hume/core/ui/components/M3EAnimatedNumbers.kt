@@ -3,6 +3,7 @@ package com.smarthome.hume.core.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,41 +149,14 @@ fun OvershootNumber(
     chaosId: String? = null,
     fontFamily: FontFamily? = null,
 ) {
-    var displayed by remember { mutableDoubleStateOf(0.0) }
-    var hasPlayed by remember { mutableStateOf(false) }
-    var prevValue by remember { mutableStateOf(0.0) }
-
-    LaunchedEffect(value) {
-        val old = prevValue
-        prevValue = value
-
-        if (old == 0.0 && value > 0.0) {
-            // Data vua ve lan dau → chay overshoot (neu duoc phep)
-            val shouldPlay = if (chaosId != null) {
-                ChaosCoordinator.shouldPlay(chaosId)
-            } else {
-                !hasPlayed
-            }
-            hasPlayed = true
-            if (shouldPlay) {
-                runOvershoot(target = value, durationMs = durationMs) { displayed = it }
-            } else {
-                displayed = value
-            }
-        } else if (hasPlayed) {
-            // Data update sau do → muot thuong
-            animateSmooth(from = displayed, to = value, onFrame = { displayed = it })
-        } else {
-            displayed = value
-        }
-    }
-
-    Text(
-        text = format(displayed),
+    // (A3, iOS v105-v110) Overshoot/Chaos da bi iOS xoa, thay bang
+    // NumberFlow cuon digit. Giu API cu de moi call site thanh NumberFlow.
+    NumberFlowText(
+        value = value,
+        format = format,
+        style = if (fontFamily != null) style.copy(fontFamily = fontFamily) else style,
         modifier = modifier,
-        style = style.tnum(),
-        color = color,
-        fontFamily = fontFamily,
+        color = if (color == Color.Unspecified) LocalContentColor.current else color,
     )
 }
 
