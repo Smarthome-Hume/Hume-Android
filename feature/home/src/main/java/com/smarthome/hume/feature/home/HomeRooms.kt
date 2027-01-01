@@ -253,7 +253,7 @@ private fun RoomCard(
                                 maxWidth.roundToPx()
                             }
                             // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
-                            val temperatureFontSize = listOf(26, 24, 22, 20, 18, 16, 14, 12).map { (it * s).toInt().coerceAtLeast(12) }.distinct()
+                            val temperatureFontSize = listOf(26, 24, 22, 20, 18, 16, 14, 12, 11, 10).map { (it * s).toInt().coerceAtLeast(10) }.distinct()
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,
@@ -301,7 +301,7 @@ private fun RoomCard(
                         text = room.name,
                         // 16:31 user: ten phong be lai vua the (14->13sp).
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = (13f * s).coerceAtLeast(11f).sp,
+                            fontSize = (13f * s).coerceAtLeast(10f).sp,
                         ),
                         fontWeight = FontWeight.SemiBold,
                         color = if (room.lightOn) cs.onPrimaryContainer
