@@ -4,8 +4,6 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -93,6 +91,9 @@ fun <T> DragCardGrid(
     // khong thi the dap vuot 1 hang (emulator 18:01).
     var dragGridOriginStart by remember { mutableStateOf(Offset.Zero) }
     var frames by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+    // Chieu cao tung hang = the cao nhat hang (do that, khong dung
+    // IntrinsicSize - crash voi BoxWithConstraints/marquee).
+    var rowHeights by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridWidthPx by remember { mutableStateOf(0f) }
     val haptic = rememberHaptic()
@@ -116,7 +117,7 @@ fun <T> DragCardGrid(
         },
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        rows.forEach { row ->
+        rows.forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 row.forEach { key ->
                     val item = byKey[key] ?: return@forEach
@@ -124,6 +125,11 @@ fun <T> DragCardGrid(
                     Box(
                         Modifier
                             .weight(1f)
+                            .then(
+                                rowHeights[rowIndex]?.let { h ->
+                                    Modifier.height(with(density) { h.toDp() })
+                                } ?: Modifier,
+                            )
                             .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot() - gridOrigin
                                 val rect = Rect(
@@ -133,6 +139,11 @@ fun <T> DragCardGrid(
                                 )
                                 if (frames[key] != rect) {
                                     frames = frames + (key to rect)
+                                }
+                                val cur = rowHeights[rowIndex] ?: 0
+                                if (coords.size.height > cur) {
+                                    rowHeights = rowHeights +
+                                        (rowIndex to coords.size.height)
                                 }
                             }
                             .graphicsLayer {
