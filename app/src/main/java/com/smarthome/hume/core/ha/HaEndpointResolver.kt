@@ -30,9 +30,9 @@ class HaEndpointResolver {
     @Volatile var remoteUrl: String = ""
 
     private val probeClient = OkHttpClient.Builder()
-        .connectTimeout(1_500, TimeUnit.MILLISECONDS)
-        .readTimeout(1_500, TimeUnit.MILLISECONDS)
-        .callTimeout(3_000, TimeUnit.MILLISECONDS)
+        .connectTimeout(4_000, TimeUnit.MILLISECONDS)
+        .readTimeout(4_000, TimeUnit.MILLISECONDS)
+        .callTimeout(6_000, TimeUnit.MILLISECONDS)
         .build()
 
     private val mutex = Mutex()
@@ -68,7 +68,10 @@ class HaEndpointResolver {
         val now = SystemClock.elapsedRealtime()
         if (cachedBase.isNotBlank() && now - cachedAt < CACHE_TTL_MS) return cachedBase
         val local = localUrl
-        if (local.isNotBlank() && probeOk(local)) {
+        // Probe local 2 lan: WiFi nha lan dau hay cham (ARP/roaming),
+        // timeout ngan 1,5s tung lam app rot ve remote chet du dang
+        // cung mang LAN voi HA.
+        if (local.isNotBlank() && (probeOk(local) || probeOk(local))) {
             cachedBase = local
             cachedAt = now
             _mode.value = HaEndpointMode.LOCAL
@@ -76,6 +79,15 @@ class HaEndpointResolver {
             return local
         }
         val remote = remoteUrl
+        // Remote cung khong toi duoc thi dung local lam duong cuoi:
+        // cung LAN thi WS local van co co hoi, remote chet chac chan.
+        if (remote.isNotBlank() && local.isNotBlank() && !probeOk(remote)) {
+            cachedBase = local
+            cachedAt = now
+            _mode.value = HaEndpointMode.LOCAL
+            Log.i(TAG, "resolve -> LOCAL $local (remote khong toi duoc)")
+            return local
+        }
         cachedBase = remote
         cachedAt = now
         _mode.value = if (remote.isNotBlank()) HaEndpointMode.REMOTE else null
