@@ -188,7 +188,9 @@ val PasswordOutputTransformation: OutputTransformation = OutputTransformation {
  * ve performDefaultAction cua API moi.
  */
 private fun KeyboardActions.toHandler(imeAction: ImeAction): KeyboardActionHandler? {
-    val action: (KeyboardActionScope.() -> Unit)? = when (imeAction) {
+    // Kieu non-null + elvis return: Kotlin 2.5 khong con smart-cast bien
+    // nullable bi capture trong lambda (UNSAFE_IMPLICIT_INVOKE_CALL).
+    val action: (KeyboardActionScope.() -> Unit) = when (imeAction) {
         ImeAction.Done -> onDone
         ImeAction.Go -> onGo
         ImeAction.Next -> onNext
