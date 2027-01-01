@@ -628,45 +628,52 @@ fun RoomSheet(
                             modifier = Modifier.padding(top = M3ETokens.RoomSheet.DevicesTitleGap),
                         )
                     }
-                    // A9 (iOS v107/v108): thiet bi luoi 2/dong, cell le
-                    // full-width, the mo rong chiem tron dong.
-                    val deviceRows = buildList {
-                        var i = 0
-                        while (i < room.devices.size) {
-                            val d = room.devices[i]
-                            if (expandedDeviceId == d.entityId || i + 1 >= room.devices.size) {
-                                add(listOf(d)); i += 1
-                            } else {
-                                add(listOf(d, room.devices[i + 1])); i += 2
+                    // A9+v111: thiet bi DragCardGrid (keo-tha, mat do
+                    // 2/3/4, resize); the mo rong chiem tron dong tren.
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
+                            val expandedDev = room.devices.firstOrNull {
+                                it.entityId == expandedDeviceId
+                            }
+                            if (expandedDev != null) {
+                                DeviceRow(
+                                    expandedDev,
+                                    contactOpen = contactOpenForDevice(
+                                        expandedDev.iconKey, expandedDev.label, notifications,
+                                    ),
+                                    onToggle = { onToggle(expandedDev.entityId) },
+                                    expanded = true,
+                                    onToggleExpand = { expandedDeviceId = null },
+                                    expandedContent = {
+                                        RoomExpandedContent(
+                                            expandedDev, entityStates, expandedActions,
+                                        )
+                                    },
+                                )
+                            }
+                            com.smarthome.hume.core.ui.components.DragCardGrid(
+                                items = room.devices.filter {
+                                    it.entityId != expandedDeviceId
+                                },
+                                surfaceKey = "room_devices_" + room.key,
+                                keyOf = { it.entityId },
+                            ) { d ->
+                                DeviceRow(
+                                    d,
+                                    compact = true,
+                                    contactOpen = contactOpenForDevice(
+                                        d.iconKey, d.label, notifications,
+                                    ),
+                                    onToggle = { onToggle(d.entityId) },
+                                    expanded = false,
+                                    onToggleExpand = { expandedDeviceId = d.entityId },
+                                    expandedContent = {
+                                        RoomExpandedContent(d, entityStates, expandedActions)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
-                    }
-                    items(deviceRows, key = { row -> row.joinToString("|") { it.entityId } }) { row ->
-                      Row(
-                        horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap),
-                        modifier = Modifier.fillMaxWidth(),
-                      ) {
-                       row.forEach { d ->
-                        Box(Modifier.weight(1f)) {
-                        DeviceRow(
-                            d,
-                            compact = row.size == 2,
-                            contactOpen = contactOpenForDevice(d.iconKey, d.label, notifications),
-                            onToggle = { onToggle(d.entityId) },
-                            expanded = expandedDeviceId == d.entityId,
-                            onToggleExpand = {
-                                // Mo/thu dung curve the an ninh: mo 450ms,
-                                // dong 700ms (iOS spring 0.45 / 0.7).
-                                val willOpen = expandedDeviceId != d.entityId
-                                expandedDeviceId = if (willOpen) d.entityId else null
-                            },
-                            expandedContent = {
-                                RoomExpandedContent(d, entityStates, expandedActions)
-                            },
-                        )
-                        }
-                       }
-                      }
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
