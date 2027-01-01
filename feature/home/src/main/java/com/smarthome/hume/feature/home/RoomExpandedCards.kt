@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -503,8 +505,11 @@ fun DishwasherExpandedView(
             }
             AnimatedVisibility(
                 visible = programOpen,
-                enter = expandVertically(tween(450, easing = M3EMotion.spring)) +
-                    fadeIn(tween(450, easing = M3EMotion.spring)),
+                // iOS v105: expand thiet bi room sheet -> smooth.
+                enter = expandVertically(M3EMotion.smooth()) +
+                    fadeIn(M3EMotion.smooth()),
+                exit = shrinkVertically(M3EMotion.smooth()) +
+                    fadeOut(M3EMotion.smooth()),
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),

@@ -2,6 +2,8 @@ package com.smarthome.hume.core.ui.components
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,6 +36,25 @@ object M3EMotion {
     val emphasized: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val emphasizedAcc: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     val spring: Easing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)
+
+    // ---- Token spring vat ly (iOS v105 M3EMotion.swift, nguyen van
+    // Hume Motion Lab; mass = 1, zeta = damping / (2*sqrt(stiffness))) ----
+
+    /** Cham, toggle, stepper — gon, dut khoat. k420/c34, zeta 0,83. */
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.83f, stiffness = 420f)
+
+    /** Pill morph, no the, sheet — em, gan nhu khong nay. k180/c26, zeta 0,97. */
+    fun <T> smooth(): SpringSpec<T> = spring(dampingRatio = 0.97f, stiffness = 180f)
+
+    /** Chi cho nghich co chu dich — nay ro. k260/c15, zeta 0,47. */
+    fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.47f, stiffness = 260f)
+
+    /** ease.out cubic-bezier(.22,1,.36,1) — chuyen dong khong co tay nguoi dung. */
+    val easeOut: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+    /** Cuon so NumberFlow: 650ms cubic-bezier(.28,1.22,.32,1). */
+    val numberRoll: Easing = CubicBezierEasing(0.28f, 1.22f, 0.32f, 1f)
+    const val NumberRollMs = 650
 }
 
 /**
@@ -51,7 +72,8 @@ fun Modifier.pressMorph(
     val pressed by interaction.collectIsPressedAsState()
     val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = tween(300, easing = M3EMotion.spring),
+        // iOS v105: press -> snappy.
+        animationSpec = M3EMotion.snappy(),
         label = "pressMorph",
     )
     this

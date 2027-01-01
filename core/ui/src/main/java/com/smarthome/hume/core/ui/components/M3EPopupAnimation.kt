@@ -161,13 +161,15 @@ fun M3EPopupOverlay(
                         },
                     ),
             )
-            if (visible) {
-                PopupRectContent(
-                    sourceRectDp = sourceRectDp,
-                    contentAlignment = contentAlignment,
-                    content = content,
-                )
-            }
+            // Giu content trong composition suot exit de animate rect ve
+            // source khi dong (iOS v105 InsightPopup close -> smooth);
+            // AnimatedVisibility tu go sau khi scrim fade xong.
+            PopupRectContent(
+                visible = visible,
+                sourceRectDp = sourceRectDp,
+                contentAlignment = contentAlignment,
+                content = content,
+            )
         }
     }
 }
@@ -178,6 +180,7 @@ fun M3EPopupOverlay(
  */
 @Composable
 private fun PopupRectContent(
+    visible: Boolean,
     sourceRectDp: Rect?,
     contentAlignment: Alignment,
     content: @Composable BoxScope.() -> Unit,
@@ -230,26 +233,23 @@ private fun PopupRectContent(
         }
 
         val animRect = remember { Animatable(startRect, RectConverter) }
+        // iOS v105: InsightPopup mo/dong -> smooth (k180/c26).
         // Reset ve source moi lan hien
         LaunchedEffect(Unit) {
             animRect.snapTo(startRect)
-            animRect.animateTo(
-                targetRect,
-                animationSpec = spring(
-                    dampingRatio = 0.8f,
-                    stiffness = (2 * PI / 0.35).pow(2).toFloat(),
-                ),
-            )
+            animRect.animateTo(targetRect, animationSpec = M3EMotion.smooth())
         }
-        // Khi do duoc kich thuoc thuc, cap nhat target
+        // Khi do duoc kich thuoc thuc, cap nhat target (chi khi dang mo)
         LaunchedEffect(targetRect) {
-            animRect.animateTo(
-                targetRect,
-                animationSpec = spring(
-                    dampingRatio = 0.8f,
-                    stiffness = (2 * PI / 0.35).pow(2).toFloat(),
-                ),
-            )
+            if (visible) {
+                animRect.animateTo(targetRect, animationSpec = M3EMotion.smooth())
+            }
+        }
+        // Dong: rect thu ve source bang smooth nhu iOS.
+        LaunchedEffect(visible) {
+            if (!visible) {
+                animRect.animateTo(startRect, animationSpec = M3EMotion.smooth())
+            }
         }
 
         val current = animRect.value

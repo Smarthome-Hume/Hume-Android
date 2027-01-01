@@ -474,10 +474,9 @@ private fun Expander(
         }
         AnimatedVisibility(
             visible = open,
-            enter = expandVertically(
-                animationSpec = tween(500, easing = M3EMotion.emphasized)),
-            exit = shrinkVertically(
-                animationSpec = tween(500, easing = M3EMotion.emphasized)),
+            // iOS v105: no the Solis -> smooth.
+            enter = expandVertically(animationSpec = M3EMotion.smooth()),
+            exit = shrinkVertically(animationSpec = M3EMotion.smooth()),
         ) {
             Column(
                 // (Nhom 6, 17/11) Khop iOS SolisExpander
