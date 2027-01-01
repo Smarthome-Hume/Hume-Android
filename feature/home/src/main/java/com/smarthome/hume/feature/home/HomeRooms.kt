@@ -1,13 +1,10 @@
 package com.smarthome.hume.feature.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,6 +130,7 @@ import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.M3ESwitch
 import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
+import com.smarthome.hume.core.ui.components.rememberLongPressHaptic
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -2304,12 +2302,15 @@ private fun EnvTile(
     onLongPress: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val longPressHaptic = rememberLongPressHaptic()
     Box(
         modifier = modifier
             .then(
                 if (onLongPress != null) {
                     Modifier.pointerInput(onLongPress) {
-                        detectTapGestures(onLongPress = { onLongPress() })
+                        detectTapGestures(onLongPress = {
+                            longPressHaptic(); onLongPress()
+                        })
                     }
                 } else {
                     Modifier
@@ -2552,16 +2553,6 @@ private fun ClimateModeGroup(
 }
 
 /**
- * Kiem tra thiet bi co can xac nhan inline khi tat khong (GAP-10, port
- * 1:1 iOS HomeRooms.swift:858): MOI switch (switch.*) deu can xac nhan
- * vi switch Zigbee la router mesh (user 2026-10-09); den (light.*)
- * khong anh huong mesh nen toggle truc tiep.
- */
-private fun needsConfirmOff(d: DeviceUi): Boolean {
-    return d.entityId.startsWith("switch.")
-}
-
-/**
  * Switch M3 thu theo ti le the (cell compact): khung layout co lai
  * dung ti le (52x32 chuan M3 x scale) de khong tran o hep, hinh ve
  * scale bang graphicsLayer tren kich thuoc chuan requiredSize.
@@ -2618,22 +2609,8 @@ fun DeviceRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
-    // Xac nhan tat switch inline (port iOS HomeDeviceRow, user 2026-10-09):
-    // switch Zigbee la router mesh nen tat can xac nhan, hien 2 nut ngay
-    // trong the thay vi popup.
-    var isConfirming by remember { mutableStateOf(false) }
-    // (Batch D, GAP-29) Switch mo dan bang opacity + scale 0.7 khi chuyen
-    // sang cum xac nhan (iOS spring 0.3/0.85).
-    val switchAlpha by animateFloatAsState(
-        targetValue = if (isConfirming) 0f else 1f,
-        animationSpec = tween(350, easing = M3EMotion.spring),
-        label = "confirmSwitchAlpha",
-    )
-    val switchScale by animateFloatAsState(
-        targetValue = if (isConfirming) 0.7f else 1f,
-        animationSpec = tween(350, easing = M3EMotion.spring),
-        label = "confirmSwitchScale",
-    )
+    // Bam toggle la bat/tat ngay moi thiet bi (user 02/01/2027 bo
+    // xac nhan tat switch inline truoc day).
     if (compact) {
         // Cell luoi thiet bi/den (sheet phong + sheet den): tu resize
         // theo nguyen tac user 18:31 01/01 — moi thanh phan (disc,
@@ -2721,7 +2698,6 @@ fun DeviceRow(
             val statusText = buildString {
                 append(
                     when {
-                        isConfirming -> "Tắt thiết bị này?"
                         contactOpen == true -> "Đang mở"
                         contactOpen == false -> "Đang đóng"
                         narrow || templateCompact ->
@@ -2730,7 +2706,7 @@ fun DeviceRow(
                         else -> "Đang tắt"
                     },
                 )
-                if (!isConfirming && contactOpen == null && powerText != null) {
+                if (contactOpen == null && powerText != null) {
                     append(" · ").append(powerText)
                 }
                 if (!narrow && !roomLabel.isNullOrBlank()) {
@@ -2797,17 +2773,11 @@ fun DeviceRow(
                     } else {
                         CompactScaledSwitch(
                             checked = d.isOn,
-                            enabled = !isConfirming,
+                            enabled = true,
                             scale = switchScale,
                             onCheckedChange = {
-                                if (!isConfirming) {
-                                    haptic()
-                                    if (needsConfirmOff(d) && d.isOn) {
-                                        isConfirming = true
-                                    } else {
-                                        onToggle()
-                                    }
-                                }
+                                haptic()
+                                onToggle()
                             },
                         )
                     }
@@ -2829,7 +2799,7 @@ fun DeviceRow(
                             onToggleExpand?.invoke()
                         },
                 )
-                if (!templateMinimal || isConfirming) {
+                if (!templateMinimal) {
                     Text(
                         statusText,
                         style = MaterialTheme.typography.bodySmall.copy(
@@ -2867,55 +2837,13 @@ fun DeviceRow(
                     Spacer(Modifier.height((8f * s).coerceAtLeast(6f).dp))
                     CompactScaledSwitch(
                         checked = d.isOn,
-                        enabled = !isConfirming,
+                        enabled = true,
                         scale = switchScale,
                         onCheckedChange = {
-                            if (!isConfirming) {
-                                haptic()
-                                if (needsConfirmOff(d) && d.isOn) {
-                                    isConfirming = true
-                                } else {
-                                    onToggle()
-                                }
-                            }
+                            haptic()
+                            onToggle()
                         },
                     )
-                }
-                if (isConfirming) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(
-                            (8f * s).coerceAtLeast(6f).dp,
-                        ),
-                        modifier = Modifier.padding(top = (8f * s).coerceAtLeast(6f).dp),
-                    ) {
-                        Text(
-                            "Hủy",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = (12f * s).coerceAtLeast(10.5f).sp,
-                                lineHeight = ((12f * s).coerceAtLeast(10.5f) * 1.219f).sp,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.clickable { isConfirming = false },
-                        )
-                        Text(
-                            "Tắt",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = (12f * s).coerceAtLeast(10.5f).sp,
-                                lineHeight = ((12f * s).coerceAtLeast(10.5f) * 1.219f).sp,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.error,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.clickable {
-                                isConfirming = false
-                                onToggle()
-                            },
-                        )
-                    }
                 }
             }
         }
@@ -2948,35 +2876,19 @@ fun DeviceRow(
                 },
             ),
     ) {
-        // (GAP-29) Tap than the (hang header, ngoai cum icon+ten) huy
-        // xac nhan — port iOS HomeRooms.swift:833-837. Tap vao cum
-        // icon+ten do clickable con xu ly (huy hoac mo the); switch khi
-        // dang xac nhan bi disable (iOS allowsHitTesting(false)) nen
-        // tap roi xuong day va huy xac nhan; khi khong xac nhan thi
-        // handler nay khong lam gi, switch van nhan tap binh thuong.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             // iOS HomeRooms.swift:737 HStack(spacing: 13) ngoai (cum
             // icon+ten -> trailing switch/chip) — Android cu: khong spacing.
             horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
-            modifier = Modifier.clickable {
-                if (isConfirming) isConfirming = false
-            },
-        ) headerRow@ {
+        ) {
             // Vung tap mo/thu: CHI cum icon+ten (khong gom vung switch,
-            // de bam switch khong bi hieu thanh mo the). Dang xac nhan
-            // tat thi tap nay CHI huy xac nhan, khong mo the (GAP-29).
+            // de bam switch khong bi hieu thanh mo the).
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
-                    .clickable {
-                        if (isConfirming) {
-                            isConfirming = false
-                        } else {
-                            onToggleExpand?.invoke()
-                        }
-                    },
+                    .clickable { onToggleExpand?.invoke() },
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -3069,108 +2981,13 @@ fun DeviceRow(
                     )
                 }
             } else {
-                // Trailing: switch hoac 2 nut xac nhan (overlay — switch
-                // mo dan thay vi bien mat dot ngot, nut hien co animation).
-                Box(contentAlignment = Alignment.CenterEnd) {
-                    Box(
-                        modifier = Modifier
-                            .alpha(switchAlpha)
-                            .graphicsLayer(scaleX = switchScale, scaleY = switchScale),
-                    ) {
-                        M3ESwitch(
-                            checked = d.isOn,
-                            // (GAP-29) Switch khong nhan hit khi dang xac
-                            // nhan — iOS allowsHitTesting(!isConfirming) —
-                            // de tap roi xuong tap handler muc the va huy
-                            // xac nhan thay vi bi switch nuot.
-                            enabled = !isConfirming,
-                            onCheckedChange = {
-                                if (isConfirming) return@M3ESwitch
-                                haptic()
-                                // Switch (switch.*) can xac nhan khi tat —
-                                // router mesh (user 2026-10-09)
-                                if (needsConfirmOff(d) && d.isOn) {
-                                    isConfirming = true
-                                } else {
-                                    onToggle()
-                                }
-                            },
-                        )
-                    }
-                    // Receiver tuong minh: AnimatedVisibility o day nam trong
-                    // Box (BoxScope) long trong Row — overload RowScope chi
-                    // goi duoc qua receiver hien, khong goi kieu implicit.
-                    this@headerRow.AnimatedVisibility(
-                        visible = isConfirming,
-                        enter = fadeIn(tween(350, easing = M3EMotion.spring)) +
-                            scaleIn(tween(350, easing = M3EMotion.spring)),
-                        exit = fadeOut(tween(350, easing = M3EMotion.spring)) +
-                            scaleOut(tween(350, easing = M3EMotion.spring)),
-                    ) {
-                        // 2 nut xac nhan inline (thay popup, user 2026-10-09)
-                        Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Sm)) {
-                            // Nut Huy
-                            // iOS HomeRooms.swift:805 .frame(minHeight: 40)
-                            // — Android cu: labelMedium 12/16 + padding 20
-                            // = 36dp, thap hon iOS 4dp.
-                            // (2026-11-18) Giam 6dp: minHeight 40->34dp, padding doc 10->9dp (token);
-                            // nut max(34; 9+14,6+9=32,6) = 34dp, chu 12sp giu.
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .heightIn(min = M3ETokens.MinHeight.ConfirmCancelButton)
-                                    .clip(CircleShape)
-                                    .background(cs.surfaceContainerHigh)
-                                    .clickable { isConfirming = false }
-                                    .padding(horizontal = M3ETokens.RoomSheet.ConfirmCancelPaddingH, vertical = M3ETokens.RoomSheet.ConfirmCancelPaddingV),
-                            ) {
-                                Text(
-                                    "Hủy",
-                                    // (Viec 5) lineHeight tu nhien thay vi M3 16sp
-                                    // (iOS labelMedium 12pt tu nhien ~14,6): noi
-                                    // dung 36dp -> 34,6dp; nut van minHeight 40dp
-                                    // nhu iOS nen khong doi chieu cao nut.
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = M3ETokens.Text.ButtonTextSmall.fontSize,
-                                        lineHeight = M3ETokens.Text.ButtonTextSmall.lineHeight,
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                )
-                            }
-                            // Nut Xac nhan (do)
-                            // iOS HomeRooms.swift:819 .frame(minHeight: 40).
-                            // (2026-11-18) Giam 6dp: minHeight 40->34dp, padding doc 10->9dp (token); nut 34dp nhu nut Huy.
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .heightIn(min = M3ETokens.MinHeight.ConfirmCancelButton)
-                                    .clip(CircleShape)
-                                    .background(cs.error)
-                                    .clickable {
-                                        isConfirming = false
-                                        onToggle()
-                                    }
-                                    .padding(horizontal = M3ETokens.RoomSheet.ConfirmCancelPaddingH, vertical = M3ETokens.RoomSheet.ConfirmCancelPaddingV),
-                            ) {
-                                Text(
-                                    "Xác nhận",
-                                    // (Viec 5) lineHeight tu nhien thay vi M3 16sp
-                                    // (iOS labelMedium 12pt tu nhien ~14,6): nhu
-                                    // nut Huy — nut van minHeight 40dp nhu iOS.
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = M3ETokens.Text.ButtonTextSmall.fontSize,
-                                        lineHeight = M3ETokens.Text.ButtonTextSmall.lineHeight,
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onError,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
+                M3ESwitch(
+                    checked = d.isOn,
+                    onCheckedChange = {
+                        haptic()
+                        onToggle()
+                    },
+                )
             }
         }
         // Slot noi dung mo rong (GAP-07): mo 450ms / dong 700ms theo

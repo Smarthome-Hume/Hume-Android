@@ -283,6 +283,7 @@ fun <T> DragCardGrid(
     val currentTemplateKindOf by rememberUpdatedState(templateKindOf)
     val currentCustomizeInfo by rememberUpdatedState(customizeInfo)
     var menuHoldKey by remember { mutableStateOf<String?>(null) }
+    val longPressHaptic = rememberLongPressHaptic()
     // Hen toi tong 2s giu yen (v121: long-press ~0,35-0,5s da lift,
     // hen phan con lai; truoc day 0,7s sau lift = tong ~1,2s, menu
     // mo som hon iOS). Drag ket thuc truoc thi dragKey doi ->
@@ -307,6 +308,7 @@ fun <T> DragCardGrid(
         delay((2000L - viewConfiguration.longPressTimeoutMillis)
             .coerceAtLeast(0L))
         if (dragKey == key && !dragMovedFar) {
+            longPressHaptic()
             rows = rowsSnapshot
             menuHoldKey = key
             dragKey = null
@@ -561,7 +563,7 @@ fun <T> DragCardGrid(
                             dragStartCenter = frame.center
                             lastReorderCenter = null
                             dragGridOriginStart = gridOrigin
-                            haptic()
+                            longPressHaptic()
                         }
                     },
                     onDragEnd = {

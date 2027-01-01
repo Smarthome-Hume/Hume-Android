@@ -170,6 +170,17 @@ fun rememberHaptic(): () -> Unit {
 }
 
 /**
+ * Rung mot nhip ro khi an giu kich hoat (nhac the keo / mo menu /
+ * vao che do sua) — user 02/01/2027. LongPress manh hon
+ * TextHandleMove cua cham thuong de phan biet duoc luc the nhac len.
+ */
+@Composable
+fun rememberLongPressHaptic(): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+}
+
+/**
  * Quan sat trang thai pressed tu mot MutableInteractionSource dung chung.
  */
 @Composable

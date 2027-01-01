@@ -340,7 +340,9 @@ fun cardIconKeysForKind(kind: String): List<String> = when (kind) {
 fun Modifier.longPress2s(
     onLongPress: () -> Unit,
     onTap: (() -> Unit)? = null,
-): Modifier = this.pointerInput(onLongPress, onTap) {
+): Modifier = composed {
+    val longPressHaptic = rememberLongPressHaptic()
+    this.pointerInput(onLongPress, onTap) {
     val slop = viewConfiguration.touchSlop
     awaitPointerEventScope {
         while (true) {
@@ -364,6 +366,7 @@ fun Modifier.longPress2s(
             }
             if (released == null && !cancelled) {
                 fired = true
+                longPressHaptic()
                 onLongPress()
                 // Nuot den khi nha tay de khong ban tap/click duoi.
                 while (true) {
@@ -375,6 +378,7 @@ fun Modifier.longPress2s(
                 onTap?.invoke()
             }
         }
+    }
     }
 }
 
@@ -1590,6 +1594,7 @@ fun PageTitleOptions(
         pageTitleOf(context, target)
     }
     var showMenu by remember { mutableStateOf(false) }
+    val longPressHaptic = rememberLongPressHaptic()
     var renaming by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var editAdded by remember { mutableStateOf<AddedCard?>(null) }
@@ -1614,7 +1619,7 @@ fun PageTitleOptions(
                 .pointerInput(target.pageKey) {
                     detectTapGestures(
                         onTap = { showMenu = true },
-                        onLongPress = { showMenu = true },
+                        onLongPress = { longPressHaptic(); showMenu = true },
                     )
                 },
         ) {
