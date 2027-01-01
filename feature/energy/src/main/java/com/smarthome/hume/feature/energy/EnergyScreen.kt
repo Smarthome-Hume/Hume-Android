@@ -178,6 +178,7 @@ fun EnergyScreen(
                 selectedIndex = pillTab.ordinal,
                 // A6: chu segment 15sp nhu iOS v106/v108.
                 fontSize = 15.sp,
+                itemPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp, horizontal = 4.dp),
                 onSelect = ::selectTab,
                 modifier = Modifier
                     .fillMaxWidth()

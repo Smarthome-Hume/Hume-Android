@@ -13,9 +13,12 @@ import androidx.compose.ui.graphics.Color
  *
  * (A1, 01/01/2027) Nen trang light = trang thuan (pageBackground) nen
  * surfaceContainerHighest light KHONG con #FFFFFF (the trang tren nen
- * trang = mat the, user bao may that). Gia tri light = trung binh
- * surfaceContainer/surfaceContainerHigh cua tung seed. Dark giu nguyen.
- * Day la fix tam toi A13 (the glass-only nhu iOS v91).
+ * trang = mat the, user bao may that). Ban dau highest = trung binh
+ * container/high -> node surfaceContainer tren the highest gan trung mau
+ * (user bao 15:15: node the Nang luong mat nen). Nay gian cach 3 lop:
+ * container = mix(container, surface, 0.5) (dam hon), highest =
+ * mix(container goc, white, 0.5) (nhat hon) — node/the/trang tach nhau
+ * ~8-12 muc. Dark giu nguyen. Fix tam toi A13 (glass-only nhu iOS v91).
  */
 enum class M3ESeed { Cam, Green, Blue, Violet, Red, Pink, Teal, Amber, Lime, Indigo }
 
@@ -39,9 +42,9 @@ private val lightSchemeCam: ColorScheme
         onSurface = Color(0xFF191412),
         surfaceContainerLowest = Color(0xFFF4F2EF),
         surfaceContainerLow = Color(0xFFECEAE7),
-        surfaceContainer = Color(0xFFEFEDEA),
+        surfaceContainer = Color(0xFFEBE9E6),
         surfaceContainerHigh = Color(0xFFF6F4F1),
-        surfaceContainerHighest = Color(0xFFF2F0ED),
+        surfaceContainerHighest = Color(0xFFF7F6F4),
         inverseSurface = Color(0xFF322F2B),
         inverseOnSurface = Color(0xFFF5F0E9),
         inversePrimary = Color(0xFFFFB59D),
@@ -109,9 +112,9 @@ private val lightSchemeGreen: ColorScheme
         onSurface = Color(0xFF191D19),
         surfaceContainerLowest = Color(0xFFF7F8F6),
         surfaceContainerLow = Color(0xFFEFF2EE),
-        surfaceContainer = Color(0xFFEDF0EC),
+        surfaceContainer = Color(0xFFE2E7E0),
         surfaceContainerHigh = Color(0xFFF2F4F1),
-        surfaceContainerHighest = Color(0xFFEFF2EE),
+        surfaceContainerHighest = Color(0xFFF6F8F6),
         inverseSurface = Color(0xFF2C332C),
         inverseOnSurface = Color(0xFF478A4D),
         inversePrimary = Color(0xFF9BDBA2),
@@ -179,9 +182,9 @@ private val lightSchemeBlue: ColorScheme
         onSurface = Color(0xFF191C20),
         surfaceContainerLowest = Color(0xFFF6F8FA),
         surfaceContainerLow = Color(0xFFEEF1F5),
-        surfaceContainer = Color(0xFFECEFF4),
+        surfaceContainer = Color(0xFFE0E6ED),
         surfaceContainerHigh = Color(0xFFF1F4F7),
-        surfaceContainerHighest = Color(0xFFEEF1F5),
+        surfaceContainerHighest = Color(0xFFF6F7FA),
         inverseSurface = Color(0xFF2E3135),
         inverseOnSurface = Color(0xFF2F6EA3),
         inversePrimary = Color(0xFF9CCCF5),
@@ -249,9 +252,9 @@ private val lightSchemeViolet: ColorScheme
         onSurface = Color(0xFF1B1A21),
         surfaceContainerLowest = Color(0xFFF7F6FA),
         surfaceContainerLow = Color(0xFFEFEDF5),
-        surfaceContainer = Color(0xFFEDEBF3),
+        surfaceContainer = Color(0xFFE2DFEC),
         surfaceContainerHigh = Color(0xFFF3F1F7),
-        surfaceContainerHighest = Color(0xFFF0EEF5),
+        surfaceContainerHighest = Color(0xFFF6F5F9),
         inverseSurface = Color(0xFF302F36),
         inverseOnSurface = Color(0xFF6A54A6),
         inversePrimary = Color(0xFFC9B8F2),
@@ -319,9 +322,9 @@ private val lightSchemeRed: ColorScheme
         onSurface = Color(0xFF1F1B1A),
         surfaceContainerLowest = Color(0xFFF9F7F6),
         surfaceContainerLow = Color(0xFFF3EEEC),
-        surfaceContainer = Color(0xFFF1ECEA),
+        surfaceContainer = Color(0xFFE8E0DD),
         surfaceContainerHigh = Color(0xFFF5F2F0),
-        surfaceContainerHighest = Color(0xFFF3EFED),
+        surfaceContainerHighest = Color(0xFFF8F6F4),
         inverseSurface = Color(0xFF362F2D),
         inverseOnSurface = Color(0xFFBE4130),
         inversePrimary = Color(0xFFFFB4A5),
@@ -389,9 +392,9 @@ private val lightSchemePink: ColorScheme
         onSurface = Color(0xFF201A1E),
         surfaceContainerLowest = Color(0xFFF9F6F8),
         surfaceContainerLow = Color(0xFFF3EEF1),
-        surfaceContainer = Color(0xFFF1ECEF),
+        surfaceContainer = Color(0xFFE8E0E5),
         surfaceContainerHigh = Color(0xFFF5F1F3),
-        surfaceContainerHighest = Color(0xFFF3EEF1),
+        surfaceContainerHighest = Color(0xFFF8F6F7),
         inverseSurface = Color(0xFF352F33),
         inverseOnSurface = Color(0xFF9E3D6E),
         inversePrimary = Color(0xFFF0A8C8),
@@ -459,9 +462,9 @@ private val lightSchemeTeal: ColorScheme
         onSurface = Color(0xFF171D1C),
         surfaceContainerLowest = Color(0xFFF6F9F8),
         surfaceContainerLow = Color(0xFFEDF2F2),
-        surfaceContainer = Color(0xFFEBF1F0),
+        surfaceContainer = Color(0xFFDFE8E7),
         surfaceContainerHigh = Color(0xFFF1F5F4),
-        surfaceContainerHighest = Color(0xFFEEF3F2),
+        surfaceContainerHighest = Color(0xFFF5F8F8),
         inverseSurface = Color(0xFF2B3231),
         inverseOnSurface = Color(0xFF2A7F76),
         inversePrimary = Color(0xFFA8D8D1),
@@ -529,9 +532,9 @@ private val lightSchemeAmber: ColorScheme
         onSurface = Color(0xFF1D1B16),
         surfaceContainerLowest = Color(0xFFF8F7F3),
         surfaceContainerLow = Color(0xFFF1EEE7),
-        surfaceContainer = Color(0xFFF0ECE4),
+        surfaceContainer = Color(0xFFE6E0D3),
         surfaceContainerHigh = Color(0xFFF4F2EB),
-        surfaceContainerHighest = Color(0xFFF2EFE7),
+        surfaceContainerHighest = Color(0xFFF8F6F2),
         inverseSurface = Color(0xFF33302A),
         inverseOnSurface = Color(0xFF776000),
         inversePrimary = Color(0xFFE8C547),
@@ -647,9 +650,9 @@ internal fun colorSchemeForCustom(seedColor: Color, dark: Boolean): ColorScheme 
             onSurface = Color(0xFF191412),
             surfaceContainerLowest = Color(0xFFF4F2EF),
             surfaceContainerLow = mix(seedColor, white, 0.96f),
-            surfaceContainer = mix(seedColor, white, 0.93f),
+            surfaceContainer = mix(seedColor, white, 0.90f),
             surfaceContainerHigh = mix(seedColor, white, 0.90f),
-            surfaceContainerHighest = mix(seedColor, white, 0.94f),
+            surfaceContainerHighest = mix(seedColor, white, 0.965f),
             onSurfaceVariant = mix(seedColor, black, 0.45f),
             outline = mix(seedColor, black, 0.2f),
             outlineVariant = mix(seedColor, white, 0.7f),

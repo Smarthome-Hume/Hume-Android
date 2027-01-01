@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -63,9 +63,10 @@ fun EsubGroup(
     val pill = RoundedCornerShape(M3ETokens.Corner.Pill)
     val density = LocalDensity.current
     // Bounds tung o (px, toa do trong Box chua) de pill truot toi dung o.
-    var itemBounds by remember(items.size) { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var itemBounds by remember(items.size) { mutableStateOf<List<Triple<Float, Float, Float>>>(emptyList()) }
     val pillX = remember { Animatable(0f) }
     val pillW = remember { Animatable(0f) }
+    val pillH = remember { Animatable(0f) }
     var pillPlaced by remember { mutableStateOf(false) }
     LaunchedEffect(selectedIndex, itemBounds) {
         val b = itemBounds.getOrNull(selectedIndex) ?: return@LaunchedEffect
@@ -73,12 +74,14 @@ fun EsubGroup(
             // Lan dau co bounds: dat thang, khong truot tu mep trai.
             pillX.snapTo(b.first)
             pillW.snapTo(b.second)
+            pillH.snapTo(b.third)
             pillPlaced = true
         } else {
             // Truot bang snappy (A2); X va W chay song song cung spec.
             kotlinx.coroutines.coroutineScope {
                 launch { pillX.animateTo(b.first, M3EMotion.snappy()) }
                 launch { pillW.animateTo(b.second, M3EMotion.snappy()) }
+                launch { pillH.animateTo(b.third, M3EMotion.snappy()) }
             }
         }
     }
@@ -97,7 +100,7 @@ fun EsubGroup(
                 Modifier
                     .offset { IntOffset(pillX.value.roundToInt(), 0) }
                     .width(with(density) { pillW.value.toDp() })
-                    .fillMaxHeight()
+                    .height(with(density) { pillH.value.toDp() })
                     .clip(pill)
                     .background(MaterialTheme.colorScheme.primaryContainer),
             )
@@ -116,10 +119,11 @@ fun EsubGroup(
                         .onGloballyPositioned { coords ->
                             val x = coords.positionInParent().x
                             val w = coords.size.width.toFloat()
+                            val h = coords.size.height.toFloat()
                             val cur = itemBounds
-                            if (cur.size != items.size || cur.getOrNull(i) != (x to w)) {
-                                val next = MutableList(items.size) { cur.getOrNull(it) ?: (0f to 0f) }
-                                next[i] = x to w
+                            if (cur.size != items.size || cur.getOrNull(i) != Triple(x, w, h)) {
+                                val next = MutableList(items.size) { cur.getOrNull(it) ?: Triple(0f, 0f, 0f) }
+                                next[i] = Triple(x, w, h)
                                 itemBounds = next
                             }
                         }
@@ -144,7 +148,8 @@ fun EsubGroup(
                             Text(
                                 label,
                                 fontSize = fontSize,
-                                fontWeight = fontWeight,
+                                // iOS native segment: chon SemiBold, thuong Medium.
+                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 // demo .esubi{white-space:nowrap}: nhan khong xuong dong
