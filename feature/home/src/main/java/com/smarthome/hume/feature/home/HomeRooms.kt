@@ -91,6 +91,8 @@ import com.smarthome.hume.core.ui.components.rememberNeighborPress
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.layout.onGloballyPositioned
 import java.util.Locale
 
 /**
@@ -138,7 +140,7 @@ fun RoomGrid(
     val haptic = rememberHaptic()
     Column(
         modifier.pointerInput(Unit) {
-            androidx.compose.foundation.gestures.detectTransformGestures { _, _, zoom, _ ->
+            detectTransformGestures { _, _, zoom, _ ->
                 val next = when {
                     zoom > 1.15f -> (columns - 1).coerceAtLeast(2)
                     zoom < 0.87f -> (columns + 1).coerceAtMost(4)

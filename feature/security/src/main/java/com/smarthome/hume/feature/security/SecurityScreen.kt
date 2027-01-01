@@ -1,6 +1,7 @@
 package com.smarthome.hume.feature.security
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+import com.smarthome.hume.core.ui.components.borderBeam
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -485,7 +486,7 @@ private fun SensorCard(s: SensorUi, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
             .background(cardBg)
             // A5: bao dong khoi/ro nuoc beam tertiary 170 do/s.
-            .com.smarthome.hume.core.ui.components.borderBeam(
+            .borderBeam(
                 active = on && s.warn,
                 color = cs.tertiary,
                 cornerRadius = M3ETokens.Corner.Card,
