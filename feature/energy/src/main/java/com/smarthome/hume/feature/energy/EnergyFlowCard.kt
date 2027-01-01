@@ -881,13 +881,15 @@ private fun SegBar(
                 )
             }
         }
-        // Legend: chi ten, khong cham mau
+        // Legend: chi ten, khong cham mau.
+        // (A15, iOS v104) Moi nhan 1 o rong bang nhau + khe 8dp de khong
+        // nhan nao bi nen duoi chieu rong noi tai (CB2 tung bi cat "C...").
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 // 2026-11-18: khe thanh -> legend 5 -> 4dp (ha chieu cao node).
                 .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items.forEach { (name, _) ->
                 Text(
@@ -899,6 +901,8 @@ private fun SegBar(
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

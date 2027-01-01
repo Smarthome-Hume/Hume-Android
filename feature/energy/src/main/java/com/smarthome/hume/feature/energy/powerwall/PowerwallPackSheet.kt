@@ -321,11 +321,12 @@ private fun SocCell(
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
             .background(cs.surfaceContainerHighest) // iOS PackSheet:124 (extra.surfaceHighest fallback Cam = nau khi seed Indigo)
-            .padding(vertical = M3ETokens.Spacing.Md),
+            // A14 (iOS v102): 4 o overview cao bang nhau 100dp.
+            .height(100.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
             val track = cs.surfaceContainerHigh
@@ -394,6 +395,8 @@ private fun ValueCellNum(
         modifier = modifier
             .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
             .background(cs.surfaceContainerHighest) // iOS PackSheet:144 (extra.surfaceHighest fallback Cam = nau khi seed Indigo)
+            // A14 (iOS v102): 4 o overview cao bang nhau 100dp.
+            .height(100.dp)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
