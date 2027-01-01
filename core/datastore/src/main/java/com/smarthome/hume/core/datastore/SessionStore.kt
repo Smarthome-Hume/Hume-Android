@@ -98,9 +98,9 @@ class SessionStore(private val context: Context) {
                 // Thieu local (dang nhap chi bang remote) thi dung mac
                 // dinh LAN: wifi nha phai probe duoc local truoc remote.
                 localUrl = migratedLocal?.takeIf { it.isNotBlank() }
-                    ?: DEFAULT_LOCAL_URL,
+                    ?: SessionStore.DEFAULT_LOCAL_URL,
                 remoteUrl = migratedRemote?.takeIf { it.isNotBlank() }
-                    ?: DEFAULT_REMOTE_URL,
+                    ?: SessionStore.DEFAULT_REMOTE_URL,
                 avatarUrl = prefs[Keys.HaAvatarUrl] ?: "",
             )
         }.combine(tokenFlow) { s, token -> s.copy(token = token) }
