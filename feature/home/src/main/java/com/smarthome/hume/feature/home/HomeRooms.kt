@@ -185,11 +185,13 @@ private fun RoomCard(
                 if (room.lightOn) cs.primaryContainer
                 else cs.surfaceContainerHighest,
             )
-            .padding(horizontal = 14.dp, vertical = 19.dp),
+            // (A8, iOS v87-v89) Padding ngang 16 / doc 20.
+            .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
             Column {
-                // Hang tren: icon phong + nhiet do sat icon.
-                // Icon luon can giua nen tron 48dp; nhiet do co inset rieng 10dp.
+                // Hang tren: icon phong trai + nhiet do DAY PHAI (A8, iOS
+                // v89: mep phai so cach mep phai the = icon cach mep trai
+                // = 16dp doi xung).
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -229,7 +231,7 @@ private fun RoomCard(
                             fontFeatureSettings = "",
                         )
                         BoxWithConstraints(
-                            contentAlignment = Alignment.CenterStart,
+                            contentAlignment = Alignment.CenterEnd,
                             // Cung slot cao 48dp voi icon; spacer 25dp phia duoi
                             // tao cung khoang cach den tieu de cho ca icon va gia tri.
                             modifier = Modifier
@@ -240,7 +242,8 @@ private fun RoomCard(
                             val maxTextWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) {
                                 maxWidth.roundToPx()
                             }
-                            val temperatureFontSize = listOf(30, 28, 26, 24, 22, 20, 18, 16, 14, 12)
+                            // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
+                            val temperatureFontSize = listOf(32, 30, 28, 26, 24, 22, 20, 18, 16, 14, 12)
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,
@@ -274,7 +277,7 @@ private fun RoomCard(
                     }
                 }
                 // Khoang cach icon-ten phong 25dp (iOS: Spacer().frame(height: 25))
-                Spacer(Modifier.height(25.dp))
+                Spacer(Modifier.height(24.dp))
                 // (2026-11-17) Ten phong ghim fontScale = 1f nhu subtitle:
                 // iOS Font.custom 14pt cung, khong scale theo Dynamic Type
                 // (o fontScale 1,15 ten dai nhat 144,4dp > slot 140dp va
@@ -606,8 +609,9 @@ fun RoomSheet(
                         EnvTile(
                             icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
                             value = room.humidityPct?.let { "%.0f%%".format(it) } ?: "—",
-                            container = LocalHumeExtraColors.current.infoContainer,
-                            onContainer = LocalHumeExtraColors.current.onInfoContainer,
+                            // A16 (iOS v94): icon do am theo primary nhu nhiet do.
+                            container = cs.primaryContainer,
+                            onContainer = cs.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
                         )
                     }
