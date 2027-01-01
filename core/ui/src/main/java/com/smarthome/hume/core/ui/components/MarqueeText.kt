@@ -93,6 +93,21 @@ fun MarqueeText(
     }
     Box(
         modifier = modifier
+            // v111: fade mem 2 mep viewport thay cat cung.
+            .androidx.compose.ui.graphics.graphicsLayer { alpha = 0.99f }
+            .androidx.compose.ui.draw.drawWithContent {
+                drawContent()
+                val fade = 18.dp.toPx()
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        (fade / size.width).coerceAtMost(0.5f) to Color.Black,
+                        (1f - fade / size.width).coerceAtLeast(0.5f) to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
             .horizontalScroll(scrollState, enabled = false)
             .forwardBaseline(),
     ) {

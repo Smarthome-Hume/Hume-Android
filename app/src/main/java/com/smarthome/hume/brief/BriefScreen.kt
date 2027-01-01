@@ -817,7 +817,7 @@ private fun countUpDouble(target: Double, tabKey: Any): Double {
     var started by remember(tabKey, target) { mutableStateOf(false) }
     val p by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(900, easing = M3EMotion.emphasized), label = "countUp",
+        animationSpec = tween(M3EMotion.NumberRollMs, easing = M3EMotion.numberRoll), label = "countUp",
     )
     LaunchedEffect(tabKey, target) { started = true }
     return target * p
