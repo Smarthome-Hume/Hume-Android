@@ -168,6 +168,7 @@ private fun RoomCard(
     var lastLightTapMs by remember { mutableLongStateOf(0L) }
     Box(
         modifier = modifier
+            .fillMaxHeight()
             .pressMorphCard(
                 pressedScale = 0.95f,
                 corner = M3ETokens.Corner.Card,
@@ -397,7 +398,7 @@ private fun RoomCard(
                             softWrap = false,
                             maxLines = 1,
                             constraints = Constraints(maxWidth = maxWpx),
-                        ).hasVisualOverflow) M3ETokens.Text.Caption.fontSize else M3ETokens.Text.BodySmall.fontSize
+                        ).hasVisualOverflow) (12f * s).coerceAtLeast(9f).sp else M3ETokens.Text.BodySmall.fontSize
                         val sizedSubStyle = subStyle.copy(fontSize = subFontSize)
                         if (room.roomPowerW > 0) {
                             Row(
