@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -901,7 +903,7 @@ fun PageTitleOptions(
     }
     Box(
         modifier
-            .androidx.compose.ui.layout.onGloballyPositioned { coords ->
+            .onGloballyPositioned { coords ->
                 val pos = coords.positionInRoot()
                 titleAnchor = androidx.compose.ui.geometry.Rect(
                     pos.x, pos.y,
