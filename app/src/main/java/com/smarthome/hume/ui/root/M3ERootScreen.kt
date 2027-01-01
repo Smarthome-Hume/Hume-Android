@@ -682,7 +682,7 @@ private fun M3ENavBar(
                 // = 14dp, lon hon khe canh = 10dp (Row ngang). Giam de
                 // khe tren/duoi = 6 + 4 = 10dp = khe canh. Chieu cao
                 // navbar 86 -> 78dp. Padding ngang giu 10dp.
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             navItems.forEachIndexed { i, item ->
                 val isSel = i == selected
@@ -753,7 +753,7 @@ private fun M3ENavBar(
                         )
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                         ) {
                             MsIcon(
                                 item.icon, item.tab.label,
@@ -762,7 +762,7 @@ private fun M3ENavBar(
                                 filled = isSel,
                                 modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 item.tab.label,
                                 // (Q1a) Label 11sp: noi ve Text.ChipText 11/13,4 —
