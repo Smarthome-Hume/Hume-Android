@@ -68,6 +68,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.ha.HistoryFetcher
 import com.smarthome.hume.core.ha.HomeAssistantRepository
@@ -680,7 +681,7 @@ private fun M3ENavBar(
                 // = 14dp, lon hon khe canh = 10dp (Row ngang). Giam de
                 // khe tren/duoi = 6 + 4 = 10dp = khe canh. Chieu cao
                 // navbar 86 -> 78dp. Padding ngang giu 10dp.
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             navItems.forEachIndexed { i, item ->
                 val isSel = i == selected
@@ -723,7 +724,7 @@ private fun M3ENavBar(
                                 onTap = { onSelect(i) },
                             )
                         }
-                        .padding(vertical = M3ETokens.Spacing.Xs),
+                        .padding(vertical = 2.dp),
                 ) {
                     // Nen active bao ca icon lan chu (dang ban dau: highlight full-item).
                     // Icon luon hien; active -> fill dac.
@@ -751,7 +752,7 @@ private fun M3ENavBar(
                         )
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                         ) {
                             MsIcon(
                                 item.icon, item.tab.label,
@@ -760,15 +761,19 @@ private fun M3ENavBar(
                                 filled = isSel,
                                 modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.height(M3ETokens.Spacing.Xs))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 item.tab.label,
                                 // (Q1a) Label 11sp: noi ve Text.ChipText 11/13,4 —
                                 // LH 13 -> 13,4sp (+0,4sp, theo 1,219x).
+                                // 16:07 user: chu navbar be hon (11->10sp),
+                                // "Nang luong" khong tran pill nua.
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = M3ETokens.Text.ChipText.fontSize,
-                                    lineHeight = M3ETokens.Text.ChipText.lineHeight,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
                                 ),
+                                maxLines = 1,
+                                softWrap = false,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isSel) cs.onSurface
                                 else cs.onSurfaceVariant,

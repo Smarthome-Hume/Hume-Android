@@ -607,7 +607,7 @@ object M3ETokens {
         val ActiveCorner: Dp = 20.dp
 
         /** Icon tab khi chon 27dp (khi khong chon 24dp = [Icon.Standard]). */
-        val IconSelected: Dp = 27.dp
+        val IconSelected: Dp = 24.dp // 16:07 user: pill navbar thap hon
     }
 
     // ---------- Mau trang thai / bieu do / camera — audit A-13, A-30, B-5 ----------
