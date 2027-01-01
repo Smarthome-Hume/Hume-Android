@@ -1,5 +1,7 @@
 package com.smarthome.hume.brief
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,7 +88,7 @@ fun BriefScreen(
     Column(
         modifier
             .fillMaxSize()
-            .background(cs.surface),
+            .background(LocalHumeExtraColors.current.pageBackground),
     ) {
         // ---- header ----
         Row(
@@ -137,10 +139,11 @@ fun BriefScreen(
         // the dau cach tab 14dp, nam ngay mep trong suot cua fade.
         // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
         val fadeH = tabBarH + 14.dp
-        val fadeStops = remember(cs.surface) {
+        val pageBg = LocalHumeExtraColors.current.pageBackground
+        val fadeStops = remember(pageBg) {
             List(10) { i ->
                 val t = i / 9f
-                t to cs.surface.copy(alpha = cos(t * PI / 2).toFloat())
+                t to pageBg.copy(alpha = cos(t * PI / 2).toFloat())
             }
         }
         Box(

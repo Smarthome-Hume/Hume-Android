@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.home
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -176,7 +178,7 @@ fun HomeScreen(
                 lastData?.let { M3ESnackbar(it) }
             }
         },
-        containerColor = cs.surface,
+        containerColor = LocalHumeExtraColors.current.pageBackground,
         modifier = modifier.fillMaxSize(),
     ) { padding ->
         val pullState = rememberPullToRefreshState()
@@ -315,7 +317,7 @@ fun HomeScreen(
                 // dung; header KHONG nen dac, chi cac phan tu header che
                 // noi dung ben duoi qua lop fade.
                 M3EHeaderFade(
-                    color = cs.surface,
+                    color = LocalHumeExtraColors.current.pageBackground,
                     height = headerHeight,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )

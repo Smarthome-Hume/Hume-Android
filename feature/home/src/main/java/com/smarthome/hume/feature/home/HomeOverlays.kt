@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.home
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +76,7 @@ fun LightsSheet(
                     .fillMaxWidth()
                     .height(cardH)
                     .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                    .background(cs.surfaceContainer),
+                    .background(LocalHumeExtraColors.current.pageBackground),
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Box(

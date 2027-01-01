@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.auth
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -102,7 +104,7 @@ fun LoginScreen(
     val focus = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
 
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier = modifier.fillMaxSize(), color = LocalHumeExtraColors.current.pageBackground) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier

@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.energy
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -150,7 +152,7 @@ fun EnergyScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(LocalHumeExtraColors.current.pageBackground),
         contentPadding = PaddingValues(
             // (N-06) Chua dung chieu cao pill title co dinh 76dp nhu iOS
             // (M3EEnergyView.swift: padding top 76 = top 12 + pill ~50
@@ -194,7 +196,7 @@ fun EnergyScreen(
         // M3EEnergyView.swift:203 + header co dinh): chi pill title co
         // dinh, noi dung cuon ben duoi tan dan qua lop fade.
         M3EHeaderFade(
-            color = MaterialTheme.colorScheme.surface,
+            color = LocalHumeExtraColors.current.pageBackground,
             height = statusBarTop + 76.dp,
             modifier = Modifier.align(Alignment.TopStart),
         )

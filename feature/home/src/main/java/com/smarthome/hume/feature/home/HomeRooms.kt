@@ -576,7 +576,7 @@ fun RoomSheet(
                     .fillMaxWidth()
                     .heightIn(max = maxCardH)
                     .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                    .background(cs.surfaceContainer),
+                    .background(LocalHumeExtraColors.current.pageBackground),
             ) {
                 LazyColumn(
                     state = listState,
@@ -654,7 +654,7 @@ fun RoomSheet(
                 // (N-07) Fade gradient kieu Zalo o dai top
                 // (M3EHeaderFade, iOS HomeRooms.swift:376-377).
                 M3EHeaderFade(
-                    color = cs.surfaceContainer,
+                    color = LocalHumeExtraColors.current.pageBackground,
                     height = 93.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )

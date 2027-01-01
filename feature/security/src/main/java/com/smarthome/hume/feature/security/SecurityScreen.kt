@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.security
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -215,7 +217,7 @@ fun SecurityScreen(
         // M3ESecurityView.swift:69 + header co dinh): chi pill title co
         // dinh, noi dung cuon ben duoi tan dan qua lop fade.
         M3EHeaderFade(
-            color = cs.surface,
+            color = LocalHumeExtraColors.current.pageBackground,
             height = statusBarTop + 66.dp,
             modifier = Modifier.align(Alignment.TopStart),
         )

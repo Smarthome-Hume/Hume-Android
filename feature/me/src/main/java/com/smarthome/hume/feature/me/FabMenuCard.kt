@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.me
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -114,7 +116,7 @@ private fun FabMenuConfigSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = M3ETokens.Corner.SheetTop, topEnd = M3ETokens.Corner.SheetTop),
-        containerColor = cs.surfaceContainerHigh,
+        containerColor = LocalHumeExtraColors.current.pageBackground,
     ) {
         Column(
             Modifier

@@ -329,12 +329,13 @@ object PowerwallLiveData {
         // surface2/card/card2 = surfaceContainerHighest/High, chip =
         // surfaceContainerLow. scene-bg/floor/wall dark giu hardcode
         // #191c18/#2A2721/#33302A Y HET iOS (cung hardcode o iOS).)
-        val sceneBg = if (dark) "#191c18" else hex(colors.surfaceContainerHighest)
+        // iOS v103: bg/scene-bg = pageBackground (den/trang thuan).
+        val sceneBg = hex(extra.pageBackground)
         val sceneFloor = if (dark) "#2A2721" else hexDarkened(colors.surfaceContainerHighest, 0.18)
         val sceneWall = if (dark) "#33302A" else hexDarkened(colors.surfaceContainerHighest, 0.08)
         return mapOf(
             // Lop nen (dung ngoai .espui: khung canh, sel-tag, nut reset).
-            "bg" to hex(colors.surface),
+            "bg" to hex(extra.pageBackground),
             "surface" to hex(colors.surfaceContainerHighest),
             "surface2" to hex(colors.surfaceContainerHigh),
             "ink" to hex(colors.onSurface),

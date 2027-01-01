@@ -1,5 +1,7 @@
 package com.smarthome.hume.ui.root
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
@@ -226,7 +228,7 @@ fun M3ERootScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(LocalHumeExtraColors.current.pageBackground),
         ) {
             // Text() khong truyen color mac dinh lay LocalContentColor (den) vi
             // content khong nam trong Surface; cung cap onSurface (dark-aware)
@@ -356,7 +358,7 @@ fun M3ERootScreen(
             // Tren content 4 tab, duoi navbar/overlay.
             val fadeTop = WindowInsets.statusBars.asPaddingValues()
                 .calculateTopPadding() + 6.dp
-            val scrim = MaterialTheme.colorScheme.surface
+            val scrim = LocalHumeExtraColors.current.pageBackground
             Box(
                 Modifier
                     .align(Alignment.TopCenter)

@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.home
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -345,7 +347,7 @@ fun RoomMgmtConfirmSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = M3ETokens.Corner.SheetTop, topEnd = M3ETokens.Corner.SheetTop),
-        containerColor = cs.surfaceContainerHighest,
+        containerColor = LocalHumeExtraColors.current.pageBackground,
     ) {
         Column(
             modifier = Modifier
@@ -1137,7 +1139,7 @@ private fun SensorPickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(LocalHumeExtraColors.current.pageBackground)
         ) {
             EntityPickerScreen(
                 title = title,

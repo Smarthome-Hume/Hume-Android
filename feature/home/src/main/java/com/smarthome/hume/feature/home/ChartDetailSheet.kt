@@ -114,7 +114,7 @@ fun ChartDetailSheet(
                     .fillMaxWidth()
                     .height(cardH)
                     .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                    .background(cs.surfaceContainer),
+                    .background(LocalHumeExtraColors.current.pageBackground),
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Box(

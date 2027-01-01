@@ -135,7 +135,7 @@ fun PowerwallPackSheet(
                     .fillMaxWidth()
                     .height(cardH)
                     .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                    .background(cs.surfaceContainer),
+                    .background(LocalHumeExtraColors.current.pageBackground),
             ) {
             Column(
                 modifier = Modifier
@@ -160,7 +160,7 @@ fun PowerwallPackSheet(
                 Spacer(Modifier.height(24.dp))
             }
             M3EHeaderFade(
-                color = cs.surfaceContainer,
+                color = LocalHumeExtraColors.current.pageBackground,
                 // (18/11) Fade 81dp = top inset: phu kin grab + header
                 // (25+44=69dp) + 12dp khe — nhu RoomSheet (fade 93dp =
                 // 25+56+12 cua no). 93dp o Pack thua 12dp, noi dung

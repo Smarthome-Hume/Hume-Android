@@ -54,6 +54,12 @@ data class HumeExtraColors(
     val surfaceHighest: Color,
     /** --surfaceLowest cua demo: navbar — #F4F2EF light / #28211B dark. */
     val surfaceLowest: Color,
+    /**
+     * Nen trang den/trang THUAN, khong nhuom seed (iOS v103
+     * Color.pageBackground, luat user: nen chi den/trang). Dung cho nen
+     * trang, nen sheet, header fade, Powerwall. Fill the giu nguyen.
+     */
+    val pageBackground: Color,
 )
 
 // (fix 3) Khi dung mau custom (customSeedColor != null), scheme sinh tu mau
@@ -85,6 +91,7 @@ private fun extraColors(
         surfaceHigh = if (useSchemeSurfaces) scheme.surfaceContainerHigh else t("surfaceHigh"),
         surfaceHighest = if (useSchemeSurfaces) scheme.surfaceContainerHighest else t("surfaceHighest"),
         surfaceLowest = if (useSchemeSurfaces) scheme.surfaceContainerLowest else t("surfaceLowest"),
+        pageBackground = if (dark) Color.Black else Color.White,
     )
 }
 
@@ -99,6 +106,7 @@ public val LocalHumeExtraColors = staticCompositionLocalOf {
         surfaceLow = Color.Unspecified, surfaceHigh = Color.Unspecified,
         surfaceHighest = Color.Unspecified,
         surfaceLowest = Color.Unspecified,
+        pageBackground = Color.Unspecified,
     )
 }
 

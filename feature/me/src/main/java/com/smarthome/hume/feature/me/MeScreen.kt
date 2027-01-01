@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.me
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -334,7 +336,7 @@ fun MeScreen(
         // M3EMeView.swift:252 + header co dinh): chi pill title co dinh,
         // noi dung cuon ben duoi tan dan qua lop fade.
         M3EHeaderFade(
-            color = MaterialTheme.colorScheme.surface,
+            color = LocalHumeExtraColors.current.pageBackground,
             height = statusBarTop + 66.dp,
             modifier = Modifier.align(Alignment.TopStart),
         )
@@ -551,7 +553,7 @@ private fun FontPickerSheet(
         // (Q3 chot 18/11) Bo tren tuong minh 44dp = Corner.SheetTop
         // (truoc day dung shape mac dinh M3, cung 44dp qua theme).
         shape = RoundedCornerShape(topStart = M3ETokens.Corner.SheetTop, topEnd = M3ETokens.Corner.SheetTop),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        containerColor = LocalHumeExtraColors.current.pageBackground,
     ) {
         Column(
             Modifier

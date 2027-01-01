@@ -144,7 +144,7 @@ fun PowerwallScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(cs.surface),
+            .background(LocalHumeExtraColors.current.pageBackground),
     ) {
         // Webview full man ben duoi.
         AndroidView(
@@ -160,7 +160,7 @@ fun PowerwallScreen(
                     // Chi doi nen native — mau HTML ben trong van la mac
                     // dinh cua bundle cho toi khi theme JS chay xong, nen
                     // WebView van giu alpha 0 toi luc do (xem pageReady).
-                    setBackgroundColor(cs.surface.toArgb())
+                    setBackgroundColor(extra.pageBackground.toArgb())
                     addJavascriptInterface(bridge, "HumeAndroid")
                     // (a) Chan doan vung 3D trong tren may that: truoc day
                     // khong co WebChromeClient nen console JS + loi load
@@ -230,7 +230,7 @@ fun PowerwallScreen(
                 // (ViewModel da sample 2s + distinct — nhu iOS updateUIView;
                 // payloadJson da duoc seed tu cache luc mo trang nen thuong
                 // co ngay truoc khi WebView load xong).
-                webView.setBackgroundColor(cs.surface.toArgb())
+                webView.setBackgroundColor(extra.pageBackground.toArgb())
                 bridge.pushTheme(themeJson)
                 bridge.pushData(payloadJson)
             },
@@ -247,7 +247,7 @@ fun PowerwallScreen(
         // title: dac 0.95 o tren, gradient 72dp mo dan xuong trong suot;
         // title nam TREN fade, luon ro net. Khong chan cham.
         M3EHeaderFade(
-            color = cs.surface,
+            color = LocalHumeExtraColors.current.pageBackground,
             height = fadeHeight,
             modifier = Modifier.align(Alignment.TopStart),
         )

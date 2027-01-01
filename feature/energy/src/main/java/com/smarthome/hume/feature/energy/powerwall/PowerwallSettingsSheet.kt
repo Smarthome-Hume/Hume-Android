@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.energy.powerwall
 
+import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,7 +82,7 @@ fun PowerwallSettingsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = M3ETokens.Corner.SheetTop, topEnd = M3ETokens.Corner.SheetTop),
-        containerColor = cs.surfaceContainer,
+        containerColor = LocalHumeExtraColors.current.pageBackground,
         dragHandle = null,
     ) {
         Box(Modifier.fillMaxWidth()) {
@@ -129,7 +131,7 @@ fun PowerwallSettingsSheet(
                 }
             }
             M3EHeaderFade(
-                color = cs.surfaceContainer,
+                color = LocalHumeExtraColors.current.pageBackground,
                 height = 81.dp,
                 modifier = Modifier.align(Alignment.TopStart),
             )
