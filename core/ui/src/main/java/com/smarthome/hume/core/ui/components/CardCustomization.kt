@@ -321,8 +321,16 @@ private fun CardCustomIcon(
     tint: androidx.compose.ui.graphics.Color,
 ) {
     when (iconKey) {
-        "bed", "child", "sparkles", "sofa", "bath", "kitchen", "hallway", "archive" ->
+        "bed", "child", "sparkles", "sofa", "bath", "kitchen", "hallway",
+        "archive", "home", "washer" ->
             MsIcon(M3EIcons.room(iconKey), iconKey, modifier = modifier, tint = tint)
+        // Cam bien: cung map SensorCard dung, truoc day roi qua
+        // DeviceIcon -> fallback Power (tia set) cho moi key cam bien.
+        "door" -> MsIcon(M3EIcons.Door, iconKey, modifier = modifier, tint = tint)
+        "motion" -> MsIcon(M3EIcons.Motion, iconKey, modifier = modifier, tint = tint)
+        "presence" -> MsIcon(M3EIcons.Presence, iconKey, modifier = modifier, tint = tint)
+        "smoke" -> MsIcon(M3EIcons.Smoke, iconKey, modifier = modifier, tint = tint)
+        "leak" -> MsIcon(M3EIcons.Leak, iconKey, modifier = modifier, tint = tint)
         else -> DeviceIcon(iconKey, iconKey, modifier = modifier, tint = tint)
     }
 }
@@ -529,6 +537,11 @@ fun CardEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 label = "Entity ID",
                 placeholder = "vd sensor.phong_khach",
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
             )
             if (!isValidEntityId(value)) {
                 Spacer(Modifier.height(6.dp))
@@ -606,16 +619,16 @@ fun CardEditSheet(
         }
 
         if (onChangeTemplate != null) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
             M3EButton(
                 text = "Đổi mẫu thẻ",
                 onClick = onChangeTemplate,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
                 variant = M3EButtonVariant.Secondary,
             )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
         M3EButton(
             text = "Lưu",
             onClick = {
@@ -626,7 +639,7 @@ fun CardEditSheet(
                 )
                 onDismiss()
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             enabled = entitiesValid,
         )
 
@@ -646,13 +659,13 @@ fun CardEditSheet(
                     M3EButton(
                         text = "Hủy",
                         onClick = { confirmingDelete = false },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(48.dp),
                         variant = M3EButtonVariant.Secondary,
                     )
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(M3ETokens.Height.ButtonLarge)
+                            .height(48.dp)
                             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                             .background(cs.error)
                             .clickable {
@@ -676,12 +689,12 @@ fun CardEditSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (onRestore != null) {
                         M3EButton(
-                            text = "Khôi phục mặc định",
+                            text = "Khôi phục",
                             onClick = {
                                 onRestore()
                                 onDismiss()
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).height(48.dp),
                             variant = M3EButtonVariant.Secondary,
                         )
                     }
@@ -689,7 +702,8 @@ fun CardEditSheet(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(M3ETokens.Height.ButtonLarge)
+                                .height(48.dp)
+                                .padding(horizontal = 4.dp)
                                 .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                                 .background(cs.errorContainer)
                                 .clickable { confirmingDelete = true },

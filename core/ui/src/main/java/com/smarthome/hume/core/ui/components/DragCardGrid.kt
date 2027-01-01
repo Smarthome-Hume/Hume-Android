@@ -25,6 +25,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
 
 /**
@@ -173,6 +179,52 @@ fun <T> DragCardGrid(
         ((gridWidthPx + spacingPx) / (minCardPx + spacingPx)).toInt().coerceAtLeast(1)
     } else 4).coerceAtMost(maxDensityCap)
 
+    // Tu cuon trang khi keo cham mep tren/duoi man hinh: dispatch
+    // nested scroll len scrollable cha (LazyColumn/verticalScroll).
+    // Tam dich bu troi goc luoi san co nen the dap dung hang sau cuon.
+    val nestedDispatcher = remember { NestedScrollDispatcher() }
+    val nestedConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = Offset.Zero
+        }
+    }
+    val screenHeightPx = with(density) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
+    LaunchedEffect(dragKey) {
+        if (dragKey == null) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            if (!dragMovedFar) continue
+            val centerRootY = gridOrigin.y + dragStartCenter.y +
+                dragOffset.y + (dragGridOriginStart.y - gridOrigin.y)
+            val edgePx = with(density) { 80.dp.toPx() }
+            val maxSpeedPx = with(density) { 640.dp.toPx() }
+            val speed = when {
+                centerRootY > screenHeightPx - edgePx ->
+                    maxSpeedPx * ((centerRootY - (screenHeightPx - edgePx)) / edgePx)
+                        .coerceIn(0f, 1f)
+                centerRootY < edgePx ->
+                    -maxSpeedPx * ((edgePx - centerRootY) / edgePx)
+                        .coerceIn(0f, 1f)
+                else -> 0f
+            }
+            if (speed != 0f) {
+                // Duong = cuon xuong lo noi dung duoi (delta am).
+                nestedDispatcher.dispatchPreScroll(
+                    Offset(0f, -speed * dt),
+                    NestedScrollSource.UserInput,
+                )
+            }
+        }
+    }
+
     fun persist() {
         prefs.edit().putString(
             "rows", rows.joinToString(";") { it.joinToString(",") },
@@ -181,6 +233,7 @@ fun <T> DragCardGrid(
 
     Column(
         modifier
+            .nestedScroll(nestedConnection, nestedDispatcher)
             .onGloballyPositioned {
                 gridOrigin = it.positionInRoot()
                 gridWidthPx = it.size.width.toFloat()
@@ -324,18 +377,38 @@ fun <T> DragCardGrid(
                         var targetRow = rowBands.indexOfFirst { band ->
                             band != null && center.y in band.first..band.second
                         }
+                        // Keo qua day/dau luoi: tao hang moi thay vi
+                        // ep the vao hang cuoi/dau (user: keo xuong
+                        // duoi cung ket, khong them hang duoc).
+                        var newRowAtEnd = false
+                        var newRowAtStart = false
                         if (targetRow < 0) {
-                            targetRow = if (rowBands.isNotEmpty() &&
-                                center.y > (rowBands.last()?.second ?: 0f)
-                            ) rows.lastIndex else 0
+                            val lastBand = rowBands.lastOrNull { it != null }
+                            val firstBand = rowBands.firstOrNull { it != null }
+                            when {
+                                lastBand != null &&
+                                    center.y > lastBand.second + spacingPx / 2f -> {
+                                    targetRow = rows.lastIndex
+                                    newRowAtEnd = true
+                                }
+                                firstBand != null &&
+                                    center.y < firstBand.first - spacingPx / 2f -> {
+                                    targetRow = 0
+                                    newRowAtStart = true
+                                }
+                                else -> targetRow = if (lastBand != null &&
+                                    center.y > lastBand.second
+                                ) rows.lastIndex else 0
+                            }
                         }
                         val fromRow = rows.indexOfFirst { key in it }
                         if (fromRow < 0) return@detectDragGesturesAfterLongPress
                         if (targetRow == fromRow && rows[fromRow].size == 1) {
                             return@detectDragGesturesAfterLongPress
                         }
-                        val rowFull = targetRow != fromRow &&
-                            rows[targetRow].size >= maxDensity
+                        val rowFull = newRowAtEnd || newRowAtStart ||
+                            (targetRow != fromRow &&
+                                rows[targetRow].size >= maxDensity)
                         val newRows = rows.map { it.toMutableList() }
                             .toMutableList()
                         newRows[fromRow].remove(key)
@@ -354,8 +427,9 @@ fun <T> DragCardGrid(
                                     targetRow + 1
                                 } else targetRow
                             ]
-                            val below = band != null &&
-                                center.y > (band.first + band.second) / 2f
+                            val below = newRowAtEnd || (!newRowAtStart &&
+                                band != null &&
+                                center.y > (band.first + band.second) / 2f)
                             val insertRow = (targetRow + if (below) 1 else 0)
                                 .coerceIn(0, newRows.size)
                             // Chen lai dung cho cu = khong doi.
