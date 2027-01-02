@@ -2,9 +2,9 @@ package com.smarthome.hume.feature.me
 
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +45,8 @@ import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.M3ETextField
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
+import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.coroutines.launch
 
@@ -59,13 +61,14 @@ fun FabMenuCard(
 ) {
     val cs = MaterialTheme.colorScheme
     var showSheet by remember { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
 
     Box(
         modifier
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
             .background(cs.surfaceContainerHigh)
-            .clickable(interactionSource = interaction, indication = null) { showSheet = true }
+            // Press scale nhu moi the (ban cu clickable indication null,
+            // interaction tao ra nhung khong dung de scale).
+            .pressMorph(pressedScale = 0.97f) { showSheet = true }
             .padding(M3ETokens.Spacing.Xl),
     ) {
         Row(
@@ -147,10 +150,7 @@ private fun FabMenuConfigSheet(
                     .height(52.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(cs.primary)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
+                    .pressMorph(pressedScale = 0.97f) {
                         scope.launch {
                             sheetState.hide()
                             onDismiss()
@@ -230,11 +230,7 @@ private fun FabFunctionConfigRow(
                     .height(48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (dirty) cs.primary else cs.surfaceContainerHigh)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = ::doSave,
-                    ),
+                    .pressMorph(pressedScale = 0.92f, onClick = ::doSave),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -258,6 +254,11 @@ private fun StateDropdown(
     val options = listOf("on", "off", "toggle")
     val labels = mapOf("on" to "Bật", "off" to "Tắt", "toggle" to "Đảo trạng thái")
     var expanded by remember { mutableStateOf(false) }
+    val chev = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "fabDropdownChev",
+    )
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -276,7 +277,7 @@ private fun StateDropdown(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
-                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                        .graphicsLayer { rotationZ = chev.value },
                 )
             },
             modifier = Modifier

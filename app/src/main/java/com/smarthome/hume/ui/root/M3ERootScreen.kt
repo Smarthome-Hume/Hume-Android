@@ -86,6 +86,7 @@ import com.smarthome.hume.core.ha.HomeAssistantRepository
 import com.smarthome.hume.core.model.HumeConfig
 import com.smarthome.hume.core.model.HumeTab
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.LocalTabActive
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.components.rememberNeighborPress
 import com.smarthome.hume.core.ui.components.M3EIcons
@@ -390,11 +391,13 @@ fun M3ERootScreen(
                 // ro nhat. Tab da mo giu composition; tab an bo qua draw +
                 // chan touch/semantics, chi tab chon ve. Watched set theo tab
                 // dang mo (setActiveTab) nen du lieu tab an khong tick day du.
-                var visitedTabs by remember { mutableStateOf(setOf(selected)) }
-                val visitedNow = visitedTabs + selected
-                androidx.compose.runtime.LaunchedEffect(selected) {
-                    visitedTabs = visitedNow
-                }
+                // Ref thuong, khong state+LaunchedEffect: selected doi da
+                // recompose root roi, set state trong effect lai kich
+                // them 1 lan recompose toan root (ca 4 tab keep-alive +
+                // navbar) ngay sau frame chuyen tab.
+                val visitedTabs = remember { mutableSetOf(selected) }
+                visitedTabs += selected
+                val visitedNow = visitedTabs.toSet()
                 navItems.forEachIndexed { tabIndex, navItem ->
                     val isActiveTab = tabIndex == selected
                     // Security ngoai le: giu song la MJPEG/snapshot camera
@@ -405,6 +408,18 @@ fun M3ERootScreen(
                         return@forEachIndexed
                     }
                     key(navItem.tab) {
+                    // Cap tin hieu tab-active cho component co tick lien
+                    // tuc tu gate (LocalTabActive, core/ui): tab an chi
+                    // skip draw thi animation/coroutine ben trong van
+                    // tick moi frame. Overlay phu kin (Brief/Powerwall/
+                    // avatar/camera popup) cung coi nhu an. Doi gia tri
+                    // chi invalidate noi doc local, khong recompose ca tab.
+                    CompositionLocalProvider(
+                        LocalTabActive provides (
+                            isActiveTab && !powerwallShown &&
+                                !briefOpen && !overlayOpen
+                            ),
+                    ) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -458,6 +473,7 @@ fun M3ERootScreen(
                         )
                     }
                     }
+                    } // CompositionLocalProvider(LocalTabActive)
                     }
                 }
             }
@@ -773,7 +789,10 @@ private fun M3ENavBar(
         val navWeights = navItems.mapIndexed { i, _ ->
             animateFloatAsState(
                 targetValue = np.weightFor(i),
-                animationSpec = tween(500, easing = M3EMotion.spring),
+                // Snappy vat ly thay tween 500 spring-easing: tha tay
+                // giua chung tween restart du 500ms -> navbar giu dang
+                // gian dai sau khi da chuyen tab; spring giu van toc.
+                animationSpec = M3EMotion.snappy(),
                 label = "navW$i",
             )
         }
@@ -813,7 +832,7 @@ private fun M3ENavBar(
                 val pillOn = isSel || pressed
                 val pillScale = animateFloatAsState(
                     targetValue = if (pillOn) 1f else 0.45f,
-                    animationSpec = tween(450, easing = M3EMotion.spring),
+                    animationSpec = M3EMotion.snappy(),
                     label = "navP$i",
                 )
                 val pillAlpha = animateFloatAsState(

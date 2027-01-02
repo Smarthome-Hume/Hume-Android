@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,11 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -473,7 +480,16 @@ private fun CardCustomSheetContainer(
     onDismiss: () -> Unit,
     /** Nut hanh dong phai header (Luu cua form sua, iOS toolbar). */
     headerAction: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
+    /**
+     * Che do danh sach luoi (thu vien mau): noi dung la LazyListScope
+     * de chi compose preview dang nhin thay. Ban cu Column+verticalScroll
+     * compose CA 5-9 preview (bieu do Canvas, the song) ngay frame dau
+     * sheet truot len — spike compose trung luc animation mo sheet.
+     * Form sua giu Column scroll (bringIntoView o nhap khi ban phim mo
+     * can scroll trong mot khoi lien, LazyColumn mot item khong lam duoc).
+     */
+    lazyContent: (LazyListScope.() -> Unit)? = null,
+    content: @Composable () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -487,15 +503,9 @@ private fun CardCustomSheetContainer(
         containerColor = LocalHumeExtraColors.current.pageBackground,
     ) {
         val isForm = headerAction != null
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 760.dp)
-                .verticalScroll(rememberScrollState())
-                // iOS form: content ngang 18, day 24; thu vien: pad 20.
-                .padding(horizontal = if (isForm) 18.dp else 20.dp)
-                .padding(bottom = if (isForm) 24.dp else 20.dp),
-        ) {
+
+        @Composable
+        fun SheetHeader() {
             // Header kieu iOS toolbar: Huy | title | Luu (form sua)
             // hoac title | X (thu vien). Khong chu thua.
             Row(
@@ -548,8 +558,40 @@ private fun CardCustomSheetContainer(
                     }
                 }
             }
-            Spacer(Modifier.height(if (isForm) 6.dp else 16.dp))
-            content()
+        }
+
+        if (lazyContent != null) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 760.dp),
+                // Thu vien: pad ngang 20, day 20 (nhu Column cu).
+                contentPadding = PaddingValues(
+                    start = 20.dp, end = 20.dp, bottom = 20.dp,
+                ),
+            ) {
+                item(key = "sheetHeader") {
+                    Column {
+                        SheetHeader()
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+                lazyContent()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 760.dp)
+                    .verticalScroll(rememberScrollState())
+                    // iOS form: content ngang 18, day 24; thu vien: pad 20.
+                    .padding(horizontal = if (isForm) 18.dp else 20.dp)
+                    .padding(bottom = if (isForm) 24.dp else 20.dp),
+            ) {
+                SheetHeader()
+                Spacer(Modifier.height(if (isForm) 6.dp else 16.dp))
+                content()
+            }
         }
     }
 }
@@ -681,7 +723,10 @@ fun CardEditSheet(
         if (shownIconKeys.isNotEmpty()) {
             Spacer(Modifier.height(12.dp)) // iOS VStack spacing 12
             CardCustomSectionCard(title = "Icon", iconGlyph = Ms.grid_view) {
-                shownIconKeys.chunked(6).forEachIndexed { rowIndex, rowKeys ->
+                // chunked cap phat list con moi recompose (go phim ten
+                // the recompose ca form) — remember theo danh sach icon.
+                val iconRows = remember(shownIconKeys) { shownIconKeys.chunked(6) }
+                iconRows.forEachIndexed { rowIndex, rowKeys ->
                     if (rowIndex > 0) Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -953,22 +998,40 @@ fun TemplateLibrarySheet(
     currentTemplateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val templates = CardTemplates.forKind(kind)
+    // forKind filter + normalizeId: remember thay vi chay lai moi
+    // recompose (normalizeId cu chay lai cho tung mau trong vong lap).
+    val templates = remember(kind) { CardTemplates.forKind(kind) }
+    val normalizedCurrent = remember(currentTemplateId) {
+        CardTemplates.normalizeId(currentTemplateId)
+    }
 
-    CardCustomSheetContainer(title = "Thư viện mẫu thẻ", onDismiss = onDismiss) {
-        if (templates.isEmpty()) {
-            Text(
-                "Chưa có mẫu cho chủng loại này.",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = M3ETokens.Text.Body.fontSize,
-                    lineHeight = M3ETokens.Text.Body.lineHeight,
-                ),
-                color = cs.onSurfaceVariant,
-            )
-        }
+    // Lazy: chi compose preview dang nhin thay (~2-3) thay vi ca 5-9
+    // mau ngay frame dau sheet truot len.
+    CardCustomSheetContainer(
+        title = "Thư viện mẫu thẻ",
+        onDismiss = onDismiss,
+        lazyContent = {
+            if (templates.isEmpty()) {
+                item(key = "emptyTemplates") {
+                    Text(
+                        "Chưa có mẫu cho chủng loại này.",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = M3ETokens.Text.Body.fontSize,
+                            lineHeight = M3ETokens.Text.Body.lineHeight,
+                        ),
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
 
-        templates.forEachIndexed { templateIndex, template ->
-            val isCurrent = template.id == CardTemplates.normalizeId(currentTemplateId)
+            itemsIndexed(
+                templates,
+                key = { _, template -> template.id },
+            ) { templateIndex, template ->
+            val isCurrent = template.id == normalizedCurrent
+            // Mot node goc duy nhat cho item (nhieu node goc trong lazy
+            // item se xep chong len nhau, Spacer mat tac dung).
+            Column {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1047,8 +1110,10 @@ fun TemplateLibrarySheet(
             if (templateIndex < templates.lastIndex) {
                 Spacer(Modifier.height(16.dp))
             }
-        }
-    }
+            }
+            }
+        },
+    )
 }
 
 // =====================================================================
@@ -1091,32 +1156,34 @@ private fun LineTemplateChart(
     val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
     Column(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            // Khong cap phat list diem moi lan draw: tinh toa do truc
+            // tiep tu values (draw chay lai moi lan cuon sheet/preview
+            // vao khung, bieu do ap dung thi moi tick du lieu).
             val step = if (values.size > 1) {
                 size.width / (values.size - 1)
             } else {
                 size.width
             }
-            val points = values.mapIndexed { i, v ->
-                Offset(i * step, size.height - size.height * (v / maxV))
-            }
-            for (i in 0 until points.lastIndex) {
+            fun pointY(v: Float): Float =
+                size.height - size.height * (v / maxV)
+            for (i in 0 until values.lastIndex) {
                 drawLine(
                     color = cs.primary,
-                    start = points[i],
-                    end = points[i + 1],
+                    start = Offset(i * step, pointY(values[i])),
+                    end = Offset((i + 1) * step, pointY(values[i + 1])),
                     strokeWidth = 3.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
             }
-            points.forEachIndexed { i, pt ->
+            values.forEachIndexed { i, v ->
                 drawCircle(
-                    color = if (i == points.lastIndex) {
+                    color = if (i == values.lastIndex) {
                         cs.primary
                     } else {
                         cs.primaryContainer
                     },
                     radius = 4.dp.toPx(),
-                    center = pt,
+                    center = Offset(i * step, pointY(v)),
                 )
             }
         }
@@ -1155,6 +1222,16 @@ private fun DonutTemplateChart(
             modifier = Modifier.size(120.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val density = LocalDensity.current
+            val trackStroke = remember(density) {
+                Stroke(width = with(density) { 16.dp.toPx() })
+            }
+            val valueStroke = remember(density) {
+                Stroke(
+                    width = with(density) { 16.dp.toPx() },
+                    cap = StrokeCap.Round,
+                )
+            }
             Canvas(Modifier.size(120.dp)) {
                 val stroke = 16.dp.toPx()
                 val inset = stroke / 2
@@ -1166,7 +1243,7 @@ private fun DonutTemplateChart(
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
-                    style = Stroke(width = stroke),
+                    style = trackStroke,
                 )
                 drawArc(
                     color = cs.primary,
@@ -1175,7 +1252,7 @@ private fun DonutTemplateChart(
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    style = valueStroke,
                 )
             }
             Text(
@@ -1227,6 +1304,13 @@ private fun GaugeTemplateChart(
             modifier = Modifier.size(width = 180.dp, height = 120.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val density = LocalDensity.current
+            val gaugeStroke = remember(density) {
+                Stroke(
+                    width = with(density) { 16.dp.toPx() },
+                    cap = StrokeCap.Round,
+                )
+            }
             Canvas(Modifier.size(width = 180.dp, height = 120.dp)) {
                 val stroke = 16.dp.toPx()
                 val dia = size.height - stroke
@@ -1239,7 +1323,7 @@ private fun GaugeTemplateChart(
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    style = gaugeStroke,
                 )
                 drawArc(
                     color = cs.primary,
@@ -1248,7 +1332,7 @@ private fun GaugeTemplateChart(
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    style = gaugeStroke,
                 )
             }
             Column(
@@ -1381,6 +1465,9 @@ private fun AreaTemplateChart(
 ) {
     val cs = MaterialTheme.colorScheme
     val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
+    // Path dung lai (reset moi draw) thay vi cap phat Path + list diem
+    // moi lan draw.
+    val areaPath = remember { Path() }
     Column(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {
             val step = if (values.size > 1) {
@@ -1388,21 +1475,21 @@ private fun AreaTemplateChart(
             } else {
                 size.width
             }
-            val points = values.mapIndexed { i, v ->
-                Offset(i * step, size.height - size.height * (v / maxV))
+            fun pointY(v: Float): Float =
+                size.height - size.height * (v / maxV)
+            areaPath.reset()
+            areaPath.moveTo(0f, size.height)
+            values.forEachIndexed { i, v ->
+                areaPath.lineTo(i * step, pointY(v))
             }
-            val area = Path().apply {
-                moveTo(0f, size.height)
-                points.forEach { lineTo(it.x, it.y) }
-                lineTo(size.width, size.height)
-                close()
-            }
-            drawPath(area, cs.primary.copy(alpha = 0.24f))
-            for (i in 0 until points.lastIndex) {
+            areaPath.lineTo(size.width, size.height)
+            areaPath.close()
+            drawPath(areaPath, cs.primary.copy(alpha = 0.24f))
+            for (i in 0 until values.lastIndex) {
                 drawLine(
                     color = cs.primary,
-                    start = points[i],
-                    end = points[i + 1],
+                    start = Offset(i * step, pointY(values[i])),
+                    end = Offset((i + 1) * step, pointY(values[i + 1])),
                     strokeWidth = 3.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
@@ -1441,21 +1528,25 @@ private fun RankingTemplateChart(
                     modifier = Modifier.width(34.dp),
                     maxLines = 1,
                 )
+                // Thanh ve bang drawBehind: ban cu Box long
+                // fillMaxWidth(frac) relayout moi lan du lieu doi.
+                val trackColor = cs.primaryContainer
+                val fillColor = cs.primary
+                val frac = (values[i] / maxV).coerceIn(0f, 1f)
                 Box(
                     Modifier
                         .weight(1f)
                         .height(14.dp)
-                        .clip(CircleShape)
-                        .background(cs.primaryContainer),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((values[i] / maxV).coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(cs.primary),
-                    )
-                }
+                        .drawBehind {
+                            val radius = CornerRadius(size.height / 2f)
+                            drawRoundRect(color = trackColor, cornerRadius = radius)
+                            drawRoundRect(
+                                color = fillColor,
+                                size = Size(size.width * frac, size.height),
+                                cornerRadius = radius,
+                            )
+                        },
+                )
                 Text(
                     "%.1f".format(values[i]),
                     style = MaterialTheme.typography.labelMedium,
@@ -1498,20 +1589,22 @@ private fun TargetTemplateChart(
                 color = cs.primary,
             )
         }
+        val trackColor = cs.primaryContainer
+        val fillColor = cs.primary
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(22.dp)
-                .clip(CircleShape)
-                .background(cs.primaryContainer),
+                .drawBehind {
+                    val radius = CornerRadius(size.height / 2f)
+                    drawRoundRect(color = trackColor, cornerRadius = radius)
+                    drawRoundRect(
+                        color = fillColor,
+                        size = Size(size.width * frac, size.height),
+                        cornerRadius = radius,
+                    )
+                },
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(frac)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(cs.primary),
-            )
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)

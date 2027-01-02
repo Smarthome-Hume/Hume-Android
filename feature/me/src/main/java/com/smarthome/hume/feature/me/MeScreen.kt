@@ -9,6 +9,10 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -1109,6 +1113,12 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
     }
 
     var customOpen by remember { mutableStateOf(false) }
+    // Chevron xoay smooth trong layer (ban cu nhay thang 0<->180).
+    val customChev = animateFloatAsState(
+        targetValue = if (customOpen) 180f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "customChev",
+    )
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp), // iOS VStack spacing 8
@@ -1116,10 +1126,7 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
         // Header gap/mo iOS: nhan + preview 24 bo10 + HEX + chevron 20 xoay 180.
         Row(
             Modifier.fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { customOpen = !customOpen },
+                .pressMorph(pressedScale = 0.98f) { customOpen = !customOpen },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1148,10 +1155,16 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
                     .size(20.dp)
-                    .graphicsLayer { rotationZ = if (customOpen) 180f else 0f },
+                    .graphicsLayer { rotationZ = customChev.value },
             )
         }
-        androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = customOpen,
+            enter = fadeIn(M3EMotion.smooth()) +
+                expandVertically(animationSpec = M3EMotion.smooth()),
+            exit = fadeOut(M3EMotion.smooth()) +
+                shrinkVertically(animationSpec = M3EMotion.smooth()),
+        ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Dai mau spectrum: hue slider cao 24 bo14 (iOS MeHueSlider).
         Box(Modifier.fillMaxWidth().height(24.dp)) {
@@ -1421,19 +1434,21 @@ private fun SeedDot(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // State (khong delegate): doc trong graphicsLayer tung dot/check.
+    // Snappy vat ly: cham/chon lien tuc dao chieu giu van toc, tween
+    // 300 restart du thoi gian moi lan.
     val scale = animateFloatAsState(
         if (pressed) 0.86f else 1f,
-        tween(300, easing = M3EMotion.spring),
+        M3EMotion.snappy(),
         label = "seedScale",
     )
     val checkAlpha = animateFloatAsState(
         if (selected) 1f else 0f,
-        tween(300, easing = M3EMotion.spring),
+        M3EMotion.snappy(),
         label = "seedCheckAlpha",
     )
     val checkScale = animateFloatAsState(
         if (selected) 1f else 0.5f,
-        tween(300, easing = M3EMotion.spring),
+        M3EMotion.snappy(),
         label = "seedCheckScale",
     )
     // ring ::after: inset -7px => khung ngoai 72dp, border 2px mau seed
@@ -1492,7 +1507,7 @@ private fun RoomManagementCard(onOpen: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(cs.surfaceContainerHighest)
-            .clickable(onClick = onOpen)
+            .pressMorph(pressedScale = 0.97f, onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

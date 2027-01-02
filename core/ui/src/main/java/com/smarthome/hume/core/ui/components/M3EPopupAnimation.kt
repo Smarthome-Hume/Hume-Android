@@ -18,10 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,12 +29,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.pow
+import kotlinx.coroutines.delay
 
 /**
  * Port tu iOS: InsightPopup.swift (chi phan animation).
@@ -115,11 +114,29 @@ object M3EPopupAnimation {
  * Overlay popup fullscreen tai dung.
  *
  * - Scrim: [MaterialTheme.colorScheme.scrim] voi [scrimAlpha] (mac dinh 0.45
- *   nhu iOS), tap de dong (khong ripple) khi co [onDismissRequest].
- * - Content: phong ra tu [sourceRectDp] (vi tri nut bam) — port iOS 58a3542,
- *   khong dung scaleEffect. Null → phong tu diem giua man hinh.
+ *   nhu iOS), fade rieng 300ms, tap de dong (khong ripple) khi co
+ *   [onDismissRequest].
+ * - Content: phong ra tu [sourceRectDp] (vi tri nut bam) — port iOS 58a3542.
+ *   Null → phong tu diem giua man hinh.
  *
- * @param visible hien/ẩn popup.
+ * Ban cu co 3 goc khung chong nhau:
+ * 1. animRect.value doc trong COMPOSITION -> recompose ca popup (ke ca
+ *    content bieu do) moi frame spring.
+ * 2. Box bi ep size theo rect dang animate + onGloballyPositioned ghi
+ *    kich thuoc do lam contentSize -> targetRect = chinh kich thuoc dang
+ *    animate -> LaunchedEffect(targetRect) retarget spring MOI FRAME
+ *    (vong phan hoi: dich chay theo hien tai, spring khong bao gio toi
+ *    kho dich that) + content relayout/reflow chu moi frame.
+ * 3. AnimatedVisibility boc ca scrim LAN content -> fade 300ms ap len ca
+ *    the popup, khong phai "scrim fade rieng" nhu doc ghi.
+ *
+ * Ban nay: content do MOT lan o kho dich tu nhien, morph bang
+ * graphicsLayer scale/translation doc animRect trong layer phase —
+ * moi frame chi invalidate layer, khong recompose, khong relayout,
+ * khong retarget. Scrim fade rieng; content giu trong composition
+ * suot exit (300ms nhu scrim) de thu ve source.
+ *
+ * @param visible hien/an popup.
  * @param onDismissRequest null → scrim khong bat tap.
  * @param scrimAlpha do mo cua scrim (0..1), mac dinh 0.45 nhu iOS.
  * @param sourceRectDp Rect (px, toa do root — geometry Rect, vd boundsInRoot) cua nut bam de popup phong ra tu do. (Ten cu ghi "dp" la sai: geometry Rect luon la px.)
@@ -135,14 +152,35 @@ fun M3EPopupOverlay(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    // Scrim fade rieng — nhu iOS (bgOpacity).
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = M3EPopupAnimation.scrimEnter,
-        exit = M3EPopupAnimation.scrimExit,
+    // Content song suot exit de thu ve source; go sau 300ms = dung luc
+    // scrim fade xong (AnimatedVisibility cu cung go o moc nay).
+    // visible=true thi hien NGAY trong cung frame (khong doi effect),
+    // exitAlive chi giu content o lai trong luc dong.
+    var exitAlive by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            exitAlive = true
+        } else if (exitAlive) {
+            delay(300)
+            exitAlive = false
+        }
+    }
+    val contentAlive = visible || exitAlive
+    val scrimInteraction = remember { MutableInteractionSource() }
+    var containerSizePx by remember { mutableStateOf<IntSize?>(null) }
+    Box(
+        modifier
+            .fillMaxSize()
+            .onSizeChanged { size ->
+                if (containerSizePx != size) containerSizePx = size
+            },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.fillMaxSize(),
+            enter = M3EPopupAnimation.scrimEnter,
+            exit = M3EPopupAnimation.scrimExit,
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -152,7 +190,7 @@ fun M3EPopupOverlay(
                     .then(
                         if (onDismissRequest != null) {
                             Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = scrimInteraction,
                                 indication = null,
                                 onClick = onDismissRequest,
                             )
@@ -161,13 +199,13 @@ fun M3EPopupOverlay(
                         },
                     ),
             )
-            // Giu content trong composition suot exit de animate rect ve
-            // source khi dong (iOS v105 InsightPopup close -> smooth);
-            // AnimatedVisibility tu go sau khi scrim fade xong.
+        }
+        if (contentAlive) {
             PopupRectContent(
                 visible = visible,
                 sourceRectDp = sourceRectDp,
                 contentAlignment = contentAlignment,
+                containerSizePx = containerSizePx,
                 content = content,
             )
         }
@@ -175,104 +213,98 @@ fun M3EPopupOverlay(
 }
 
 /**
- * Content popup voi frame animation tu sourceRect → targetRect
- * (port iOS 58a3542: khong dung scaleEffect).
+ * Content popup morph tu sourceRect → targetRect (port iOS 58a3542).
+ * Content nam o kho dich tu nhien (can theo [contentAlignment] trong
+ * Box cha); layer scale/translation dua no ve dung rect dang animate:
+ * scale = rectAnimate / rectDich, dich tam = tamAnimate - tamDich.
+ * Kho dich do bang onSizeChanged (chi ghi state khi kho that doi —
+ * content doi chieu cao giua luc mo thi retarget mot lan, khong phai
+ * moi frame nhu vong phan hoi cu).
  */
 @Composable
-private fun PopupRectContent(
+private fun BoxScope.PopupRectContent(
     visible: Boolean,
     sourceRectDp: Rect?,
     contentAlignment: Alignment,
+    containerSizePx: IntSize?,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val maxW = maxWidth
-        val maxH = maxHeight
-        // Target: content nam giua (se do kich thuoc thuc te sau)
-        var contentSizeDp by remember { mutableStateOf<Pair<Dp, Dp>?>(null) }
+    var contentSizePx by remember { mutableStateOf<IntSize?>(null) }
 
-        val targetRect = remember(contentSizeDp, maxW, maxH) {
-            val (w, h) = contentSizeDp ?: (maxW * 0.8f to maxH * 0.5f)
-            // Can giua theo contentAlignment (mac dinh Center)
-            val left = when (contentAlignment) {
-                Alignment.CenterStart, Alignment.TopStart, Alignment.BottomStart ->
-                    0.dp
-                Alignment.CenterEnd, Alignment.TopEnd, Alignment.BottomEnd ->
-                    maxW - w
-                else -> (maxW - w) / 2
-            }
-            val top = when (contentAlignment) {
-                Alignment.TopStart, Alignment.TopCenter, Alignment.TopEnd ->
-                    0.dp
-                Alignment.BottomStart, Alignment.BottomCenter, Alignment.BottomEnd ->
-                    maxH - h
-                else -> (maxH - h) / 2
-            }
-            with(density) {
-                Rect(
-                    left.toPx(), top.toPx(),
-                    (left + w).toPx(), (top + h).toPx(),
-                )
-            }
+    val targetRect = remember(contentSizePx, containerSizePx, contentAlignment) {
+        val c = contentSizePx ?: return@remember null
+        val box = containerSizePx ?: return@remember null
+        val left = when (contentAlignment) {
+            Alignment.CenterStart, Alignment.TopStart, Alignment.BottomStart -> 0f
+            Alignment.CenterEnd, Alignment.TopEnd, Alignment.BottomEnd ->
+                (box.width - c.width).toFloat()
+            else -> (box.width - c.width) / 2f
         }
+        val top = when (contentAlignment) {
+            Alignment.TopStart, Alignment.TopCenter, Alignment.TopEnd -> 0f
+            Alignment.BottomStart, Alignment.BottomCenter, Alignment.BottomEnd ->
+                (box.height - c.height).toFloat()
+            else -> (box.height - c.height) / 2f
+        }
+        Rect(left, top, left + c.width, top + c.height)
+    }
 
-        // Source: rect nut bam, hoac 40dp tai giua (fallback nhu iOS)
-        val startRect = remember(sourceRectDp, maxW, maxH) {
-            sourceRectDp?.let {
-                // (2026-11-17) geometry Rect da la px (left/top/right/bottom
-                // la Float) — khong goi .toPx() nua: Float khong co toPx(),
-                // chi Dp/TextUnit co (loi build Dell: receiver type mismatch).
-                Rect(it.left, it.top, it.right, it.bottom)
-            } ?: with(density) {
-                val cx = maxW.toPx() / 2
-                val cy = maxH.toPx() / 2
-                val half = 20.dp.toPx()
-                Rect(cx - half, cy - half, cx + half, cy + half)
-            }
+    // Source: rect nut bam (px, toa do root — overlay fullscreen nen
+    // trung toa do vung chua), hoac 40dp tai giua (fallback nhu iOS).
+    val startRect = remember(sourceRectDp, containerSizePx, density) {
+        sourceRectDp ?: containerSizePx?.let { box ->
+            val half = with(density) { 20.dp.toPx() }
+            val cx = box.width / 2f
+            val cy = box.height / 2f
+            Rect(cx - half, cy - half, cx + half, cy + half)
         }
+    }
 
-        val animRect = remember { Animatable(startRect, RectConverter) }
-        // iOS v105: InsightPopup mo/dong -> smooth (k180/c26).
-        // Reset ve source moi lan hien
-        LaunchedEffect(Unit) {
-            animRect.snapTo(startRect)
-            animRect.animateTo(targetRect, animationSpec = M3EMotion.smooth())
+    val animRect = remember { Animatable(Rect(0f, 0f, 1f, 1f), RectConverter) }
+    var placed by remember { mutableStateOf(false) }
+    // MOT effect duy nhat: mo -> dich, dong -> nguon. Ban cu 3 effect
+    // (Unit + targetRect + visible) cung animateTo chen nhau, effect sau
+    // huy effect truoc giua chung. Retarget giua chung (dong khi dang
+    // mo, mo lai khi dang dong) giu van toc spring, khong snap.
+    LaunchedEffect(visible, targetRect, startRect) {
+        val start = startRect ?: return@LaunchedEffect
+        if (!placed) {
+            animRect.snapTo(start)
+            placed = true
         }
-        // Khi do duoc kich thuoc thuc, cap nhat target (chi khi dang mo)
-        LaunchedEffect(targetRect) {
-            if (visible) {
-                animRect.animateTo(targetRect, animationSpec = M3EMotion.smooth())
-            }
+        val goal = if (visible) targetRect else start
+        if (goal != null && animRect.value != goal) {
+            // iOS v105: InsightPopup mo/dong -> smooth (k180/c26).
+            animRect.animateTo(goal, animationSpec = M3EMotion.smooth())
         }
-        // Dong: rect thu ve source bang smooth nhu iOS.
-        LaunchedEffect(visible) {
-            if (!visible) {
-                animRect.animateTo(startRect, animationSpec = M3EMotion.smooth())
-            }
-        }
+    }
 
-        val current = animRect.value
-        val offsetXDp = with(density) { current.left.toDp() }
-        val offsetYDp = with(density) { current.top.toDp() }
-        val widthDp = with(density) { (current.right - current.left).toDp() }
-        val heightDp = with(density) { (current.bottom - current.top).toDp() }
-
-        Box(
-            modifier = Modifier
-                .offset(x = offsetXDp, y = offsetYDp)
-                .size(widthDp, heightDp)
-                .onGloballyPositioned { coords ->
-                    val size = coords.size
-                    val w = with(density) { size.width.toDp() }
-                    val h = with(density) { size.height.toDp() }
-                    if (contentSizeDp?.first != w || contentSizeDp?.second != h) {
-                        contentSizeDp = w to h
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
+    Box(
+        modifier = Modifier
+            .align(contentAlignment)
+            .onSizeChanged { size ->
+                // Chi ghi khi kho that doi: ghi state trong layout moi
+                // lan do (ke ca bang nhau) van kich recompose.
+                if (contentSizePx != size) contentSizePx = size
+            }
+            .graphicsLayer {
+                val target = targetRect
+                if (target == null || !placed) {
+                    // Chua do duoc kho dich: an 1 frame thay vi nhay
+                    // hien full-size roi moi thu ve source.
+                    alpha = 0f
+                } else {
+                    val r = animRect.value
+                    alpha = 1f
+                    scaleX = if (target.width > 0f) r.width / target.width else 1f
+                    scaleY = if (target.height > 0f) r.height / target.height else 1f
+                    translationX = r.center.x - target.center.x
+                    translationY = r.center.y - target.center.y
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }

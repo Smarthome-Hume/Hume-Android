@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +48,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import com.smarthome.hume.core.ui.components.LocalTabActive
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -91,21 +95,14 @@ fun CameraFeedCard(
      */
     showFeed: Boolean = true,
 ) {
-    val context = LocalContext.current
     val haptic = rememberHaptic()
-    var frame by remember(camKey) { mutableStateOf(0L) }
     // MJPEG that bai: fallback ve snapshot thay vi den man hinh.
     var mjpegFailed by remember(camKey) { mutableStateOf(false) }
 
-    // Chi poll snapshot khi khong stream MJPEG.
+    // Chi poll snapshot khi khong stream MJPEG. State frame/poll nam
+    // trong SnapshotFeed: ban cu o day nen tick 3s recompose ca the
+    // (badge, placeholder, nut fullscreen) du chi anh doi.
     val streaming = unlocked && mjpegUrl != null && !mjpegFailed
-    LaunchedEffect(camKey, unlocked, streaming) {
-        if (!unlocked || streaming) return@LaunchedEffect
-        while (true) {
-            frame = System.currentTimeMillis()
-            delay(3000)
-        }
-    }
 
     // demo .scfeed.locked .scview: blur(16px) brightness(.8), transition .5s
     val blurDp = animateDpAsState(
@@ -118,6 +115,18 @@ fun CameraFeedCard(
         animationSpec = tween(500),
         label = "lockDim",
     )
+    // Lop dim chi ton tai khi alpha > 0: ban cu Box den alpha 0 + layer
+    // phu kin the vinh vien ke ca luc mo khoa yen (compositing thua moi
+    // frame, nhat la luc popup morph). derivedStateOf chi lat 1 lan o
+    // hai dau animation, khong recompose theo tung frame fade.
+    val dimVisible by remember {
+        derivedStateOf { dimAlpha.value > 0.001f }
+    }
+    // Gradient nen co dinh: tao Brush mot lan thay vi moi recompose.
+    val baseGradient = remember {
+        Brush.linearGradient(M3ETokens.CameraColors.Gradient)
+    }
+    val radialCache = remember { RadialBrushCache() }
 
     M3ECard(
         shape = RoundedCornerShape(32.dp),
@@ -133,31 +142,23 @@ fun CameraFeedCard(
                 // demo .scfeed: gradient + 2 radial highlight
                 // B-12: gradient nen camera toi co dinh -> CameraColors.Gradient.
                 // Cac alpha scrim (0.09/0.06/0.35/0.5) GIU NGUYEN literal — khong co token.
-                .background(
-                    Brush.linearGradient(
-                        M3ETokens.CameraColors.Gradient,
-                    ),
-                )
+                .background(baseGradient)
                 // (2026-11-19) showFeed=false (luc thu popup): bo 2 radial
                 // gradient — chung ve lai moi frame theo kich thuoc the.
+                // Brush radial cache theo kich thuoc: ban cu cap phat
+                // 2 Brush + 2 list mau moi lan draw (moi frame luc popup
+                // mo morph doi kich thuoc the).
                 .then(
                     if (showFeed) {
                         Modifier.drawBehind {
+                            radialCache.ensure(size.width, size.height, density)
                             drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
-                                    center = Offset(size.width * 0.2f, size.height * 0.3f),
-                                    radius = 120.dp.toPx(),
-                                ),
+                                brush = radialCache.brush1,
                                 radius = 120.dp.toPx(),
                                 center = Offset(size.width * 0.2f, size.height * 0.3f),
                             )
                             drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
-                                    center = Offset(size.width * 0.75f, size.height * 0.7f),
-                                    radius = 200.dp.toPx(),
-                                ),
+                                brush = radialCache.brush2,
                                 radius = 200.dp.toPx(),
                                 center = Offset(size.width * 0.75f, size.height * 0.7f),
                             )
@@ -177,17 +178,19 @@ fun CameraFeedCard(
                     onClick = { onUnlock(); haptic() }, // demo vibrate(8) mo khoa
                 ),
         ) {
-            val url = snapshotUrl
             // Placeholder videocam hero 64dp (empty-state, ngoai tier
-            // chrome), tint trang dac dong nhat icon overlay, luon render
-            // duoi anh.
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                MsIcon(
-                    M3EIcons.Videocam,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(64.dp),
-                )
+            // chrome), tint trang dac dong nhat icon overlay, render
+            // duoi anh. showFeed=false (vo the luc thu popup) thi bo:
+            // icon ve lai moi frame morph du khong ai thay.
+            if (showFeed) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    MsIcon(
+                        M3EIcons.Videocam,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
             }
             // (2026-11-19) showFeed=false (luc thu popup): khong ve feed —
             // MJPEG/anh blur phai ve lai + do lai moi frame theo the dang thu.
@@ -206,36 +209,22 @@ fun CameraFeedCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (showFeed) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(if (unlocked) "$url?t=$frame" else url)
-                        // Downsample ve kich thuoc hien thi (fix nong may 2026-09-30):
-                        // truoc day decode full-res + upload texture moi 3s.
-                        .size(960, 540)
-                        .memoryCachePolicy(if (unlocked) CachePolicy.DISABLED else CachePolicy.ENABLED)
-                        .build(),
-                    contentDescription = camName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // Blur doc trong graphicsLayer: Modifier.blur(blurDp)
-                        // delegate recompose ca the moi frame 500ms khoa/mo.
-                        .graphicsLayer {
-                            val r = blurDp.value.toPx()
-                            renderEffect = if (r > 0.5f) {
-                                BlurEffect(r, r, TileMode.Clamp)
-                            } else {
-                                null
-                            }
-                        },
+                SnapshotFeed(
+                    camKey = camKey,
+                    camName = camName,
+                    snapshotUrl = snapshotUrl,
+                    unlocked = unlocked,
+                    blurDp = blurDp,
                 )
             }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = dimAlpha.value }
-                    .background(Color.Black),
-            )
+            if (showFeed && dimVisible) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = dimAlpha.value }
+                        .background(Color.Black),
+                )
+            }
 
             // (2026-11-19) showFeed=false (luc thu popup): an badge + tat
             // blink (no recompose lien tuc trong luc animation thu).
@@ -334,5 +323,123 @@ fun CameraFeedCard(
             }
             // (da bo floating toolbar theo yeu cau user)
         }
+    }
+}
+
+/**
+ * Anh snapshot refresh 3s khi khong stream MJPEG. Tach rieng de tick
+ * frame chi recompose anh, khong recompose badge/nut/placeholder cua
+ * the. ImageRequest remember theo (url, frame, unlocked): ban cu
+ * Builder.build() moi recompose — cap phat + Coil nhan model moi co
+ * the khoi dong lai request/decode du anh chua doi.
+ */
+@Composable
+private fun SnapshotFeed(
+    camKey: String,
+    camName: String,
+    snapshotUrl: String,
+    unlocked: Boolean,
+    blurDp: State<Dp>,
+) {
+    val context = LocalContext.current
+    var frame by remember(camKey) { mutableStateOf(System.currentTimeMillis()) }
+    // Tab an: dung poll snapshot 3s (anh cu giu nguyen tren the);
+    // hien lai lay frame moi ngay roi poll tiep. LIVE blink gate
+    // trong Modifier.blink (M3EMotion). MJPEG stream khong gate o
+    // day — tab An ninh dispose khi roi tab, popup camera o root
+    // ngoai provider nen mac dinh active.
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(camKey, unlocked, tabActive) {
+        if (!tabActive || !unlocked) return@LaunchedEffect
+        while (true) {
+            frame = System.currentTimeMillis()
+            delay(3000)
+        }
+    }
+    val request = remember(context, snapshotUrl, frame, unlocked) {
+        ImageRequest.Builder(context)
+            .data(if (unlocked) "$snapshotUrl?t=$frame" else snapshotUrl)
+            // Downsample ve kich thuoc hien thi (fix nong may 2026-09-30):
+            // truoc day decode full-res + upload texture moi 3s.
+            .size(960, 540)
+            .memoryCachePolicy(
+                if (unlocked) CachePolicy.DISABLED else CachePolicy.ENABLED,
+            )
+            .build()
+    }
+    // Layer blur chi gan khi dang khoa/fade: mo khoa yen thi khong co
+    // layer thua tren anh. Lat 1 lan o hai dau animation 500ms.
+    val blurVisible by remember {
+        derivedStateOf { blurDp.value.value > 0.01f }
+    }
+    val blurCache = remember { BlurEffectCache() }
+    AsyncImage(
+        model = request,
+        contentDescription = camName,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (blurVisible) {
+                    Modifier.graphicsLayer {
+                        // Blur doc trong graphicsLayer: Modifier.blur(blurDp)
+                        // delegate recompose ca the moi frame 500ms khoa/mo.
+                        // Ban kinh luong tu hoa 1px + cache RenderEffect:
+                        // ban cu tao BlurEffect moi moi frame fade.
+                        renderEffect = blurCache.effectFor(blurDp.value.toPx())
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    )
+}
+
+/** Cache BlurEffect theo ban kinh px da luong tu hoa. */
+private class BlurEffectCache {
+    private var radiusPx: Int = -1
+    private var effect: BlurEffect? = null
+
+    fun effectFor(radius: Float): BlurEffect? {
+        val quantized = radius.toInt()
+        if (quantized <= 0) return null
+        if (quantized != radiusPx) {
+            radiusPx = quantized
+            val r = quantized.toFloat()
+            effect = BlurEffect(r, r, TileMode.Clamp)
+        }
+        return effect
+    }
+}
+
+/** Cache 2 brush radial highlight theo kich thuoc the + density. */
+private class RadialBrushCache {
+    private var width: Float = -1f
+    private var height: Float = -1f
+    private var density: Float = -1f
+    lateinit var brush1: Brush
+        private set
+    lateinit var brush2: Brush
+        private set
+
+    fun ensure(width: Float, height: Float, density: Float) {
+        if (width == this.width && height == this.height &&
+            density == this.density
+        ) {
+            return
+        }
+        this.width = width
+        this.height = height
+        this.density = density
+        brush1 = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.09f), Color.Transparent),
+            center = Offset(width * 0.2f, height * 0.3f),
+            radius = 120f * density,
+        )
+        brush2 = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
+            center = Offset(width * 0.75f, height * 0.7f),
+            radius = 200f * density,
+        )
     }
 }

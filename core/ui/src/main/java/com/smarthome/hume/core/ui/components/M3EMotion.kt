@@ -1,19 +1,21 @@
 package com.smarthome.hume.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +23,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+
+/**
+ * Tab dang hien thi hay khong (keep-alive: tab an chi skip draw o
+ * M3ERootScreen, composition/coroutine/animation ben trong VAN song).
+ * Root cap `LocalTabActive provides isActiveTab` cho tung tab; mac dinh
+ * true de man hinh ngoai he tab (sheet/popup/overlay) khong bi gate.
+ *
+ * DIEM NOI cho component co tick lien tuc (doc local nay, tat khi false):
+ * - Da gate: [blink] tai day; MarqueeText (cuon chu),
+ *   NumberFlowText/M3EAnimatedNumbers (cuon so), BorderBeam/
+ *   WavyBatteryBar/BlinkDot/RippleDot (infinite), CameraFeedCard
+ *   (snapshot polling + LIVE blink qua [blink]), EnergyFlowCard
+ *   ping/sweep loop. Tat ca giu pha/vi tri tich luy: tab an dung
+ *   vong lap, hien lai chay tiep tu dung cho dung, khong nhay hinh.
+ * - Chua gate: MJPEG stream cua CameraFeedCard (chi snapshot),
+ *   chart entrance, collectAsState slice trong cac man hinh tab an.
+ * Animation mot lan (animateFloatAsState/spring) tu settle roi dung nen
+ * khong can gate; chi infinite/polling/loop moi tick vinh vien.
+ */
+val LocalTabActive = compositionLocalOf { true }
 
 /**
  * Motion tokens port tu demo HTML rev12.
@@ -70,22 +93,40 @@ fun Modifier.pressMorph(
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    // onClick == null (node khong co hanh dong / nut disabled): chi QUAN
+    // SAT cham de scale, KHONG clickable — ban cu clickable rong nuot
+    // tap/long-press cua the cha (menu an giu, cardTapObserve) du khong
+    // lam gi. Observe khong consume nen cu chi cha van nhan du su kien.
+    var observedPressed by remember { mutableStateOf(false) }
     val scale = animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
+        targetValue = if (pressed || observedPressed) pressedScale else 1f,
         // iOS v105: press -> snappy.
         animationSpec = M3EMotion.snappy(),
         label = "pressMorph",
     )
-    this
-        .graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-        }
-        .clickable(
+    val base = this.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+    if (onClick != null) {
+        base.clickable(
             interactionSource = interaction,
             indication = null,
-            onClick = { onClick?.invoke() },
+            onClick = onClick,
         )
+    } else {
+        base.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                observedPressed = true
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    observedPressed = false
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -95,18 +136,27 @@ fun Modifier.pressMorph(
  * invalidate draw, khong recompose 60fps vinh vien (fix 2026-09-30).
  */
 fun Modifier.blink(periodMs: Int = 1400): Modifier = composed {
-    val t = rememberInfiniteTransition(label = "blink")
-    val alpha = t.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(periodMs / 2),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "blinkAlpha",
-    )
+    // Pha tich luy bang Animatable thay infinite transition: tab an
+    // dung vong frame, alpha dung yen o pha dang do; hien lai chay
+    // tiep tu dung pha (infinite transition tao lai thi alpha nhay
+    // ve 1). Chu ky day du [periodMs]: 1 -> 0,25 nua dau, nguoc lai
+    // nua sau (tween(periodMs/2) + Reverse nhu ban cu).
+    val tabActive = LocalTabActive.current
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(tabActive, periodMs) {
+        if (!tabActive) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            phase.snapTo((phase.value + dt * 1000f / periodMs) % 1f)
+        }
+    }
     this.graphicsLayer {
-        this.alpha = alpha.value
+        val p = phase.value
+        val triangle = if (p < 0.5f) p * 2f else (1f - p) * 2f
+        alpha = 1f - 0.75f * triangle
     }
 }
 

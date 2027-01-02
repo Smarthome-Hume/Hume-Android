@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,14 +182,17 @@ fun <T> DragCardGrid(
         }
     }
     val byKey = remember(visibleItems) { visibleItems.associateBy(keyOf) }
-    var rows by remember(surfaceKey, visibleItems.map(keyOf)) {
+    // map(keyOf) trong khoa remember = cap phat list + so sanh tung
+    // phan tu moi recompose (tick entity); nho theo visibleItems.
+    val visibleKeys = remember(visibleItems) { visibleItems.map(keyOf) }
+    var rows by remember(surfaceKey, visibleKeys) {
         val saved = prefs.getString("rows", null)
             ?.split(";")?.map { row -> row.split(",").filter { it.isNotEmpty() } }
             ?.filter { it.isNotEmpty() }
         val valid = saved?.map { row -> row.filter { it in byKey } }
             ?.filter { it.isNotEmpty() }
         val placed = valid?.flatten()?.toSet() ?: emptySet()
-        val missing = visibleItems.map(keyOf).filter { it !in placed }
+        val missing = visibleKeys.filter { it !in placed }
         val base = (valid ?: emptyList()).toMutableList()
         if (base.isEmpty()) {
             base.addAll(missing.chunked(defaultColumns))
@@ -256,6 +261,32 @@ fun <T> DragCardGrid(
         if (initialSnap && naturalHeights.isNotEmpty()) {
             withFrameNanos { }
             initialSnap = false
+        }
+    }
+    // The mo rong tai cho: chieu cao that tung frame KHONG ghi vao
+    // naturalHeights (state composition) — ghi o do thi moi frame
+    // noi dung no/thu (450/700ms) recompose ca luoi, targetRects doi
+    // va MOI the retarget spring theo dich dang chay (khung mo/dong
+    // the, the duoi lag sau day the mo rong). Thay bang delta = cao
+    // that - cao o dich, chi doc trong layout/layer phase: the duoi
+    // dich translationY theo delta, cao luoi cong delta; o dich va
+    // spring cua cac the giu nguyen suot qua trinh mo/dong.
+    val expandedDeltaPx = remember { mutableFloatStateOf(0f) }
+    val belowExpandedKeysRef = remember {
+        object { var v: List<String> = emptyList() }
+    }
+    val prevExpandedKeyRef = remember {
+        object { var v: String? = null }
+    }
+    // Cache dai hang cho onDrag: rows/frames chi doi khi sap xep lai,
+    // con su kien keo den 60-120Hz — tinh lai bands (map/filter/
+    // min/max tung hang) moi su kien la cap phat thua tren duong keo.
+    val rowBandsCache = remember {
+        object {
+            var rows: List<List<String>>? = null
+            var frames: Map<String, Rect>? = null
+            var dragKey: String? = null
+            var bands: List<Pair<Float, Float>?> = emptyList()
         }
     }
     // Keo that (lech >10dp, iOS DragCardGrid maxDistance > 10) thi
@@ -385,6 +416,12 @@ fun <T> DragCardGrid(
     val estimatedPx = with(density) { estimatedCardHeight.toPx() }
     val minCardPx = with(density) { 76.dp.toPx() }
     val handlePx = handleHeight?.let { with(density) { it.toPx() } }
+    // Nguong keo tinh san px: onDrag den 60-120Hz, khong doi dp->px
+    // lai moi su kien.
+    val dragFarPx = with(density) { 10.dp.toPx() }
+    val dragStartPx = with(density) { 14.dp.toPx() }
+    val reorderGatePx = with(density) { 28.dp.toPx() }
+    val newRowBoundaryPx = with(density) { 22.dp.toPx() }
     val maxDensity = (if (gridWidthPx > 0f) {
         ((gridWidthPx + spacingPx) / (minCardPx + spacingPx)).toInt().coerceAtLeast(1)
     } else 4).coerceAtMost(maxDensityCap)
@@ -406,6 +443,8 @@ fun <T> DragCardGrid(
     }
     LaunchedEffect(dragKey) {
         if (dragKey == null) return@LaunchedEffect
+        val edgePx = with(density) { 80.dp.toPx() }
+        val maxSpeedPx = with(density) { 640.dp.toPx() }
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -414,8 +453,6 @@ fun <T> DragCardGrid(
             if (!dragMovedFar) continue
             val centerRootY = gridOrigin.y + dragStartCenter.y +
                 dragOffset.y + (dragGridOriginStart.y - gridOrigin.y)
-            val edgePx = with(density) { 80.dp.toPx() }
-            val maxSpeedPx = with(density) { 640.dp.toPx() }
             val speed = when {
                 centerRootY > screenHeightPx - edgePx ->
                     maxSpeedPx * ((centerRootY - (screenHeightPx - edgePx)) / edgePx)
@@ -480,6 +517,10 @@ fun <T> DragCardGrid(
     }
     val targetHeightPx = targetRects.values.maxOfOrNull { it.bottom } ?: 0f
     framesRef.v = targetRects
+    // The nam duoi hang mo rong: dich theo expandedDeltaPx o layer
+    // phase (xem expandedDeltaPx). Danh sach nho lai de gap delta
+    // vao rect khi dong xong (effect chieu cao ben duoi).
+    val expandedTargetTop = expandedKey?.let { targetRects[it]?.top }
     // Chieu cao luoi spring theo dich (hang them/bot, co/gian).
     // Khoi tao theo uoc luong (neu co) de sheet do dung chieu cao
     // ngay frame dau, khong do thieu roi no giua animation mo.
@@ -495,10 +536,32 @@ fun <T> DragCardGrid(
     }
     var heightSnapped by remember { mutableStateOf(false) }
     LaunchedEffect(targetHeightPx, expandedKey) {
+        // Dong xong (expandedKey ve null, the mo rong bi xoa, hoac
+        // chuyen thang sang the khac): gap delta vao rect the duoi +
+        // chieu cao luoi TRUOC khi spring ve hang gop, khong thi the
+        // duoi nhay len dung delta mot frame roi moi spring. Effect
+        // nay compose truoc cac slot nen snap xong slot moi animateTo
+        // tu vi tri nhin thay that.
+        val prevExpanded = prevExpandedKeyRef.v
+        val expansionEnded = expandedKey == null ||
+            expandedKey !in framesRef.v ||
+            (prevExpanded != null && prevExpanded != expandedKey)
+        if (expansionEnded && expandedDeltaPx.floatValue != 0f) {
+            val delta = expandedDeltaPx.floatValue
+            belowExpandedKeysRef.v.forEach { k ->
+                rectAnims[k]?.let { anim ->
+                    anim.snapTo(anim.value.translate(0f, delta))
+                }
+            }
+            heightAnim.snapTo(heightAnim.value + delta)
+            expandedDeltaPx.floatValue = 0f
+        }
+        prevExpandedKeyRef.v = expandedKey
         // initialSnap: lan do that dau snap thang (xem initialSnap o
         // tren), khong spring chieu cao luoi giua animation mo sheet.
-        // expandedKey: chieu cao luoi bam noi dung the mo rong tung
-        // frame, spring o day la retarget lien tuc -> khung.
+        // expandedKey: phan chieu cao tang them theo noi dung nam o
+        // expandedDeltaPx (layout phase), heightAnim chi snap ve
+        // chieu cao o dich mot lan luc tach hang.
         if (!heightSnapped || initialSnap || expandedKey != null) {
             if (targetHeightPx > 0f) {
                 heightAnim.snapTo(targetHeightPx)
@@ -506,6 +569,19 @@ fun <T> DragCardGrid(
             }
         } else {
             heightAnim.animateTo(targetHeightPx, M3EMotion.smooth())
+        }
+    }
+    // Cap nhat danh sach the duoi SAU effect gap delta o tren (thu
+    // tu compose = thu tu chay effect): chuyen thang A->B thi delta
+    // cua A gap vao danh sach cua A truoc, roi danh sach moi sang B.
+    LaunchedEffect(expandedKey, targetRects) {
+        if (expandedKey != null && expandedTargetTop != null) {
+            belowExpandedKeysRef.v = targetRects.entries
+                .filter {
+                    it.key != expandedKey &&
+                        it.value.top > expandedTargetTop + 0.5f
+                }
+                .map { it.key }
         }
     }
 
@@ -568,7 +644,7 @@ fun <T> DragCardGrid(
                     }
                 }
             }
-            .pointerInput(surfaceKey, handlePx) {
+            .pointerInput(surfaceKey, handlePx, dragFarPx) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { offset ->
                         // Hit-test the theo frame luoi (offset + frames
@@ -630,6 +706,11 @@ fun <T> DragCardGrid(
                     onDragCancel = {
                         val key = dragKey
                         if (key != null) {
+                            // Hang co the da doi giua keo: persist
+                            // mot lan o day (khong persist tung lan
+                            // sap xep lai giua keo — apply() xep hang
+                            // ghi dia tren duong keo 60-120Hz).
+                            persist()
                             if (dragMovedFar) tapLockKey = key
                             // Animate ve o dich tu do lech hien tai.
                             settleFrom = dragStartCenter + dragOffset +
@@ -650,19 +731,20 @@ fun <T> DragCardGrid(
                             ?: return@detectDragGesturesAfterLongPress
                         change.consume()
                         dragOffset += amount
-                        if (dragOffset.getDistance() > 10.dp.toPx()) {
+                        val dragDistance = dragOffset.getDistance()
+                        if (dragDistance > dragFarPx) {
                             dragMovedFar = true
                         }
                         // Chua keo du xa thi khong doi vi tri
                         // (an giu da nhay lung tung - 16:39).
-                        if (dragOffset.getDistance() < 14.dp.toPx()) {
+                        if (dragDistance < dragStartPx) {
                             return@detectDragGesturesAfterLongPress
                         }
                         val center = dragStartCenter + dragOffset +
                             (dragGridOriginStart - gridOrigin)
                         val last = lastReorderCenter
                         if (last != null &&
-                            (center - last).getDistance() < 28.dp.toPx()
+                            (center - last).getDistance() < reorderGatePx
                         ) {
                             return@detectDragGesturesAfterLongPress
                         }
@@ -671,11 +753,27 @@ fun <T> DragCardGrid(
                         // frame cua no mang translation
                         // bam ngon tay, keo dai hang chua
                         // no truot theo ngon -> dich sai.
-                        val rowBands = rows.map { r ->
-                            val rects = r.filter { it != key }
-                                .mapNotNull { framesRef.v[it] }
-                            if (rects.isEmpty()) null
-                            else rects.minOf { it.top } to rects.maxOf { it.bottom }
+                        // Cache theo rows/frames/key: chi tinh lai
+                        // khi sap xep lai that, khong moi su kien keo.
+                        val rowBands = if (
+                            rowBandsCache.rows === rows &&
+                            rowBandsCache.frames === framesRef.v &&
+                            rowBandsCache.dragKey == key
+                        ) {
+                            rowBandsCache.bands
+                        } else {
+                            rows.map { r ->
+                                val rects = r.filter { it != key }
+                                    .mapNotNull { framesRef.v[it] }
+                                if (rects.isEmpty()) null
+                                else rects.minOf { it.top } to
+                                    rects.maxOf { it.bottom }
+                            }.also {
+                                rowBandsCache.rows = rows
+                                rowBandsCache.frames = framesRef.v
+                                rowBandsCache.dragKey = key
+                                rowBandsCache.bands = it
+                            }
                         }
                         val fromRow = rows.indexOfFirst { key in it }
                         if (fromRow < 0) return@detectDragGesturesAfterLongPress
@@ -699,7 +797,7 @@ fun <T> DragCardGrid(
                         // moi. Truoc day khe giua bi roi vao nhanh
                         // else -> ep vao hang 0/hang cuoi, khong bao
                         // gio tao duoc hang moi o giua.
-                        val boundaryPx = 22.dp.toPx()
+                        val boundaryPx = newRowBoundaryPx
                         var newRowIndex: Int? = null
                         val firstBand = rowBands.firstOrNull { it != null }
                         val lastBand = rowBands.lastOrNull { it != null }
@@ -797,14 +895,19 @@ fun <T> DragCardGrid(
                             }.coerceIn(0, targetKeys.size)
                             targetKeys.add(insertAt, key)
                         }
-                        if (newRows.map { it.toList() } != rows) {
+                        // So sanh khong cap phat ban sao list.
+                        val rowsChanged = newRows.size != rows.size ||
+                            newRows.indices.any { newRows[it] != rows[it] }
+                        if (rowsChanged) {
                             rows = newRows.map { it.toList() }
                             // naturalHeights giu lam dich uoc
                             // luong; the do lai o be rong moi
                             // (naturalWidths lech) roi spring
                             // retarget, hang co/gian muot.
                             lastReorderCenter = center
-                            persist()
+                            // Persist mot lan khi nha/huy keo
+                            // (onDragEnd/onDragCancel), khong ghi
+                            // SharedPreferences tung lan sap xep.
                             haptic()
                         }
                     },
@@ -826,7 +929,10 @@ fun <T> DragCardGrid(
                     } else {
                         placeable.width
                     },
-                    heightAnim.value.roundToInt().coerceAtLeast(0),
+                    // + delta the mo rong: doc trong layout phase
+                    // nen noi dung no/thu chi relayout, khong recompose.
+                    (heightAnim.value + expandedDeltaPx.floatValue)
+                        .roundToInt().coerceAtLeast(0),
                 ) { placeable.place(0, 0) }
             }
     ) {
@@ -855,7 +961,22 @@ fun <T> DragCardGrid(
                             ?: estimatedPx.roundToInt()),
                     snapToTarget = initialSnap,
                     followHeight = cardKey == expandedKey,
-                    onNaturalHeight = { h -> recordNaturalHeight(cardKey, h) },
+                    belowExpanded = expandedTargetTop != null &&
+                        cardKey != expandedKey &&
+                        target.top > expandedTargetTop + 0.5f,
+                    expandedDeltaPx = expandedDeltaPx,
+                    onNaturalHeight = { h ->
+                        if (cardKey == expandedKey) {
+                            // Cao that the mo rong -> delta layout
+                            // phase, khong vao naturalHeights
+                            // (xem expandedDeltaPx o tren).
+                            expandedDeltaPx.floatValue =
+                                h - (targetRects[cardKey]?.height
+                                    ?: h.toFloat())
+                        } else {
+                            recordNaturalHeight(cardKey, h)
+                        }
+                    },
                 ) {
                     if (templateKindOf?.invoke(cardKey) == "section") {
                         SectionTemplateCard(
@@ -1257,6 +1378,11 @@ private fun DragCardSlot(
     // khong qua spring rect (spring retarget moi frame theo noi
     // dung dang no la nguon khung khi mo/dong).
     followHeight: Boolean = false,
+    // The duoi hang mo rong: dich xuong theo delta chieu cao the
+    // mo rong, doc trong graphicsLayer (layer phase) nen noi dung
+    // no/thu khong recompose/retarget the nay.
+    belowExpanded: Boolean = false,
+    expandedDeltaPx: MutableFloatState? = null,
     onNaturalHeight: (Int) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -1334,7 +1460,12 @@ private fun DragCardSlot(
                     settleAnim.value
                 }
                 translationX = translation.x
-                translationY = translation.y
+                translationY = translation.y +
+                    if (belowExpanded) {
+                        expandedDeltaPx?.floatValue ?: 0f
+                    } else {
+                        0f
+                    }
                 scaleX = scale.value
                 scaleY = scale.value
                 shadowElevation = shadow.value

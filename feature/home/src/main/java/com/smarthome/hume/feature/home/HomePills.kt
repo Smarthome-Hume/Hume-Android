@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,21 +137,21 @@ fun PillsRow(
 ) {
     var idleActivityRevision by remember { mutableIntStateOf(0) }
     var securityInteractionActive by remember { mutableStateOf(false) }
-    var modeSelectionPending by remember { mutableStateOf(false) }
     val latestOnAutoCollapse by rememberUpdatedState(onAutoCollapse)
-    LaunchedEffect(securityExpanded) {
-        if (!securityExpanded) modeSelectionPending = false
-    }
     // The effect is cancelled when collapsed or removed from composition.
     // Pointer activity pauses the timeout until release, then starts a fresh 30s
     // (port iOS HomePills: mo ra chua kip chon da thu ve o 2s cu).
+    // MOT timer 30s duy nhat cho ca idle lan sau-chon-che-do: chon che
+    // do tang idleActivityRevision -> effect restart dem lai 30s tu luc
+    // chon. Ban cu co them timer rieng trong tung SecModeCard (launch
+    // delay 30s moi lan bam, khong huy khi thu/mo lai) -> timer cu ban
+    // thu gon cum vua mo lai, nhieu lan bam xep nhieu timer chong nhau.
     LaunchedEffect(
         securityExpanded,
         idleActivityRevision,
         securityInteractionActive,
-        modeSelectionPending,
     ) {
-        if (!securityExpanded || securityInteractionActive || modeSelectionPending) {
+        if (!securityExpanded || securityInteractionActive) {
             return@LaunchedEffect
         }
         delay(30_000)
@@ -197,9 +196,9 @@ fun PillsRow(
         if (securityExpanded) {
             compact = false
             launch {
-                bulbSquashAnim.animateTo(
-                    1f, tween(300, easing = M3EMotion.spring),
-                )
+                // Spring vat ly: mo lai giua chuoi nen thi giu van toc
+                // squash, tween restart lam pill dung hinh mot nhip.
+                bulbSquashAnim.animateTo(1f, M3EMotion.snappy())
             }
         } else if (collapsing) {
             launch {
@@ -215,9 +214,9 @@ fun PillsRow(
             }
             delay(400)
             compact = true
-            bulbSquashAnim.animateTo(
-                1f, tween(1200, easing = M3EMotion.spring),
-            )
+            // Bouncy vat ly (nay ro, settle ~1s) thay tween 1200 spring
+            // easing: dao chieu giua chung giu van toc, khong reset pha.
+            bulbSquashAnim.animateTo(1f, M3EMotion.bouncy())
         } else {
             // Lan dau composition da o trang thai dong: khong chay chuoi
             compact = true
@@ -239,13 +238,15 @@ fun PillsRow(
         // State (khong delegate): animatedWidth doc trong layout lambda.
         val secW = animateDpAsState(
             targetValue = if (compact) compactPillWidth else PillWidth,
-            animationSpec = tween(300, easing = M3EMotion.emphasized),
+            // Spring vat ly thay tween: mo/thu dao chieu giua chung thi
+            // giu van toc, tween restart du 300ms tu dau -> pill khựng.
+            animationSpec = M3EMotion.smooth(),
             label = "secPillW",
         )
         // Expanded pill giu 150dp nhu compact (iOS); compact man hep thi chia doi.
         val bulbW = animateDpAsState(
             targetValue = if (compact) compactPillWidth else PillWidth,
-            animationSpec = tween(300, easing = M3EMotion.emphasized),
+            animationSpec = M3EMotion.smooth(),
             label = "bulbPillW",
         )
         // Khoang bulb nhay khi compact lat: mep phai (maxWidth - pillW)
@@ -369,10 +370,9 @@ fun PillsRow(
                                 selected = m == mode,
                                 entranceDelay = i * 60,
                                 onClick = {
-                                    // Post-select collapse 30s (port iOS HomePills,
-                                    // truoc day 1000ms); cancel the idle timer so
-                                    // the two cannot race.
-                                    modeSelectionPending = true
+                                    // Post-select collapse 30s (port iOS
+                                    // HomePills): tang revision de timer
+                                    // chung o tren dem lai tu luc chon.
                                     idleActivityRevision++
                                     haptic()
                                     if (m == SecurityMode.Off) onDisarm()
@@ -389,7 +389,6 @@ fun PillsRow(
                                         },
                                     )
                                 },
-                                onAutoCollapse = onAutoCollapse,
                             )
                         }
                     }
@@ -445,12 +444,14 @@ private fun SecPill(
     // layer/draw, khong recompose pill+marquee moi frame.
     val scale = animateFloatAsState(
         targetValue = if (pressed) 0.93f else 1f,
-        animationSpec = tween(300, easing = M3EMotion.spring),
+        // Snappy vat ly nhu pressMorph: nhan/tha nhanh lien tuc khong
+        // restart tween 300ms moi lan (van toc reset -> scale tre tay).
+        animationSpec = M3EMotion.snappy(),
         label = "pillScale",
     )
     val radius = animateDpAsState(
         targetValue = if (pressed) 18.dp else 28.dp,
-        animationSpec = tween(450, easing = M3EMotion.spring),
+        animationSpec = M3EMotion.snappy(),
         label = "pillRadius",
     )
     val bg = animateColorAsState(
@@ -458,7 +459,7 @@ private fun SecPill(
         // Truoc day extra.surfaceHighest — voi seed Indigo/Lime, extra
         // fallback ve Cam nen pill nau 35302A thay vi cham 1A203B.
         targetValue = if (pressed) cs.primaryContainer else cs.surfaceContainerHighest,
-        animationSpec = tween(300),
+        animationSpec = M3EMotion.snappy(),
         label = "pillBg",
     )
     val pillModifier = modifier
@@ -616,14 +617,14 @@ private fun BulbPill(
     // bg trong drawBehind.
     val radius = animateDpAsState(
         targetValue = if (pressed) 18.dp else 28.dp,
-        animationSpec = tween(450, easing = M3EMotion.spring),
+        animationSpec = M3EMotion.snappy(),
         label = "bulbRadius",
     )
     val bg = animateColorAsState(
         // iOS HomePills.swift:215: idleBg = c.surfaceContainerHighest.
         // Truoc day extra.surfaceHighest — kẹt Cam khi seed Indigo/Lime.
         targetValue = if (pressed) cs.primaryContainer else cs.surfaceContainerHighest,
-        animationSpec = tween(300),
+        animationSpec = M3EMotion.snappy(),
         label = "bulbBg",
     )
     val cardModifier = modifier
@@ -678,12 +679,10 @@ private fun SecModeCard(
     selected: Boolean,
     entranceDelay: Int,
     onClick: () -> Unit,
-    onAutoCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
     var vis by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(entranceDelay.toLong())
@@ -715,13 +714,7 @@ private fun SecModeCard(
                 .background(if (selected) cs.primaryContainer else cs.surfaceContainerHighest)
                 .pressMorph(
                     pressedScale = 0.92f,
-                    onClick = {
-                        onClick()
-                        scope.launch {
-                            delay(30_000)
-                            onAutoCollapse()
-                        }
-                    },
+                    onClick = onClick,
                 )
                 // iOS SecModeCard padding 10dp ca bon mep.
                 .padding(10.dp),

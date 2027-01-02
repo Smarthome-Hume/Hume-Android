@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -776,9 +777,13 @@ private fun SensorGrid(
     val editMode = editLocal || pageEditing
     val showControls = editLocal
     val v = version
-    val overrides = remember(v, sensors) {
-        sensors.associate {
-            it.entityId to cardOverrideOf(context, surfaceKey, it.entityId)
+    // Khoa override theo entityId: sensors doi moi tick trang thai
+    // cam bien, khoa theo ca list thi doc lai override (prefs+parse)
+    // cho moi the moi tick.
+    val sensorIds = remember(sensors) { sensors.map { it.entityId } }
+    val overrides = remember(v, sensorIds) {
+        sensorIds.associate {
+            it to cardOverrideOf(context, surfaceKey, it)
         }
     }
     val added = remember(
@@ -877,9 +882,17 @@ private fun SensorGrid(
           Box {
             val s = item.sensor
             if (s != null) {
+                // Nho theo override + entity rebind cua the nay:
+                // tick slice la khong copy SensorUi moi cho moi the.
+                val sensorOverride = overrides[s.entityId]
+                val boundSlice = sensorOverride?.entityBindings
+                    ?.get("main")?.let { entityStates[it] }
+                val effSensor = remember(s, sensorOverride, boundSlice) {
+                    effective(s)
+                }
                 SensorCard(
-                    effective(s), Modifier.fillMaxWidth(),
-                    templateId = overrides[s.entityId]?.templateId,
+                    effSensor, Modifier.fillMaxWidth(),
+                    templateId = sensorOverride?.templateId,
                 )
             } else if (item.added != null) {
                 val card = item.added
@@ -1159,10 +1172,16 @@ private fun SensorCard(
     // nen fallback ve Cam = nau 35302A, sai khi seed la Indigo.
     // iOS M3ESensorCard: animation spring 0,4 khi active doi — nen
     // the/disc/pill chuyen mau dan (ban cu nhay thang).
-    val colorSpec = androidx.compose.animation.core.spring<Color>(
-        dampingRatio = 0.86f, stiffness = 247f,
-    )
-    val cardBg by animateColorAsState(
+    val colorSpec = remember {
+        androidx.compose.animation.core.spring<Color>(
+            dampingRatio = 0.86f, stiffness = 247f,
+        )
+    }
+    // Mau animate doc o draw phase (drawBehind ben duoi), khong doc
+    // trong composition: ban cu `by` delegate recompose ca the
+    // (BoxWithConstraints + style copy + marquee) moi frame spring
+    // mau khi cam bien doi trang thai.
+    val cardBgState = animateColorAsState(
         when {
             on && s.warn -> cs.tertiaryContainer
             on -> cs.primaryContainer
@@ -1170,7 +1189,7 @@ private fun SensorCard(
         },
         colorSpec, label = "sensorCardBg",
     )
-    val iconBg by animateColorAsState(
+    val iconBgState = animateColorAsState(
         when { on && s.warn -> cs.tertiary; on -> cs.primary; else -> cs.secondaryContainer }, // disc tonal tuong phan ro bat/tat
         colorSpec, label = "sensorIconBg",
     )
@@ -1191,7 +1210,7 @@ private fun SensorCard(
     }
     // Pill trang thai: active = nen dac (primary/tertiary) + chu trang/onContainer;
     // inactive = surfaceContainer + onSurfaceVariant.
-    val pillBg by animateColorAsState(
+    val pillBgState = animateColorAsState(
         when {
             on && s.warn -> cs.tertiary
             on -> cs.primary
@@ -1238,14 +1257,22 @@ private fun SensorCard(
         val corner = (28f * sc).coerceAtLeast(18f).dp
         val rowGap = (10f * sc).coerceAtLeast(6f).dp
         val nameGap = (12f * sc).coerceAtLeast(6f).dp
-        val nameStyle = MaterialTheme.typography.bodyMedium.copy(
-            fontSize = (14f * sc).coerceAtLeast(12f).sp,
-            lineHeight = (17.1f * sc).coerceAtLeast(14.6f).sp,
-        )
-        val agoStyle = MaterialTheme.typography.labelSmall.copy(
-            fontSize = (11f * sc).coerceAtLeast(10f).sp,
-            lineHeight = (13.4f * sc).coerceAtLeast(12.5f).sp,
-        )
+        // Style nho theo sc: tick entity khong copy TextStyle lai;
+        // keo doi mat do sc doi tung frame thi style doi theo thiet
+        // ke scale theo be rong the.
+        val typography = MaterialTheme.typography
+        val nameStyle = remember(sc, typography) {
+            typography.bodyMedium.copy(
+                fontSize = (14f * sc).coerceAtLeast(12f).sp,
+                lineHeight = (17.1f * sc).coerceAtLeast(14.6f).sp,
+            )
+        }
+        val agoStyle = remember(sc, typography) {
+            typography.labelSmall.copy(
+                fontSize = (11f * sc).coerceAtLeast(10f).sp,
+                lineHeight = (13.4f * sc).coerceAtLeast(12.5f).sp,
+            )
+        }
         // Ago rut gon o tier medium/narrow (iOS agoString short):
         // "5 phut truoc" -> "5 phut", tranh min-width vuot o hep.
         val agoText = if (templateCompact || cardWidth < 160.dp) {
@@ -1269,7 +1296,7 @@ private fun SensorCard(
             @Composable
             fun sensorDisc() {
                 Box(
-                    Modifier.size(disc).clip(CircleShape).background(iconBg),
+                    Modifier.size(disc).clip(CircleShape).drawBehind { drawRect(iconBgState.value) },
                     contentAlignment = Alignment.Center,
                 ) {
                     MsIcon(
@@ -1280,12 +1307,15 @@ private fun SensorCard(
             }
             @Composable
             fun sensorPill(large: Boolean = false) {
-                Text(
-                    chipLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
+                val pillStyle = remember(large, typography) {
+                    typography.labelSmall.copy(
                         fontSize = if (large) 17.sp else 11.sp,
                         lineHeight = if (large) 20.7.sp else 13.4.sp,
-                    ),
+                    )
+                }
+                Text(
+                    chipLabel,
+                    style = pillStyle,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = if (large) 0.2.sp else 0.8.sp,
                     textAlign = TextAlign.Center,
@@ -1295,7 +1325,7 @@ private fun SensorCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(pillBg)
+                        .drawBehind { drawRect(pillBgState.value) }
                         .padding(
                             horizontal = if (large) 18.dp else 12.dp,
                             vertical = if (large) 11.dp else 6.dp,
@@ -1313,7 +1343,7 @@ private fun SensorCard(
                         },
                     )
                     .clip(RoundedCornerShape(corner))
-                    .background(cardBg)
+                    .drawBehind { drawRect(cardBgState.value) }
                     .borderBeam(
                         active = on && s.warn,
                         color = cs.tertiary,
@@ -1500,7 +1530,7 @@ private fun SensorCard(
                     },
                 )
                 .clip(RoundedCornerShape(corner))
-                .background(cardBg)
+                .drawBehind { drawRect(cardBgState.value) }
                 // A5: bao dong khoi/ro nuoc beam tertiary 170 do/s.
                 .borderBeam(
                     active = on && s.warn,
@@ -1525,7 +1555,7 @@ private fun SensorCard(
                         Modifier
                             .size(disc)
                             .clip(CircleShape)
-                            .background(iconBg),
+                            .drawBehind { drawRect(iconBgState.value) },
                         contentAlignment = Alignment.Center,
                     ) {
                         MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(glyph))
@@ -1556,7 +1586,7 @@ private fun SensorCard(
                             Modifier
                                 .size(disc)
                                 .clip(CircleShape)
-                                .background(iconBg),
+                                .drawBehind { drawRect(iconBgState.value) },
                             contentAlignment = Alignment.Center,
                         ) {
                             MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(glyph))
@@ -1597,10 +1627,8 @@ private fun SensorCard(
                 // pill co theo long the khi mat do cao.
                 Text(
                     chipLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = (11f * sc).coerceAtLeast(10f).sp,
-                        lineHeight = (13.4f * sc).coerceAtLeast(12.5f).sp,
-                    ),
+                    // Trung agoStyle (labelSmall 11*sc/13,4*sc).
+                    style = agoStyle,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (0.8f * sc).coerceAtLeast(0.4f).sp,
                     textAlign = TextAlign.Center,
@@ -1611,7 +1639,7 @@ private fun SensorCard(
                         .align(Alignment.CenterHorizontally)
                         .width(pillWidth)
                         .clip(CircleShape)
-                        .background(pillBg)
+                        .drawBehind { drawRect(pillBgState.value) }
                         .padding(vertical = (6f * sc).coerceAtLeast(4f).dp),
                 )
             }

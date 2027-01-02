@@ -1,13 +1,10 @@
 package com.smarthome.hume.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.EaseOutQuad
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,7 +19,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -102,16 +103,27 @@ fun WavyBatteryBar(
         },
         label = "barScale",
     )
-    // Song truot: 0 -> 15px (1 buoc song) moi 1s, linear, vo han
-    val waveT = rememberInfiniteTransition(label = "bwaveslide")
-    val phase = waveT.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-        ),
-        label = "wavePhase",
-    )
+    // Song truot: 0 -> 1 (1 buoc song 15dp) moi 1s, linear, vo han —
+    // CHI chay khi vung wavy dang hien (soc > limit ke ca luc dang
+    // animate co lai). Ban cu infinite transition tick moi frame ca
+    // khi soc <= limit (khong co song nao de ve, pha khong ai doc).
+    val phase = remember { Animatable(0f) }
+    val wavyVisible by remember {
+        derivedStateOf { animSocPos.value > animLimitPos.value }
+    }
+    // Tab an: dung truot song, pha giu nguyen; hien lai truot tiep
+    // tu dung pha (last khoi tao lai, dt khong nhay).
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(wavyVisible, tabActive) {
+        if (!tabActive || !wavyVisible) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            phase.snapTo((phase.value + dt) % 1f)
+        }
+    }
 
     val primary = MaterialTheme.colorScheme.primary
     val segmentBg = MaterialTheme.colorScheme.secondaryContainer // nen segment 0→limit
@@ -121,7 +133,15 @@ fun WavyBatteryBar(
     // width/offset tu gia tri animate doc trong composition -> recompose +
     // relayout ca thanh moi frame 700ms, wavePath remember(wavyW) dung lai
     // Path moi frame vi wavyW doi lien tuc. Hinh hoc/mau giu nguyen 1:1.
-    val wavePath = remember { Path() }
+    // Cache hinh hoc song: wavePath chi dung lai khi be rong wavy /
+    // buoc song doi (pha chi translate), clipPath dung lai thay vi
+    // cap phat Path moi frame nhu ban cu.
+    val waveCache = remember {
+        object {
+            var wavyW = -1f; var wl = -1f; var cy = -1f
+            val wavePath = Path(); val clipPath = Path()
+        }
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -158,39 +178,45 @@ fun WavyBatteryBar(
             val wl = 15.dp.toPx()
             val amp = 4.dp.toPx()
             val cy = size.height / 2f
-            wavePath.reset()
-            var x = -wl
-            var up = true
-            wavePath.moveTo(x, cy)
-            while (x < wavyW + 2 * wl) {
-                val cx = x + wl / 4f
-                val ex = x + wl / 2f
-                wavePath.quadraticBezierTo(
-                    cx,
-                    if (up) cy - 2f * amp else cy + 2f * amp,
-                    ex,
-                    cy,
-                )
-                x = ex
-                up = !up
+            if (waveCache.wavyW != wavyW || waveCache.wl != wl ||
+                waveCache.cy != cy
+            ) {
+                waveCache.wavyW = wavyW; waveCache.wl = wl; waveCache.cy = cy
+                val wavePath = waveCache.wavePath
+                wavePath.reset()
+                var x = -wl
+                var up = true
+                wavePath.moveTo(x, cy)
+                while (x < wavyW + 2 * wl) {
+                    val cx = x + wl / 4f
+                    val ex = x + wl / 2f
+                    wavePath.quadraticBezierTo(
+                        cx,
+                        if (up) cy - 2f * amp else cy + 2f * amp,
+                        ex,
+                        cy,
+                    )
+                    x = ex
+                    up = !up
+                }
             }
-            val clip = Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        left = wavyL, top = 0f,
-                        right = wavyL + wavyW, bottom = size.height,
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                            size.height / 2f,
-                        ),
+            val clip = waveCache.clipPath
+            clip.reset()
+            clip.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = wavyL, top = 0f,
+                    right = wavyL + wavyW, bottom = size.height,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        size.height / 2f,
                     ),
-                )
-            }
+                ),
+            )
             withTransform({
                 clipPath(clip)
                 translate(left = wavyL - phase.value * wl)
             }) {
                 drawPath(
-                    path = wavePath,
+                    path = waveCache.wavePath,
                     color = primary,
                     style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
                 )
@@ -224,14 +250,26 @@ fun BatteryLegend(modifier: Modifier = Modifier) {
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val legendCache = remember {
+                object { var w = -1f; var h = -1f; val path = Path() }
+            }
             Canvas(Modifier.size(22.dp, 10.dp)) {
-                val cy = size.height / 2f
-                val path = Path().apply {
-                    moveTo(0f, cy)
-                    quadraticBezierTo(size.width * 0.25f, 0f, size.width * 0.5f, cy)
-                    quadraticBezierTo(size.width * 0.75f, size.height, size.width, cy)
+                if (legendCache.w != size.width || legendCache.h != size.height) {
+                    legendCache.w = size.width; legendCache.h = size.height
+                    val cy = size.height / 2f
+                    legendCache.path.reset()
+                    legendCache.path.moveTo(0f, cy)
+                    legendCache.path.quadraticBezierTo(
+                        size.width * 0.25f, 0f, size.width * 0.5f, cy,
+                    )
+                    legendCache.path.quadraticBezierTo(
+                        size.width * 0.75f, size.height, size.width, cy,
+                    )
                 }
-                drawPath(path, primaryColor, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(
+                    legendCache.path, primaryColor,
+                    style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+                )
             }
             Text(
                 text = "Sử dụng",

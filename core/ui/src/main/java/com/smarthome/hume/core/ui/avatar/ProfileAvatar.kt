@@ -51,10 +51,27 @@ fun ProfileAvatar(
     /** Bao vi tri avatar theo toa do window (de viewer bay ve khi dong). */
     onPositioned: ((Rect) -> Unit)? = null,
 ) {
+    // Chi gan onGloballyPositioned khi co callback: ban cu gan vo dieu
+    // kien nen moi lan avatar dich vi tri (cuon trang) lai ban callback
+    // + cap phat Rect du caller khong dung. Co callback thi dedupe:
+    // rect khong doi khong bao lai (tranh ghi state cha moi layout pass).
+    val lastRect = remember { arrayOfNulls<Rect>(1) }
     Box(
         Modifier
             .size(size)
-            .onGloballyPositioned { onPositioned?.invoke(it.boundsInWindow()) },
+            .then(
+                if (onPositioned != null) {
+                    Modifier.onGloballyPositioned { coords ->
+                        val rect = coords.boundsInWindow()
+                        if (lastRect[0] != rect) {
+                            lastRect[0] = rect
+                            onPositioned(rect)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Box(
             Modifier
@@ -144,6 +161,7 @@ fun LoopingVideoAvatar(file: File, modifier: Modifier = Modifier) {
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             }
         },
+        update = { view -> if (view.player !== player) view.player = player },
         modifier = modifier,
     )
 }

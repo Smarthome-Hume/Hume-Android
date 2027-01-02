@@ -8,6 +8,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,13 +80,19 @@ fun NumberFlowText(
     var rollGen by remember { mutableIntStateOf(0) }
     var flushGen by remember { mutableIntStateOf(0) }
     val latestThrottleMs by rememberUpdatedState(throttleMs)
+    // Tab an: cuon dung tai gia tri dang hien (Animatable giu nguyen),
+    // mau throttle khong gom them; hien lai cuon tiep toi gia tri moi
+    // nhat tu dung cho dung, khong nhay so.
+    val tabActive = LocalTabActive.current
+    var wasHidden by remember { mutableStateOf(false) }
 
     fun requestRoll(target: Double) {
         rollTarget = target
         rollGen++
     }
 
-    LaunchedEffect(rollGen, reduceMotion) {
+    LaunchedEffect(rollGen, reduceMotion, tabActive) {
+        if (!tabActive) return@LaunchedEffect
         val target = rollTarget ?: return@LaunchedEffect
         if (reduceMotion) {
             anim.snapTo(target.toFloat())
@@ -98,8 +105,10 @@ fun NumberFlowText(
     }
 
     // Het cua so throttle: cuon 1 lan toi trung binh cac mau da gom.
-    LaunchedEffect(flushGen) {
-        if (flushGen == 0) return@LaunchedEffect
+    // Tab an thi khong dem cua so; hien lai effect duoi da bo mau cu
+    // va cuon thang toi gia tri hien tai nen flush nay thay rong.
+    LaunchedEffect(flushGen, tabActive) {
+        if (!tabActive || flushGen == 0) return@LaunchedEffect
         delay(latestThrottleMs)
         if (samples.isEmpty()) {
             windowOpen.value = false
@@ -111,7 +120,22 @@ fun NumberFlowText(
         requestRoll(avg)
     }
 
-    LaunchedEffect(value, reduceMotion) {
+    LaunchedEffect(value, reduceMotion, tabActive) {
+        if (!tabActive) {
+            // Khong gom mau khi an: gom ca thoi gian an thi trung
+            // binh lech han gia tri hien tai luc quay lai.
+            wasHidden = true
+            return@LaunchedEffect
+        }
+        if (wasHidden) {
+            // Vua hien lai: cua so throttle coi nhu da troi qua luc
+            // an, cuon mot lan tu so dang dung toi gia tri moi nhat.
+            wasHidden = false
+            samples.clear()
+            windowOpen.value = false
+            requestRoll(value)
+            return@LaunchedEffect
+        }
         val entranceWindowMs = throttleMs.coerceIn(
             M3EMotion.NumberRollMs.toLong(),
             1000L,
@@ -140,10 +164,21 @@ fun NumberFlowText(
     val tnumStyle = remember(style) {
         style.copy(fontFeatureSettings = "tnum")
     }
+    // Chuoi da format qua derivedStateOf: frame nao chuoi khong doi
+    // (vd "%.1f" khi gia tri cuon cham) thi Text khong recompose/
+    // relayout — ban cu doc anim.value o composition, recompose
+    // moi frame cuon so ke ca khi chu hien thi y het.
+    val latestValue by rememberUpdatedState(value)
+    val latestFormat by rememberUpdatedState(format)
+    val displayText by remember(reduceMotion) {
+        derivedStateOf {
+            latestFormat(
+                if (reduceMotion) latestValue else anim.value.toDouble(),
+            )
+        }
+    }
     Text(
-        text = format(
-            if (reduceMotion) value else anim.value.toDouble(),
-        ),
+        text = displayText,
         style = tnumStyle,
         color = color,
         fontWeight = fontWeight,

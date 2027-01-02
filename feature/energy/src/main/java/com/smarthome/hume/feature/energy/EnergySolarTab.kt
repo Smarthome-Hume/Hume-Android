@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -591,7 +590,10 @@ private fun Expander(
     // ca Expander (ke ca content mo) recompose moi frame xoay chevron.
     val chev = animateFloatAsState(
         targetValue = if (open) 180f else 0f,
-        animationSpec = tween(400, easing = M3EMotion.spring),
+        // Smooth vat ly: mo/thu dao chieu giua chung giu van toc xoay,
+        // tween 400 restart du thoi gian lam chevron tre pha voi
+        // expandVertically (spring smooth) ben duoi.
+        animationSpec = M3EMotion.smooth(),
         label = "expChev",
     )
     Column(
@@ -610,7 +612,9 @@ private fun Expander(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onToggle() }
+                // Press scale nhe nhu moi the cham duoc (ban cu ripple
+                // mac dinh, khong scale); 0,98 vi header rong full the.
+                .pressMorph(pressedScale = 0.98f, onClick = onToggle)
                 .padding(horizontal = M3ETokens.Spacing.Xl, vertical = 17.dp),
         ) {
             Box(

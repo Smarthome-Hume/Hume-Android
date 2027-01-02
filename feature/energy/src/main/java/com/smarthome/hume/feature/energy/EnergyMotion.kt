@@ -54,14 +54,18 @@ fun Modifier.riseOnce(
  * .pre{opacity:0;translateY(10px)}.
  */
 fun Modifier.paneFade(visible: Boolean): Modifier = composed {
+    // Snappy vat ly thay tween 180: bam segment lien tuc dao chieu
+    // giua fade thi giu van toc; tween restart du 180ms lam alpha
+    // khong ve 0 dung luc EnergyScreen doi pane sau delay 180ms
+    // (pane moi hien nua mo roi sang dan = nhay hinh).
     val alpha = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(180),
+        animationSpec = M3EMotion.snappy(),
         label = "paneAlpha",
     )
     val dy = animateFloatAsState(
         targetValue = if (visible) 0f else 10f,
-        animationSpec = tween(180),
+        animationSpec = M3EMotion.snappy(),
         label = "paneDy",
     )
     this.graphicsLayer {
@@ -83,19 +87,35 @@ fun Modifier.staggerEnter(
     fromY: Float = 10f,
 ): Modifier = composed {
     val d = if (visible) baseDelayMs + index * staggerMs else 0
+    // Ra (visible=false) phai xong trong 180ms staging cua caller
+    // (DevicesCard doi du lieu sau delay 180): ban cu ra cung 400/450ms
+    // nen luc doi du lieu hang con alpha ~0,4 -> du lieu moi lo ra giua
+    // fade. Vao giu nguyen 400/450 + stagger.
     val alpha = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(400, delayMillis = d, easing = M3EMotion.emphasized),
+        animationSpec = if (visible) {
+            tween(400, delayMillis = d, easing = M3EMotion.emphasized)
+        } else {
+            tween(180, easing = M3EMotion.emphasizedAcc)
+        },
         label = "stagAlpha",
     )
     val ox = animateFloatAsState(
         targetValue = if (visible) 0f else fromX,
-        animationSpec = tween(450, delayMillis = d, easing = M3EMotion.emphasized),
+        animationSpec = if (visible) {
+            tween(450, delayMillis = d, easing = M3EMotion.emphasized)
+        } else {
+            tween(180, easing = M3EMotion.emphasizedAcc)
+        },
         label = "stagX",
     )
     val oy = animateFloatAsState(
         targetValue = if (visible) 0f else fromY,
-        animationSpec = tween(450, delayMillis = d, easing = M3EMotion.emphasized),
+        animationSpec = if (visible) {
+            tween(450, delayMillis = d, easing = M3EMotion.emphasized)
+        } else {
+            tween(180, easing = M3EMotion.emphasizedAcc)
+        },
         label = "stagY",
     )
     this.graphicsLayer {

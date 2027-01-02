@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -505,16 +506,19 @@ private fun WaterSensorCard(
     // iOS sensor card: animation spring 0,4 khi active doi (nen the/
     // disc/pill chuyen mau dan); ban cu nhay thang.
     val spec = spring<Color>(dampingRatio = 0.86f, stiffness = 247f)
-    val cardBg by animateColorAsState(
+    // State (khong delegate): mau doc trong drawBehind ben duoi ->
+    // spring chuyen mau chi invalidate draw, delegate cu recompose ca
+    // the (ke marquee) moi frame.
+    val cardBg = animateColorAsState(
         if (active) cs.primaryContainer else cs.surfaceContainerHighest,
         spec, label = "waterCardBg",
     )
     val containerOn = cs.onPrimaryContainer
-    val pillBg by animateColorAsState(
+    val pillBg = animateColorAsState(
         if (active) cs.primary else cs.secondaryContainer,
         spec, label = "waterPillBg",
     )
-    val discBg by animateColorAsState(
+    val discBg = animateColorAsState(
         if (active) cs.primary else cs.secondaryContainer, // disc bat/tat tonal tuong phan ro, khong trung nen the
         spec, label = "waterDiscBg",
     )
@@ -523,7 +527,7 @@ private fun WaterSensorCard(
             // iOS bo 18 (M3EShape.innerLarge = Corner.InnerCard);
             // ban cu Corner.Sensor 26.
             .clip(RoundedCornerShape(M3ETokens.Corner.InnerCard))
-            .background(cardBg)
+            .drawBehind { drawRect(cardBg.value) }
             // iOS padding 14 (comment cu ghi 14 nhung code Spacing.Md=12).
             .padding(14.dp),
     ) {
@@ -533,7 +537,7 @@ private fun WaterSensorCard(
                 modifier = Modifier
                     .size(M3ETokens.Icon.IconBox)
                     .clip(CircleShape)
-                    .background(discBg),
+                    .drawBehind { drawRect(discBg.value) },
             ) {
                 MsIcon(
                     glyph,
@@ -581,7 +585,7 @@ private fun WaterSensorCard(
                 modifier = Modifier
                     .width(120.dp)
                     .clip(CircleShape)
-                    .background(pillBg)
+                    .drawBehind { drawRect(pillBg.value) }
                     .padding(vertical = 6.dp),
             ) {
                 Text(

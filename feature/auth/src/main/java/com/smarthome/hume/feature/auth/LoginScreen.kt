@@ -37,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.model.isLocalHaUrl
 import com.smarthome.hume.core.ui.components.M3ECard
@@ -70,6 +70,12 @@ private val TokenEntryMode.label: String
         TokenEntryMode.Scan -> "Quét"
     }
 
+// List nhan segment co dinh: ban cu entries.map { } tao list moi moi
+// recompose (moi phim go) nen EsubGroup khong skip duoc, pill/row
+// recompose theo tung ky tu nhap URL/token.
+private val entryModeLabels: List<String> =
+    TokenEntryMode.entries.map { it.label }
+
 /**
  * Man hinh dang nhap M3E: chon Noi bo/Domain, nhap URL + token theo 2 cach
  * (nhap tay / quet camera nhu iOS; khong co che do hien ma QR chua token),
@@ -81,7 +87,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
     viewModel: LoginViewModel = viewModel(factory = LoginViewModel.factory()),
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     var awaitingLocalNetworkPermission by remember { mutableStateOf(false) }
@@ -142,14 +148,19 @@ fun LoginScreen(
                     )
                 }
                 Spacer(Modifier.height(20.dp))
-                Text(
-                    text = "Hume",
-                    // iOS displayLarge 56pt (Android token 57sp) + riseIn 50ms.
-                    style = MaterialTheme.typography.displayLarge.copy(
+                // Style copy remember theo typography: ban cu copy +
+                // TextUnit moi moi recompose (moi phim go).
+                val titleStyle = remember(MaterialTheme.typography) {
+                    MaterialTheme.typography.displayLarge.copy(
                         fontSize = androidx.compose.ui.unit.TextUnit(
                             56f, androidx.compose.ui.unit.TextUnitType.Sp,
                         ),
-                    ),
+                    )
+                }
+                Text(
+                    text = "Hume",
+                    // iOS displayLarge 56pt (Android token 57sp) + riseIn 50ms.
+                    style = titleStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.riseIn(50),
                 )
@@ -221,7 +232,7 @@ fun LoginScreen(
                     // EsubGroup native 48pt) — bo ConnectedButtonGroup
                     // vien+check rieng.
                     EsubGroup(
-                        items = TokenEntryMode.entries.map { it.label },
+                        items = entryModeLabels,
                         selectedIndex = state.entryMode.ordinal,
                         onSelect = { viewModel.onEntryModeChange(TokenEntryMode.entries[it]) },
                         modifier = Modifier.fillMaxWidth(),

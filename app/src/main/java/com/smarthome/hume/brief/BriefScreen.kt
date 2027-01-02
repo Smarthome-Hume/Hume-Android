@@ -4,7 +4,7 @@ import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -67,6 +68,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -236,11 +238,15 @@ private fun BriefBody(
     // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
     val fadeH = tabBarH + 12.dp
     val pageBg = LocalHumeExtraColors.current.pageBackground
-    val fadeStops = remember(pageBg) {
-        List(10) { i ->
+    // Brush remember mot lan: ban cu fadeStops.toTypedArray() +
+    // Brush.verticalGradient moi recompose cua BriefBody (doi tab,
+    // tabBarH do lai) — cap phat mang + brush tren duong chuyen tab.
+    val fadeBrush = remember(pageBg) {
+        val stops = Array(10) { i ->
             val t = i / 9f
             t to pageBg.copy(alpha = cos(t * PI / 2).toFloat())
         }
+        Brush.verticalGradient(*stops)
     }
     val showLoading by remember(cacheFlow, refreshingFlow) {
         combine(cacheFlow, refreshingFlow) { cache, refreshing ->
@@ -301,7 +307,7 @@ private fun BriefBody(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(fadeH)
-                .background(Brush.verticalGradient(*fadeStops.toTypedArray())),
+                .background(fadeBrush),
         )
         // Tab segment ve SAU lop fade: fade nam duoi tab, khong che
         // tab. Segment duy nhat EsubGroup (iOS M3EBriefView dung
@@ -1094,15 +1100,24 @@ private fun UnmeasuredRow(kwh: Double, max: Double, tabKey: Any) {
 
 @Composable
 private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
-    val cs = MaterialTheme.colorScheme
-    var started by remember(tabKey) { mutableStateOf(false) }
-    // State (khong delegate): doc trong drawBehind — fillMaxWidth(w) cu
-    // recompose+relayout tung AnimBar moi frame stagger.
-    val w = animateFloatAsState(
-        targetValue = if (started) fraction.coerceIn(0f, 1f) else 0f,
-        animationSpec = tween(1000, easing = M3EMotion.emphasized), label = "animBar",
-    )
-    LaunchedEffect(tabKey) { kotlinx.coroutines.delay(30); started = true }
+    // Animatable doc trong drawBehind: ban cu animateFloatAsState +
+    // state started lat sau delay(30) — moi thanh recompose them 1 lan
+    // giua luc stagger + mot coroutine delay rieng tung thanh. Delay
+    // 30ms dau nam trong spec; retarget khi du lieu doi khong delay lai.
+    val w = remember(tabKey) { Animatable(0f) }
+    val firstRun = remember(tabKey) { booleanArrayOf(true) }
+    LaunchedEffect(tabKey, fraction) {
+        val delayMs = if (firstRun[0]) 30 else 0
+        firstRun[0] = false
+        w.animateTo(
+            fraction.coerceIn(0f, 1f),
+            animationSpec = tween(
+                1000,
+                delayMillis = delayMs,
+                easing = M3EMotion.emphasized,
+            ),
+        )
+    }
     Box(
         modifier
             .fillMaxWidth()
@@ -1127,22 +1142,47 @@ private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifi
 
 @Composable
 private fun StaggerCard(index: Int, tabKey: Any, content: @Composable () -> Unit) {
-    var visible by remember(tabKey) { mutableStateOf(false) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    LaunchedEffect(tabKey) { visible = true }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(
-            tween(400, delayMillis = index * 70, easing = M3EMotion.emphasized),
-        ) +
-            slideInVertically(
-                tween(450, delayMillis = index * 70, easing = M3EMotion.emphasized),
-            ) { with(density) { 10.dp.roundToPx() } },
-    ) {
-        Column {
-            content()
-            Spacer(Modifier.height(12.dp))
+    // Ban cu AnimatedVisibility(visible=false) roi LaunchedEffect lat
+    // true: frame dau ca 4 the co size 0 (content chua compose), frame
+    // sau compose dong loat + layout nhay full chieu cao trung luc
+    // AnimatedContent chuyen tab dang slide/fade — spike compose +
+    // relayout dung luc mo/chuyen tab. Ban nay content compose ngay o
+    // kho that, alpha/translation doc trong graphicsLayer: khong nhay
+    // layout, khong recompose moi frame. Timing giu nguyen: delay
+    // index*70, fade 400ms, truot 10dp trong 450ms, emphasized.
+    val density = LocalDensity.current
+    val alpha = remember(tabKey, index) { Animatable(0f) }
+    val slide = remember(tabKey, index) { Animatable(1f) }
+    LaunchedEffect(tabKey, index) {
+        launch {
+            alpha.animateTo(
+                1f,
+                animationSpec = tween(
+                    400,
+                    delayMillis = index * 70,
+                    easing = M3EMotion.emphasized,
+                ),
+            )
         }
+        launch {
+            slide.animateTo(
+                0f,
+                animationSpec = tween(
+                    450,
+                    delayMillis = index * 70,
+                    easing = M3EMotion.emphasized,
+                ),
+            )
+        }
+    }
+    Column(
+        Modifier.graphicsLayer {
+            this.alpha = alpha.value
+            translationY = slide.value * with(density) { 10.dp.toPx() }
+        },
+    ) {
+        content()
+        Spacer(Modifier.height(12.dp))
     }
 }
 

@@ -31,12 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -159,7 +158,7 @@ fun AvatarViewerOverlay(
         }
     }
 
-    // rectAnim doc trong offset/layout phase (ban cu doc composition ->
+    // rectAnim doc trong offset/layer phase (ban cu doc composition ->
     // recompose viewer + AsyncImage moi frame spring phong to/thu nho).
     val origin = overlayRect?.topLeft ?: Offset.Zero
     val scrimColor = MaterialTheme.colorScheme.background
@@ -167,7 +166,10 @@ fun AvatarViewerOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { overlayRect = it.boundsInWindow() }
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInWindow()
+                if (overlayRect != rect) overlayRect = rect
+            }
             .drawBehind { drawRect(scrimColor.copy(alpha = scrimAlpha.value)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -177,22 +179,35 @@ fun AvatarViewerOverlay(
     ) {
         // Hinh tron ve ngay tu frame dau (rectAnim da khoi tao tu targetRect)
         // de khong nhay mat avatar khi mo viewer.
+        //
+        // Kho CO DINH = kho dich (circleDp), morph bang graphicsLayer
+        // scale + offset theo tam rect dang animate. Ban cu ep layout
+        // size theo rect moi frame: relayout + do lai AsyncImage/
+        // AndroidView (surface video resize moi frame) + shadow 28dp
+        // blur lai o kho moi moi frame spring — 3 chi phi nang nhat
+        // chong len cung luc mo/dong. Layer scale: shadow/anh/video ve
+        // mot lan o kho dich, GPU scale; o kho dich scale = 1 nen hinh
+        // cuoi giong het ban cu (border/shadow chi nho theo ti le giua
+        // chuyen dong, dung tinh than phong dai). Chu cai dau cung
+        // scale theo thay vi bi cat o kho nho nhu ban cu.
         Box(
                 Modifier
                     .offset {
                         val r = rectAnim.value
                         IntOffset(
-                            (r.left - origin.x).roundToInt(),
-                            (r.top - origin.y).roundToInt(),
+                            (r.center.x - circlePx / 2f - origin.x).roundToInt(),
+                            (r.center.y - circlePx / 2f - origin.y).roundToInt(),
                         )
                     }
-                    .layout { measurable, _ ->
-                        val side = rectAnim.value.width.roundToInt()
-                            .coerceAtLeast(0)
-                        val placeable = measurable.measure(
-                            Constraints.fixed(side, side),
-                        )
-                        layout(side, side) { placeable.place(0, 0) }
+                    .size(circleDp)
+                    .graphicsLayer {
+                        val scale = if (circlePx > 0f) {
+                            rectAnim.value.width / circlePx
+                        } else {
+                            1f
+                        }
+                        scaleX = scale
+                        scaleY = scale
                     }
                     // B-13: shadow 28dp -> Shadow.Avatar; border 1dp -> Border.Thin.
                     // fontSize ti le 0.4x rectSize TUYET DOI KHONG DUNG (dung thiet ke).
@@ -253,6 +268,7 @@ private fun MagnifiedVideoAvatar(file: File) {
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             }
         },
+        update = { view -> if (view.player !== player) view.player = player },
         modifier = Modifier.fillMaxSize(),
     )
 }

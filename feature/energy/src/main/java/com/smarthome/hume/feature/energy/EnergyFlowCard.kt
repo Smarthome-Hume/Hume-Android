@@ -1,11 +1,7 @@
 package com.smarthome.hume.feature.energy
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,9 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -66,6 +61,7 @@ import com.smarthome.hume.core.model.EnergyFlowState
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
+import com.smarthome.hume.core.ui.components.LocalTabActive
 import com.smarthome.hume.core.ui.components.RippleDot
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
@@ -546,16 +542,27 @@ private fun FlowArea(
                     kotlin.math.abs(flow.consKw), kotlin.math.abs(flow.battKw),
                 )
                 val pingPhase = remember { Animatable(0f) }
-                LaunchedEffect(throughputKw) {
-                    val x = (throughputKw / 6.0).coerceIn(0.0, 1.0)
-                    val smooth = x * x * (3 - 2 * x)
-                    val periodSec = (3.2 - 2.3 * smooth).toFloat()
+                // Vong frame duy nhat + rememberUpdatedState: ban cu
+                // LaunchedEffect(throughputKw) huy/tao lai coroutine
+                // moi tick cong suat realtime (nhu RippleDot da sua).
+                val pingX = (throughputKw / 6.0).coerceIn(0.0, 1.0)
+                val pingSmooth = pingX * pingX * (3 - 2 * pingX)
+                val currentPeriod by rememberUpdatedState(
+                    (3.2 - 2.3 * pingSmooth).toFloat(),
+                )
+                // Tab an: dung ping hub, pha giu nguyen; hien lai
+                // lan tiep tu dung pha.
+                val tabActive = LocalTabActive.current
+                LaunchedEffect(tabActive) {
+                    if (!tabActive) return@LaunchedEffect
                     var last = withFrameNanos { it }
                     while (true) {
                         val now = withFrameNanos { it }
                         val dt = (now - last) / 1_000_000_000f
                         last = now
-                        pingPhase.snapTo((pingPhase.value + dt / periodSec) % 1f)
+                        pingPhase.snapTo(
+                            (pingPhase.value + dt / currentPeriod) % 1f,
+                        )
                     }
                 }
                 // pingPhase doc TRONG graphicsLayer: doc o composition cu
@@ -605,17 +612,21 @@ private fun FlowArea(
 private fun FlowTracks(flow: EnergyFlowState, battState: BatteryFlowState, vbH: Float, delta: Float) {
     val primary = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant
-    val transition = rememberInfiniteTransition(label = "flsweep")
     data class Track(val path: Path, val powerW: Double, val reverse: Boolean)
+    // Path goc chi phu thuoc delta: remember thay vi cap phat 4 Path
+    // moi lan flow tick recompose.
+    val basePaths = remember(delta) {
+        listOf(prodPath(delta), gridPath(delta), consPath(delta), battPath(delta))
+    }
     val tracks = listOf(
-        Track(prodPath(delta), flow.prodKw * 1000, false),
+        Track(basePaths[0], flow.prodKw * 1000, false),
         // gridPath huong hub->node; khi grid > 0 (mua dien) dong chay nguoc lai node->hub
-        Track(gridPath(delta), flow.gridKw * 1000, (flow.gridKw * 1000).roundToInt() > 0),
-        Track(consPath(delta), flow.consKw * 1000, false),
+        Track(basePaths[1], flow.gridKw * 1000, (flow.gridKw * 1000).roundToInt() > 0),
+        Track(basePaths[2], flow.consKw * 1000, false),
         // Chieu dong pin theo trang thai ESP: xa = node->hub (nguoc),
         // sac/nghi = hub->node (nghi thi battKw = 0, track tinh).
         Track(
-            battPath(delta),
+            basePaths[3],
             // Sac/xa duoi 0,5W van phai chay track (bo deadband v122):
             // san 1W cho cong hasPowerFlow, toc do sweep khong doi dang ke.
             if (battState == BatteryFlowState.RESTING) 0.0
@@ -623,43 +634,85 @@ private fun FlowTracks(flow: EnergyFlowState, battState: BatteryFlowState, vbH: 
             battState == BatteryFlowState.DISCHARGING,
         ),
     )
-    val phases = tracks.mapIndexed { idx, t ->
-        // Khong co dong nang luong (hien thi "0 W") -> phase tinh 0, khong chay
-        // animation vo han (fix nong may 2026-09-30, nhat la ban dem PV = 0).
+    // Pha dash tich luy tung track thay infinite transition: tab an
+    // dung vong frame, hien lai dash chay tiep tu dung vi tri (tao
+    // lai transition thi pha ve 0, net sang nhay cho). Toc do =
+    // 1270 don vi viewBox moi sweepMs (chu ky dash 70+1200=1270 nen
+    // wrap modulo 1270 lien mach); cong suat doi thi toc do doi
+    // theo ngay, pha lien tuc — khong can nguong 12% chong restart
+    // cua ban transition cu. Khong co dong (hien "0 W") -> rate 0,
+    // track tinh nhu cu; ca 4 track tinh thi khong chay vong frame.
+    val phases = remember { List(4) { Animatable(0f) } }
+    val rates = tracks.map { t ->
         if (!hasPowerFlow(t.powerW)) {
-            remember(idx) { mutableFloatStateOf(0f) }
+            0f
         } else {
-            // demo: chi set lai --dur khi toc do lech >12% de tranh restart animation
-            var dur by remember(idx) { mutableIntStateOf(sweepMs(t.powerW / 1000.0)) }
-            val ms = sweepMs(t.powerW / 1000.0)
-            if (kotlin.math.abs(ms - dur) / dur.toFloat() > 0.12f) dur = ms
-            val target = if (t.reverse) 1270f else -1270f
-            transition.animateFloat(
-                initialValue = 0f, targetValue = target,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(dur, easing = LinearEasing),
-                ),
-                label = "sweep$idx",
-            )
+            val perSec = 1270f * 1000f / sweepMs(t.powerW / 1000.0)
+            if (t.reverse) perSec else -perSec
+        }
+    }
+    val currentRates by rememberUpdatedState(rates)
+    val anyFlow = rates.any { it != 0f }
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(tabActive, anyFlow) {
+        if (!tabActive || !anyFlow) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            currentRates.forEachIndexed { i, rate ->
+                if (rate != 0f) {
+                    var v = (phases[i].value + rate * dt) % 1270f
+                    if (v < 0f) v += 1270f
+                    phases[i].snapTo(v)
+                }
+            }
+        }
+    }
+    // Cache path da scale theo (size, vbH, delta): hinh hoc
+    // track tinh, chi pha dash chay. Ban cu moi frame sweep cap phat
+    // 4 Path + 4 Matrix + copy/transform path native. (Stroke
+    // sweep/glow van tao moi frame vi chua dash phase thay doi.)
+    val trackCache = remember {
+        object {
+            var w = -1f; var h = -1f; var vbH = -1f; var delta = Float.NaN
+            val paths = List(4) { Path() }
+            val matrix = Matrix()
         }
     }
     Canvas(Modifier.fillMaxSize()) {
         val sx = size.width / VB_W
         val sy = size.height / vbH
+        if (trackCache.w != size.width || trackCache.h != size.height ||
+            trackCache.vbH != vbH || trackCache.delta != delta
+        ) {
+            trackCache.w = size.width; trackCache.h = size.height
+            trackCache.vbH = vbH; trackCache.delta = delta
+            trackCache.matrix.reset()
+            trackCache.matrix.scale(sx, sy)
+            tracks.forEachIndexed { i, t ->
+                trackCache.paths[i].reset()
+                trackCache.paths[i].addPath(t.path)
+                trackCache.paths[i].transform(trackCache.matrix)
+            }
+        }
+        val trackStroke = Stroke(
+            width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
+        )
+        val trackDrawColor = trackColor.copy(alpha = M3ETokens.Alpha.Track)
+        val glowColor = primary.copy(alpha = 0.5f)
         // Do day net chay theo gia tri: lon nhat 4.5.dp (= 5.dp hien tai - 10%), nho nhat 1.5.dp
         val maxP = tracks.maxOf { kotlin.math.abs(it.powerW) }.coerceAtLeast(0.01)
         tracks.forEachIndexed { i, t ->
             val frac = (kotlin.math.abs(t.powerW) / maxP).toFloat().coerceIn(0.08f, 1f)
             val sweepW = 1.5.dp + 3.dp * frac
             val glowW = sweepW * 2.2f
-            val path = Path().apply {
-                addPath(t.path)
-                transform(Matrix().apply { scale(sx, sy) })
-            }
+            val path = trackCache.paths[i]
             drawPath(
                 path = path,
-                color = trackColor.copy(alpha = M3ETokens.Alpha.Track),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                color = trackDrawColor,
+                style = trackStroke,
             )
             // Khong co dong (hien "0 W") -> chi ve track mo, khong ve net sweep
             // (ca doan dash tinh cung khong hien).
@@ -667,7 +720,7 @@ private fun FlowTracks(flow: EnergyFlowState, battState: BatteryFlowState, vbH: 
             val dash = PathEffect.dashPathEffect(floatArrayOf(70f * sx, 1200f * sx), phases[i].value * sx)
             // glow underlay (demo: drop-shadow(0 0 7px primary 70%) tren net sweep 5px)
             drawPath(
-                path = path, color = primary.copy(alpha = 0.5f),
+                path = path, color = glowColor,
                 style = Stroke(width = glowW.toPx(), cap = StrokeCap.Round, pathEffect = dash),
             )
             drawPath(
@@ -936,11 +989,15 @@ private fun SegBar(
                     val gap = 2.dp.toPx()
                     val avail = (size.width - gap * (items.size - 1))
                         .coerceAtLeast(0f)
-                    val weights = fracStates.map { it.value.coerceAtLeast(0.001f) }
-                    val sumW = weights.sum().coerceAtLeast(0.001f)
+                    // 2 vong tinh truc tiep, khong cap phat list
+                    // weights moi frame animate 800ms.
+                    var sumW = 0f
+                    for (s in fracStates) sumW += s.value.coerceAtLeast(0.001f)
+                    sumW = sumW.coerceAtLeast(0.001f)
                     var x = 0f
                     items.forEachIndexed { i, (_, kw) ->
-                        val w = avail * weights[i] / sumW
+                        val w = avail *
+                            fracStates[i].value.coerceAtLeast(0.001f) / sumW
                         drawRoundRect(
                             color = segColor(kw),
                             topLeft = Offset(x, 0f),
@@ -988,6 +1045,11 @@ private fun InverterGlyph(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
+    // Cache song sine theo size: ban cu dung lai Path 48 doan moi
+    // lan Canvas ve lai (moi tick flow recompose hub).
+    val waveCache = remember {
+        object { var w = -1f; var h = -1f; val path = Path() }
+    }
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -1001,23 +1063,25 @@ private fun InverterGlyph(
             style = Stroke(width = strokeW),
         )
         // Song sine AC ben trong hop
-        val wavePath = Path().apply {
+        if (waveCache.w != w || waveCache.h != h) {
+            waveCache.w = w; waveCache.h = h
             val x0 = w * 0.20f
             val x1 = w * 0.80f
             val cy = h * 0.50f
             val amp = h * 0.16f
-            moveTo(x0, cy)
+            waveCache.path.reset()
+            waveCache.path.moveTo(x0, cy)
             // 1.5 chu ky sine
             val steps = 48
             for (i in 1..steps) {
                 val t = i.toFloat() / steps
                 val x = x0 + (x1 - x0) * t
                 val y = cy - amp * kotlin.math.sin(t * 3f * kotlin.math.PI.toFloat()).toFloat()
-                lineTo(x, y)
+                waveCache.path.lineTo(x, y)
             }
         }
         drawPath(
-            wavePath,
+            waveCache.path,
             color = tint,
             style = Stroke(width = strokeW * 0.85f, cap = StrokeCap.Round),
         )

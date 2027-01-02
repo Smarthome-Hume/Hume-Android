@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +35,14 @@ fun PillBarChart(
     todayIndex: Int = values.size - 1,
 ) {
     val max = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
-    val pill = RoundedCornerShape(M3ETokens.Corner.Pill)
+    val pill = remember { RoundedCornerShape(M3ETokens.Corner.Pill) }
+    val labelBase = MaterialTheme.typography.labelSmall
+    val labelStyle = remember(labelBase) {
+        labelBase.copy(
+            fontSize = M3ETokens.Text.StatLabel.fontSize,
+            lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+        )
+    }
     Column(modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -72,10 +80,7 @@ fun PillBarChart(
                 Text(
                     l,
                     // iOS labelSmall 12pt (StatLabel 12/14,6).
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = M3ETokens.Text.StatLabel.fontSize,
-                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
-                    ),
+                    style = labelStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(barWidth),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,

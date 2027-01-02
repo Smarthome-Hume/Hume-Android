@@ -434,6 +434,24 @@ fun EnergyDonut(
         if (selectedSlice != selected) applySelection(selectedSlice)
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // Cache hinh hoc khi settled (t = 1, expand dung yen): Canvas ve
+    // lai moi tick data/parent recompose, ban cu tinh lai sliceGeometry
+    // (trig asin tung slice + cap phat list/SliceGeom) moi lan ve ke
+    // ca khi khong co animation nao chay. Dang animate thi khoa cache
+    // (expand/locals doi moi frame) tu miss nhu cu.
+    val settledLocals = remember(normFractions.size) {
+        List(normFractions.size) { 1f }
+    }
+    val geomCache = remember {
+        object {
+            var fractions: List<Double>? = null
+            var locals: List<Float>? = null
+            var selected: Int? = null
+            var expand = Float.NaN
+            var r = -1f; var lineBase = -1f; var swell = -1f
+            var geom: List<SliceGeom> = emptyList()
+        }
+    }
     Box(
         // cardTapObserve khong nuot long-press mo menu the cua luoi
         // cha (detectTapGestures cu an mat cu chi giu yen 2s tren
@@ -581,21 +599,46 @@ fun EnergyDonut(
             // N <= 3; N = 4 slice cuoi dung o 0.836, thieu ~12 do duoi
             // don thanh khe 16 do truoc slice 0 — dung loi anh that).
             // N <= 3 giu nguyen nhu iOS (N=3: totalMs = 1460).
-            val locals = normFractions.mapIndexed { i, _ ->
-                val totalMs = 1100f + 180f * (normFractions.size - 1).coerceAtLeast(0)
-                val rawLocal = ((t * totalMs - i * 180f) / 1100f).coerceIn(0f, 1f)
-                val wobble = if (rawLocal < 1f) {
-                    (sin(rawLocal * 12f + i) * 0.15 * (1f - rawLocal)).toFloat()
-                } else 0f
-                // Clamp [0,1] nhu iOS — khong de overshoot lam slice vuot full sweep
-                (rawLocal + wobble).coerceIn(0f, 1f)
+            val locals = if (t >= 1f) {
+                settledLocals
+            } else {
+                normFractions.mapIndexed { i, _ ->
+                    val totalMs = 1100f + 180f * (normFractions.size - 1).coerceAtLeast(0)
+                    val rawLocal = ((t * totalMs - i * 180f) / 1100f).coerceIn(0f, 1f)
+                    val wobble = if (rawLocal < 1f) {
+                        (sin(rawLocal * 12f + i) * 0.15 * (1f - rawLocal)).toFloat()
+                    } else 0f
+                    // Clamp [0,1] nhu iOS — khong de overshoot lam slice vuot full sweep
+                    (rawLocal + wobble).coerceIn(0f, 1f)
+                }
             }
             // v75 — NOI SUY DOI LUA CHON (selT): hinh hoc tung slice duoc
             // tinh cho ca lat cu (fromSel) lan lat moi (selected) roi noi
             // suy tuyen tinh theo selT. Moi khe noi suy giua 2 khe >= 4 do
             // nen van >= 4 do. Khi selT = 1 (hoac khong doi lat) thi dung
             // layout cua `selected` nhu v72 — khong doi hanh vi cu.
-            val geomTo = sliceGeometry(normFractions, selected, expand, r, lineBase, swell, locals)
+            val geomTo = if (
+                geomCache.fractions === normFractions &&
+                geomCache.locals === locals &&
+                geomCache.selected == selected &&
+                geomCache.expand == expand &&
+                geomCache.r == r && geomCache.lineBase == lineBase &&
+                geomCache.swell == swell
+            ) {
+                geomCache.geom
+            } else {
+                sliceGeometry(
+                    normFractions, selected, expand, r, lineBase, swell, locals,
+                ).also { g ->
+                    geomCache.fractions = normFractions
+                    geomCache.locals = locals
+                    geomCache.selected = selected
+                    geomCache.expand = expand
+                    geomCache.r = r; geomCache.lineBase = lineBase
+                    geomCache.swell = swell
+                    geomCache.geom = g
+                }
+            }
             val n = geomTo.size
             val geom: List<SliceGeom> =
                 if (fromSel != null && selected != null && selT < 1f && fromSel != selected) {

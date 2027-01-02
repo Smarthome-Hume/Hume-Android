@@ -2,10 +2,6 @@ package com.smarthome.hume.core.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -71,8 +67,12 @@ fun Modifier.borderBeam(
             tween(durationMillis = 350, easing = LinearEasing),
         )
     }
-    LaunchedEffect(active, degreesPerSecond, reduceMotion) {
-        if (reduceMotion) return@LaunchedEffect
+    // Tab an: dung vong frame, goc/pulse giu nguyen pha tich luy;
+    // hien lai chay tiep tu dung goc (last khoi tao lai nen dt
+    // khong nhay theo thoi gian an).
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(active, degreesPerSecond, reduceMotion, showDot, tabActive) {
+        if (!tabActive || reduceMotion) return@LaunchedEffect
         // Chi chay vong frame khi dang bat hoac dang fade ra.
         if (!active && alpha.value <= 0.01f) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -81,7 +81,9 @@ fun Modifier.borderBeam(
             val dt = (now - last) / 1_000_000_000f
             last = now
             angle.snapTo((angle.value + degreesPerSecond * dt) % 360f)
-            elapsed.snapTo(elapsed.value + dt)
+            // elapsed chi phuc vu pulse cham: khong showDot thi bo
+            // snapshot write thu 2 moi frame (invalidate draw thua).
+            if (showDot) elapsed.snapTo(elapsed.value + dt)
             if (!active && alpha.value <= 0.01f) break
         }
     }
@@ -121,6 +123,8 @@ fun Modifier.borderBeam(
         val beamLen = perimeter * 98f / 360f
         val head = (if (reduceMotion) 0f else angle.value) / 360f * perimeter
         val segments = 24
+        // Stroke dung chung 24 doan: ban cu cap phat 24 Stroke/frame.
+        val beamStroke = Stroke(width = strokeWidth.toPx())
         for (i in 0 until segments) {
             val f0 = i.toFloat() / segments
             val f1 = (i + 1).toFloat() / segments
@@ -140,7 +144,7 @@ fun Modifier.borderBeam(
                         color = beamColor.copy(
                             alpha = beamColor.alpha * alphaF.coerceIn(0f, 1f),
                         ),
-                        style = Stroke(width = strokeWidth.toPx()),
+                        style = beamStroke,
                     )
                 }
             }
@@ -174,20 +178,35 @@ fun Modifier.borderBeam(
 @Composable
 fun BlinkDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReduceMotion()
-    val transition = rememberInfiniteTransition(label = "blinkDot")
-    val animatedAlpha = transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(
-            tween(600, easing = LinearEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "blinkAlpha",
-    )
+    if (reduceMotion) {
+        // Reduce Motion: cham tinh, KHONG khoi tao infinite transition
+        // (ban cu van chay vong frame vo han du alpha bi ep = 1).
+        Box(modifier.size(size).clip(CircleShape).background(color))
+        return
+    }
+    // Pha tich luy thay infinite transition (chu ky 1,2s: 1 -> 0,25
+    // trong 600ms roi nguoc lai): tab an dung vong, hien lai tiep
+    // pha cu, alpha khong nhay ve 1.
+    val tabActive = LocalTabActive.current
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(tabActive) {
+        if (!tabActive) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            phase.snapTo((phase.value + dt / 1.2f) % 1f)
+        }
+    }
     Box(
         modifier
             .size(size)
-            .graphicsLayer { alpha = if (reduceMotion) 1f else animatedAlpha.value }
+            .graphicsLayer {
+                val p = phase.value
+                val triangle = if (p < 0.5f) p * 2f else (1f - p) * 2f
+                alpha = 1f - 0.75f * triangle
+            }
             .clip(CircleShape)
             .background(color),
     )
@@ -220,8 +239,11 @@ fun RippleDot(
     // Vong frame duy nhat: throughput doi (realtime) khong restart effect
     // (restart lam dt nhay + huy/tao coroutine lien tuc khi cong suat tick).
     val currentPeriod by rememberUpdatedState(periodSec)
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) return@LaunchedEffect
+    // Tab an: dung vong frame, pha vong ping giu nguyen; hien lai
+    // lan tiep tu dung pha.
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(reduceMotion, tabActive) {
+        if (!tabActive || reduceMotion) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -234,11 +256,13 @@ fun RippleDot(
         Canvas(Modifier.size(dotSize * 3)) {
             val maxR = size.minDimension / 2f
             val dotR = dotSize.toPx() / 2f
+            // Stroke dung chung 3 vong (ban cu 3 Stroke/frame).
+            val ringStroke = Stroke(width = 1.5.dp.toPx())
             if (reduceMotion) {
                 drawCircle(
                     color = color.copy(alpha = color.alpha * 0.35f),
                     radius = dotR * 1.15f,
-                    style = Stroke(width = 1.5.dp.toPx()),
+                    style = ringStroke,
                 )
             } else {
                 for (i in 0..2) {
@@ -250,7 +274,7 @@ fun RippleDot(
                                 min(1f, p * 8f),
                         ),
                         radius = r,
-                        style = Stroke(width = 1.5.dp.toPx()),
+                        style = ringStroke,
                     )
                 }
             }

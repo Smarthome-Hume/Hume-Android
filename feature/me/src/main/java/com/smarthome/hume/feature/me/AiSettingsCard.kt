@@ -1,9 +1,12 @@
 package com.smarthome.hume.feature.me
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,8 @@ import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.PasswordOutputTransformation
 import com.smarthome.hume.core.ui.components.rememberHaptic
+import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.pressMorph
 
 /**
  * The cau hinh AI (tab Toi): provider, base URL, model, API key (ma hoa),
@@ -76,6 +81,13 @@ fun AiSettingsCard(vm: MeViewModel) {
     var dirty by remember { mutableStateOf(false) }
     // v117 iOS: the thu gon mac dinh, chevron mo rong (user 18:54).
     var expanded by remember { mutableStateOf(false) }
+    // Chevron xoay smooth doc trong graphicsLayer: ban cu rotationZ
+    // nhay thang 0<->180 trong khi noi dung expand dan.
+    val chev = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "expanderChev",
+    )
 
     fun doSave() {
         haptic()
@@ -137,10 +149,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { haptic(); expanded = !expanded }
+                    .pressMorph(pressedScale = 0.88f) { haptic(); expanded = !expanded }
                     .semantics {
                         contentDescription = if (expanded) "Thu gọn" else "Mở rộng"
                     },
@@ -151,14 +160,20 @@ fun AiSettingsCard(vm: MeViewModel) {
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
-                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                        .graphicsLayer { rotationZ = chev.value },
                 )
             }
         }
 
         // O nhap hien khi mo rong (v117 thu gon mac dinh). Tat AI
         // khong an o nhap: mo rong van sua duoc provider/model/key.
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(M3EMotion.smooth()) +
+                expandVertically(animationSpec = M3EMotion.smooth()),
+            exit = fadeOut(M3EMotion.smooth()) +
+                shrinkVertically(animationSpec = M3EMotion.smooth()),
+        ) {
         Column(Modifier.padding(top = 10.dp)) { // iOS expanded top 10
             // Hang 1: provider + model canh nhau, moi cai weight 1f
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,11 +271,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                         .height(40.dp)
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primary)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = ::doSave,
-                        ),
+                        .pressMorph(pressedScale = 0.92f, onClick = ::doSave),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -280,13 +291,11 @@ fun AiSettingsCard(vm: MeViewModel) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primaryContainer)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            enabled = !testing,
-                        ) {
-                            doSave()
-                            vm.testAiConnection()
+                        .pressMorph(pressedScale = 0.94f) {
+                            if (!testing) {
+                                doSave()
+                                vm.testAiConnection()
+                            }
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp), // iOS 14/8
                 ) {
@@ -337,6 +346,11 @@ private fun RowScope.AiDropdown(
 ) {
     val cs = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
+    val chev = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "aiDropdownChev",
+    )
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -355,7 +369,7 @@ private fun RowScope.AiDropdown(
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
-                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                        .graphicsLayer { rotationZ = chev.value },
                 )
             },
             modifier = Modifier

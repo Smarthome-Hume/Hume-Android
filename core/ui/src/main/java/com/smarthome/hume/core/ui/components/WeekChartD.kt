@@ -68,6 +68,28 @@ fun WeekChartD(
     val avg = vals.average().toFloat()
     // Mau kinh mo: surface trong suot 70% — khong vien, khong shadow cung
     val glassBg = cs.surface.copy(alpha = M3ETokens.Alpha.Glass)
+    // remember shape/style/dash: chaos entrance recompose 8 buoc,
+    // ban cu cap phat RoundedCornerShape + copy TextStyle tung cot/
+    // nhan moi buoc, dashPathEffect + floatArray moi lan ve Canvas.
+    val pillShape = remember { RoundedCornerShape(M3ETokens.Corner.Pill) }
+    val tinyShape = remember { RoundedCornerShape(M3ETokens.Corner.Tiny) }
+    val density0 = LocalDensity.current
+    val dashEffect = remember(density0) {
+        with(density0) {
+            PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+        }
+    }
+    val bodySmallBase = MaterialTheme.typography.bodySmall
+    val tooltipStyle = remember(bodySmallBase) {
+        bodySmallBase.copy(lineHeight = M3ETokens.Text.BodySmall.lineHeight)
+    }
+    val labelSmallBase = MaterialTheme.typography.labelSmall
+    val statLabelStyle = remember(labelSmallBase) {
+        labelSmallBase.copy(
+            fontSize = M3ETokens.Text.StatLabel.fontSize,
+            lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+        )
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -97,7 +119,7 @@ fun WeekChartD(
                 start = Offset(marginPx, yPx),
                 end = Offset(size.width - marginPx, yPx),
                 strokeWidth = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+                pathEffect = dashEffect,
             )
         }
         // Hieu ung cot nhay loan khi xuat hien (port iOS c5b64c6 startChaos):
@@ -154,7 +176,7 @@ fun WeekChartD(
                         )
                         layout(w, h) { placeable.place(0, 0) }
                     }
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
+                    .clip(pillShape)
                     .background(barColor)
                     .cardTapObserve { _, _ ->
                         selected = if (selected == i) null else i
@@ -183,9 +205,7 @@ fun WeekChartD(
                         Text(
                             "${labels.getOrElse(i) { "" }}: ${"%.1f".format(v)} $unit",
                             // bodySmall tran: LH M3 mac dinh 16 -> token 14,6 (audit muc 3).
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                            ),
+                            style = tooltipStyle,
                             fontWeight = FontWeight.Bold,
                             color = cs.onSurface,
                             textAlign = TextAlign.Center,
@@ -203,7 +223,7 @@ fun WeekChartD(
                     .offset(y = (avgY - 22.dp).coerceAtLeast(0.dp))
                     .padding(end = M3ETokens.Spacing.Xs)
                     // B-10/A-22: bo 8dp dung Corner.Tiny, khong muon Spacing.Sm lam bo.
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Tiny))
+                    .clip(tinyShape)
                     .background(glassBg)
                     .padding(horizontal = M3ETokens.Spacing.Sm, vertical = 3.dp),
             ) {
@@ -211,10 +231,7 @@ fun WeekChartD(
                     "TB ${"%.1f".format(avg)}",
                     // labelSmall tran: LH M3 mac dinh 16 -> token 13,4 (audit muc 3).
                     // iOS labelSmall 12pt (StatLabel 12/14,6).
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = M3ETokens.Text.StatLabel.fontSize,
-                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
-                    ),
+                    style = statLabelStyle,
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -233,10 +250,7 @@ fun WeekChartD(
                 l,
                 // iOS labelSmall 12pt (M3ETheme.swift:200), LH tu nhien
                 // 12 x 1.219 = 14,6 = StatLabel. (Comment cu ghi 11pt sai.)
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = M3ETokens.Text.StatLabel.fontSize,
-                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
-                ),
+                style = statLabelStyle,
                 fontWeight = if (today) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (today) cs.primary else cs.onSurfaceVariant,
                 textAlign = TextAlign.Center,

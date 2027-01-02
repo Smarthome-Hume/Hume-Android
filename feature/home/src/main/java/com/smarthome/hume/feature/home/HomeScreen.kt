@@ -82,6 +82,11 @@ import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.ui.components.m3ePageBottomPadding
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.LocalTabActive
+import com.smarthome.hume.core.ui.components.pressMorph
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
@@ -572,6 +577,9 @@ private fun BoxScope.MorphLoaderIndicator(
     val pull = state.distanceFraction
     val alpha = if (isRefreshing) 1f else (pull * 3f).coerceIn(0f, 1f)
     if (alpha <= 0f && !isRefreshing) return
+    // Tab an (refresh dang chay thi chuyen tab): khong chay infinite
+    // morph duoi tab khac; quay lai thi morph tiep tu dau.
+    if (!LocalTabActive.current) return
     val t = rememberInfiniteTransition(label = "morph")
     val f = t.animateFloat(
         initialValue = 0f,
@@ -590,9 +598,9 @@ private fun BoxScope.MorphLoaderIndicator(
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
-                shape = RoundedCornerShape(
-                    percent = (32 + (28 * f.value)).toInt(),
-                )
+                // Ban kinh dp float thay percent Int: percent lam tron
+                // tung 1% -> morph nhay bac ~43ms/bac thay vi muot.
+                shape = RoundedCornerShape((10.88f + 9.52f * f.value).dp)
                 clip = true
             }
             .size(34.dp)
@@ -637,10 +645,7 @@ private fun M3ESnackbar(data: SnackbarData) {
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                     modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { data.performAction() }
+                        .pressMorph(pressedScale = 0.92f) { data.performAction() }
                         .padding(
                             horizontal = M3ETokens.Spacing.Md,
                             vertical = M3ETokens.Spacing.CardGap,
@@ -766,11 +771,24 @@ private fun DialogButton(label: String, onClick: () -> Unit) {
     val haptic = rememberHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    // Nen/scale doc trong draw/layer: ban cu nen nhay thang + khong scale.
+    val bg = animateColorAsState(
+        targetValue = if (pressed) cs.primaryContainer
+        else androidx.compose.ui.graphics.Color.Transparent,
+        animationSpec = M3EMotion.snappy(),
+        label = "dialogBtnBg",
+    )
+    val scale = animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = M3EMotion.snappy(),
+        label = "dialogBtnScale",
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .clip(CircleShape)
-            .background(if (pressed) cs.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .drawBehind { drawRect(bg.value) }
             .clickable(
                 interactionSource = interaction,
                 indication = null,

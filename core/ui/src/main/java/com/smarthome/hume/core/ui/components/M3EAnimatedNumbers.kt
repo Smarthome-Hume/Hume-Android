@@ -7,10 +7,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -97,7 +99,11 @@ fun CountUpText(
 
     // LaunchedEffect tu cancel khi [value] doi → tuong duong iOS task?.cancel();
     // Animatable giu gia tri dang hien nen dem lai tu do, khong nhay ve 0.
-    LaunchedEffect(value, reduceMotion) {
+    // Tab an: dung dem tai cho (stagger chua chay thi chua tieu);
+    // hien lai dem tiep tu gia tri dang dung toi [value] moi nhat.
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(value, reduceMotion, tabActive) {
+        if (!tabActive) return@LaunchedEffect
         if (reduceMotion) {
             anim.snapTo(value.toFloat())
             return@LaunchedEffect
@@ -114,10 +120,22 @@ fun CountUpText(
         )
     }
 
+    // derivedStateOf chuoi + remember tnum: ban cu recompose moi
+    // frame va copy TextStyle (tnum) moi lan recompose.
+    val latestValue by rememberUpdatedState(value)
+    val latestFormat by rememberUpdatedState(format)
+    val displayText by remember(reduceMotion) {
+        derivedStateOf {
+            latestFormat(
+                if (reduceMotion) latestValue else anim.value.toDouble(),
+            )
+        }
+    }
+    val tnumStyle = remember(style) { style.tnum() }
     Text(
-        text = format(if (reduceMotion) value else anim.value.toDouble()),
+        text = displayText,
         modifier = modifier,
-        style = style.tnum(),
+        style = tnumStyle,
         color = color,
     )
 }
@@ -195,32 +213,64 @@ fun ChaoticNumber(
     val settleAnim = remember { Animatable(0f) }
     var settleFrom by remember { mutableDoubleStateOf(0.0) }
     var inSettle by remember { mutableStateOf(false) }
+    // Tien do giu qua luc an tab: dang nhay loan thi tiep step con
+    // lai, dang settle thi animate tiep tu pha dang dung — so hien
+    // thi khong nhay khi quay lai tab. [value] doi that thi lam lai
+    // tu dau nhu cu (ke ca doi luc an, xu ly khi hien lai).
+    var chaosStep by remember { mutableStateOf(0) }
+    var chaosValue by remember { mutableStateOf<Double?>(null) }
+    val tabActive = LocalTabActive.current
 
-    LaunchedEffect(value) {
-        inSettle = false
-        // Phase 1: nhay loan (40% thoi gian) — giu step vi la hieu ung chu y
-        val chaosSteps = 6
-        repeat(chaosSteps) {
-            val randomOffset = Random.nextDouble(-0.3, 0.3) * value
-            chaosDisplayed = maxOf(0.0, value + randomOffset)
-            delay((durationMs * 0.4 / chaosSteps).toLong())
+    LaunchedEffect(value, tabActive) {
+        if (!tabActive) return@LaunchedEffect
+        if (chaosValue != value) {
+            chaosValue = value
+            chaosStep = 0
+            inSettle = false
         }
-        // Phase 2: dem ve dung so (60% thoi gian) — Animatable vsync
-        settleFrom = chaosDisplayed
-        inSettle = true
-        settleAnim.snapTo(0f)
-        settleAnim.animateTo(1f, tween((durationMs * 0.6).toInt(), easing = M3EMotion.emphasized))
+        if (!inSettle) {
+            // Phase 1: nhay loan (40% thoi gian) — giu step vi la hieu ung chu y
+            val chaosSteps = 6
+            while (chaosStep < chaosSteps) {
+                val randomOffset = Random.nextDouble(-0.3, 0.3) * value
+                chaosDisplayed = maxOf(0.0, value + randomOffset)
+                chaosStep++
+                delay((durationMs * 0.4 / chaosSteps).toLong())
+            }
+            // Phase 2: dem ve dung so (60% thoi gian) — Animatable vsync
+            settleFrom = chaosDisplayed
+            inSettle = true
+            settleAnim.snapTo(0f)
+        }
+        // Thoi gian con lai theo pha: resume giua settle khong keo
+        // dai gap doi, vi tri lien tuc.
+        settleAnim.animateTo(
+            1f,
+            tween(
+                (durationMs * 0.6 * (1f - settleAnim.value)).toInt()
+                    .coerceAtLeast(1),
+                easing = M3EMotion.emphasized,
+            ),
+        )
     }
-    val displayed = if (inSettle) {
-        settleFrom + (value - settleFrom) * settleAnim.value.toDouble()
-    } else {
-        chaosDisplayed
+    val latestValue by rememberUpdatedState(value)
+    val latestFormat by rememberUpdatedState(format)
+    val displayText by remember {
+        derivedStateOf {
+            val displayed = if (inSettle) {
+                settleFrom + (latestValue - settleFrom) *
+                    settleAnim.value.toDouble()
+            } else {
+                chaosDisplayed
+            }
+            latestFormat(displayed)
+        }
     }
-
+    val tnumStyle = remember(style) { style.tnum() }
     Text(
-        text = format(displayed),
+        text = displayText,
         modifier = modifier,
-        style = style.tnum(),
+        style = tnumStyle,
         color = color,
     )
 }

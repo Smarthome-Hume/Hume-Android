@@ -1,9 +1,12 @@
 package com.smarthome.hume.feature.me
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +47,8 @@ import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.PasswordOutputTransformation
 import com.smarthome.hume.core.ui.components.rememberHaptic
+import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.pressMorph
 
 /**
  * The cau hinh xem camera Frigate tu xa (tab Toi): hostname Frigate tren
@@ -66,6 +71,13 @@ fun FrigateRemoteCard(vm: MeViewModel) {
     var dirty by remember { mutableStateOf(false) }
     // v117 iOS: the thu gon mac dinh, chevron mo rong (user 18:54).
     var expanded by remember { mutableStateOf(false) }
+    // Chevron xoay smooth doc trong graphicsLayer: ban cu rotationZ
+    // nhay thang 0<->180 trong khi noi dung expand dan.
+    val chev = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = M3EMotion.smooth(),
+        label = "expanderChev",
+    )
 
     fun doSave() {
         haptic()
@@ -114,10 +126,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { haptic(); expanded = !expanded }
+                    .pressMorph(pressedScale = 0.88f) { haptic(); expanded = !expanded }
                     .semantics {
                         contentDescription = if (expanded) "Thu gọn" else "Mở rộng"
                     },
@@ -128,12 +137,18 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
-                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                        .graphicsLayer { rotationZ = chev.value },
                 )
             }
         }
 
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(M3EMotion.smooth()) +
+                expandVertically(animationSpec = M3EMotion.smooth()),
+            exit = fadeOut(M3EMotion.smooth()) +
+                shrinkVertically(animationSpec = M3EMotion.smooth()),
+        ) {
         Column(Modifier.padding(top = 8.dp)) { // iOS VStack spacing 8
             M3ETextField(
                 value = url,
@@ -189,11 +204,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                         .height(40.dp)
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primary)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = ::doSave,
-                        ),
+                        .pressMorph(pressedScale = 0.92f, onClick = ::doSave),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -213,11 +224,8 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primaryContainer)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            enabled = !testing,
-                        ) {
+                        .pressMorph(pressedScale = 0.94f) {
+                            if (testing) return@pressMorph
                             haptic()
                             // Luu truoc roi moi test (save giu secret cu khi o nhap
                             // trong) -> ket qua test phan anh dung cau hinh that.

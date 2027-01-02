@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,10 +45,16 @@ fun M3EHeaderFade(
     /// (dao ham 6t-6t^2 cua smoothstep = 0 tai t=0 va t=1): noi muot voi
     /// phan dac peak phia tren VA voi noi dung trong suot phia duoi, nen
     /// mep duoi khong con vet cat. Chenh lon nhat giua 2 diem ke ~0.062.
-    val stops = (0..<24).map { i ->
-        val t = i / 23f
-        val s = t * t * (3 - 2 * t) // smoothstep: 0 -> 1, doc 0 o 2 dau
-        t to color.copy(alpha = peak * (1 - s))
+    // remember theo mau: ban cu dung lai list 24 stop + Brush moi
+    // lan parent recompose (headerHeight doi khi cum an ninh mo).
+    val peakColor = remember(color) { color.copy(alpha = peak) }
+    val brush = remember(color) {
+        val stops = Array(24) { i ->
+            val t = i / 23f
+            val s = t * t * (3 - 2 * t) // smoothstep: 0 -> 1, doc 0 o 2 dau
+            t to color.copy(alpha = peak * (1 - s))
+        }
+        Brush.verticalGradient(*stops)
     }
     Column(modifier.fillMaxWidth().height(height)) {
         if (height > 72.dp) {
@@ -55,14 +62,14 @@ fun M3EHeaderFade(
                 Modifier
                     .fillMaxWidth()
                     .height(height - 72.dp)
-                    .background(color.copy(alpha = peak)),
+                    .background(peakColor),
             )
         }
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(minOf(height, 72.dp))
-                .background(Brush.verticalGradient(*stops.toTypedArray())),
+                .background(brush),
         )
     }
 }

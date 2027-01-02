@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import com.smarthome.hume.core.ui.components.OvershootNumber
 import com.smarthome.hume.core.ui.components.toSmartVndParts
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.LocalTabActive
 import com.smarthome.hume.core.ui.components.tnum
 import com.smarthome.hume.core.ui.components.toSmartPowerParts
 import com.smarthome.hume.core.ui.components.toVnd
@@ -836,28 +838,46 @@ private fun DevicesCard(
     // hoac danh sach doi moi recompose the nay.
     val deviceSlice by vm.devices.collectAsState()
     val deviceMode = deviceSlice.mode
-    // Tu quet lai thiet bi moi 15s khi card active (port iOS DevicesCard.task).
-    LaunchedEffect(Unit) {
+    // Tu quet lai thiet bi moi 15s khi card active (port iOS
+    // DevicesCard.task). Gate theo tab: ban cu LaunchedEffect(Unit)
+    // chay ca khi tab Nang luong an (keep-alive) — quet thiet bi 15s/lan
+    // vinh vien du khong ai xem. Quay lai tab thi dem lai 15s.
+    val tabActive = LocalTabActive.current
+    LaunchedEffect(tabActive) {
+        if (!tabActive) return@LaunchedEffect
         while (true) {
             delay(15_000)
             vm.refreshDevices()
         }
     }
-    // Doi che do: rows fade/slide ra (180ms) roi vao lai voi stagger 45ms
+    // Doi che do: rows fade/slide ra (180ms) roi vao lai voi stagger 45ms.
+    // Du lieu hien thi STAGE rieng (shownSlice): ban cu devs lay thang
+    // slice moi ngay khi bam segment nen hang fade-out da la du lieu
+    // che do moi, doi xong moi stagger vao lai cung du lieu do.
+    // shownSlice chi doi o diem mo (sau 180ms), cung luc rowsVisible
+    // bat lai; cap nhat cung che do (refresh 15s/realtime) thi dong bo
+    // ngay, khong staging.
     var rowsVisible by remember { mutableStateOf(true) }
     var firstMode by remember { mutableStateOf(true) }
+    var shownSlice by remember { mutableStateOf(deviceSlice) }
+    val latestSlice by rememberUpdatedState(deviceSlice)
+    LaunchedEffect(deviceSlice) {
+        if (deviceSlice.mode == shownSlice.mode) shownSlice = deviceSlice
+    }
     LaunchedEffect(deviceMode) {
         if (firstMode) {
             firstMode = false
+            shownSlice = latestSlice
             return@LaunchedEffect
         }
         rowsVisible = false
         delay(180)
+        shownSlice = latestSlice
         rowsVisible = true
     }
-    // Top 5 theo che do: gia tri that tu HA (bo jitter demo).
-    val devs = remember(deviceSlice) {
-        deviceSlice.devices.sortedByDescending { it.value }.take(5)
+    // Top 5 theo che do dang hien: gia tri that tu HA (bo jitter demo).
+    val devs = remember(shownSlice) {
+        shownSlice.devices.sortedByDescending { it.value }.take(5)
     }
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
@@ -908,7 +928,7 @@ private fun DevicesCard(
                 )
             }
             devs.forEachIndexed { i, d ->
-                DeviceRow(d = d, mode = deviceMode,
+                DeviceRow(d = d, mode = shownSlice.mode,
                     visible = rowsVisible, index = i)
             }
         }

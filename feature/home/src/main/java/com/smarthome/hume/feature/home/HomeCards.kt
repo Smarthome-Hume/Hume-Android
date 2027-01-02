@@ -96,6 +96,8 @@ import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.data.AiTip
 import com.smarthome.hume.core.data.isPhoneMotionTip
 import com.smarthome.hume.core.ui.components.M3EMotion
+import com.smarthome.hume.core.ui.components.pressMorph
+import androidx.compose.animation.core.animateDpAsState
 import com.smarthome.hume.core.ui.avatar.LoopingVideoAvatar
 import com.smarthome.hume.core.ui.avatar.UserAvatar
 import com.smarthome.hume.core.ui.components.MsIcon
@@ -145,7 +147,7 @@ fun HomeHeader(
             Modifier
                 .size(55.dp)
                 .onGloballyPositioned { onAvatarPositioned(it.boundsInWindow()) }
-                .clickable(onClick = onAvatarTap),
+                .pressMorph(pressedScale = 0.94f, onClick = onAvatarTap),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -493,6 +495,10 @@ fun SuggestCard(
     // tha qua nguong -> bay len + mo dan roi xoa; tha som -> nay spring ve cu.
     var pressing by remember { mutableStateOf(false) }
     var dragDy by remember { mutableFloatStateOf(0f) }
+    // Job snap theo tay: huy job cu chua chay de launch khong xep hang
+    // sau ngon tay o 120Hz (snapTo qua MutatorMutex, launch moi su kien
+    // drag thi offset tre pha dan sau tay).
+    var dragSnapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val offsetYPx = remember { Animatable(0f) }
     val cardAlpha = remember { Animatable(1f) }
     val cardScale = remember { Animatable(1f) }
@@ -500,11 +506,20 @@ fun SuggestCard(
     val flyOutPx = with(density) { 180.dp.toPx() }
     val fadeRangePx = with(density) { 240.dp.toPx() }
     val pressSpring = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+    // Bay/mo va nay-ve chay SONG SONG: ban cu animateTo noi tiep tung
+    // thuoc tinh (bay 320ms xong moi mo 300ms; nay ve offset xong moi
+    // scale/alpha) -> the bay dac roi dung yen mo dan, tong 620ms+.
     suspend fun dismissCurrentTip() {
         val tip = tips.getOrNull(pagerState.currentPage) ?: return
         haptic()
-        offsetYPx.animateTo(-flyOutPx, tween(320, easing = M3EMotion.emphasizedAcc))
-        cardAlpha.animateTo(0f, tween(300))
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                offsetYPx.animateTo(
+                    -flyOutPx, tween(320, easing = M3EMotion.emphasizedAcc),
+                )
+            }
+            launch { cardAlpha.animateTo(0f, tween(300)) }
+        }
         dismissed[tip.key] = tip.title + "|" + tip.sub
         // Reset cho tip ke tiep hien ra
         offsetYPx.snapTo(0f)
@@ -514,9 +529,11 @@ fun SuggestCard(
     }
     suspend fun springBack() {
         dragDy = 0f
-        offsetYPx.animateTo(0f, pressSpring)
-        cardScale.animateTo(1f, pressSpring)
-        cardAlpha.animateTo(1f, tween(200))
+        kotlinx.coroutines.coroutineScope {
+            launch { offsetYPx.animateTo(0f, pressSpring) }
+            launch { cardScale.animateTo(1f, pressSpring) }
+            launch { cardAlpha.animateTo(1f, tween(200)) }
+        }
     }
     // Menu an giu yen 2s (the goi y ngoai luoi, iOS cung ngoai luoi
     // vi cu chi vuot len xoa noi tai): Them the moi/Sua trang/Xoa
@@ -547,15 +564,18 @@ fun SuggestCard(
                     onDrag = { change, dragAmount ->
                         change.consume()
                         dragDy += dragAmount.y
-                        scope.launch {
-                            offsetYPx.snapTo(dragDy)
+                        val dyNow = dragDy
+                        dragSnapJob?.cancel()
+                        dragSnapJob = scope.launch {
+                            offsetYPx.snapTo(dyNow)
                             cardAlpha.snapTo(
-                                (1f - min(-dragDy / fadeRangePx, 0.5f)).coerceIn(0f, 1f),
+                                (1f - min(-dyNow / fadeRangePx, 0.5f)).coerceIn(0f, 1f),
                             )
                         }
                     },
                     onDragEnd = {
                         pressing = false
+                        dragSnapJob?.cancel()
                         scope.launch {
                             if (dragDy <= -dismissThresholdPx) dismissCurrentTip()
                             else springBack()
@@ -563,6 +583,7 @@ fun SuggestCard(
                     },
                     onDragCancel = {
                         pressing = false
+                        dragSnapJob?.cancel()
                         scope.launch { springBack() }
                     },
                 )
@@ -648,12 +669,23 @@ fun SuggestCard(
                 ) {
                     tips.forEachIndexed { i, _ ->
                         val selected = i == pagerState.currentPage
+                        // Dot 5<->7dp animate doc trong layout lambda:
+                        // ban cu nhay thang kich thuoc khi doi trang.
+                        val dotSize = animateDpAsState(
+                            targetValue = if (selected) 7.dp else 5.dp,
+                            animationSpec = M3EMotion.snappy(),
+                            label = "suggestDot$i",
+                        )
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
-                                // (2026-11-18) Cat MANH 04:30: dots 7/5->6/4dp.
-                                // (2026-11-18) Tang lai 09:47: dots ve 7/5dp.
-                                .size(if (selected) 7.dp else 5.dp)
+                                .layout { measurable, _ ->
+                                    val sz = dotSize.value.roundToPx()
+                                    val placeable = measurable.measure(
+                                        Constraints.fixed(sz, sz),
+                                    )
+                                    layout(sz, sz) { placeable.place(0, 0) }
+                                }
                                 .clip(CircleShape)
                                 .background(
                                     if (selected) cs.onSurface
@@ -842,12 +874,17 @@ fun CameraPopupOverlay(
         }
     }
 
-    // rectAnim doc trong offset/layout phase: ban cu doc composition ->
-    // overlay + CameraFeedCard recompose moi frame spring mo/dong popup.
+    // Layer scale nhu M3EPopupAnimation.PopupRectContent: the do MOT
+    // lan o kho dich, morph bang graphicsLayer scale/translation doc
+    // rectAnim trong layer phase. Ban cu ep layout fixed(w,h) theo
+    // rect dang animate -> CameraFeedCard (feed 16:9, badge,
+    // AndroidView/AsyncImage) relayout + ve lai moi frame morph,
+    // vuot ngan sach 8,3ms o 120Hz (goc cua showFeed=!closing
+    // 2026-11-19). Gio moi frame chi composite layer da ve, feed
+    // giu nguyen ca luc thu ve nut nhu iOS; noi dung/bo goc scale
+    // theo the trong luc morph, dung yen thi y het thiet ke dich.
     val origin = overlayRect?.topLeft ?: Offset.Zero
-    // Chua do duoc overlay + khong co source: chua ve card (tranh nhay 1 frame
-    // o goc 0,0); chi hien nen mo dan.
-    val cardVisible = sourceRect != null || overlayRect != null
+    val target = targetRect()
     Box(
         Modifier
             .fillMaxSize()
@@ -860,7 +897,11 @@ fun CameraPopupOverlay(
             ),
         contentAlignment = Alignment.TopStart,
     ) {
-        if (cardVisible) {
+        // Chua do duoc overlay thi chua co kho dich: chi nen mo dan
+        // 1 frame dau (onGloballyPositioned ban ngay sau layout dau,
+        // spring cung chi bat dau sau do nen the xuat hien dung o
+        // vi tri nut, khong nhay full-size).
+        if (target != null) {
             CameraFeedCard(
                 camKey = camKey,
                 camName = camName,
@@ -868,32 +909,43 @@ fun CameraPopupOverlay(
                 unlocked = unlocked,
                 onUnlock = { unlocked = true },
                 mjpegUrl = secRepo.mjpegUrl(camKey),
-                // (2026-11-19) Luc thu (closing): chi ve vo the, khong ve
-                // feed/blur/badge — moi frame do lai + ve lai feed theo the
-                // dang thu nho vuot ngan sach 8.3ms o 120Hz nen animation
-                // rot frame, nhin nhu khung (user bao van khung sau fix
-                // delay 300ms). Vo the chi la 1 rounded rect, chay du 120Hz.
-                showFeed = !closing,
                 modifier = Modifier
                     .offset {
-                        val r = rectAnim.value
                         IntOffset(
-                            (r.left - origin.x).roundToInt(),
-                            (r.top - origin.y).roundToInt(),
+                            (target.left - origin.x).roundToInt(),
+                            (target.top - origin.y).roundToInt(),
                         )
                     }
                     .layout { measurable, _ ->
-                        val r = rectAnim.value
-                        val w = r.width.roundToInt().coerceAtLeast(0)
-                        val h = r.height.roundToInt().coerceAtLeast(0)
+                        val w = target.width.roundToInt().coerceAtLeast(0)
+                        val h = target.height.roundToInt().coerceAtLeast(0)
                         val placeable = measurable.measure(
                             Constraints.fixed(w, h),
                         )
                         layout(w, h) { placeable.place(0, 0) }
                     }
-                    // Clip theo bo card de feed 16:9 khong tran ra ngoai
-                    // giua chuyen dong (luc card chua dat ti le tu nhien).
-                    .clip(RoundedCornerShape(M3ETokens.Corner.CardLarge))
+                    .graphicsLayer {
+                        val r = rectAnim.value
+                        scaleX = if (target.width > 0f) {
+                            r.width / target.width
+                        } else {
+                            1f
+                        }
+                        scaleY = if (target.height > 0f) {
+                            r.height / target.height
+                        } else {
+                            1f
+                        }
+                        translationX = r.center.x - target.center.x
+                        translationY = r.center.y - target.center.y
+                        // Clip trong layer de bo clip scale/dich
+                        // theo the (clip ngoai layer se cat theo
+                        // kho dich tinh).
+                        clip = true
+                        shape = RoundedCornerShape(
+                            M3ETokens.Corner.CardLarge,
+                        )
+                    }
                     // Chan tap xuyen qua the lam dong popup
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

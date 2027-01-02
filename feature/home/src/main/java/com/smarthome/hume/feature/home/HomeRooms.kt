@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -250,17 +251,25 @@ fun RoomGrid(
     }
     // Doc version de recompose sau moi lan luu/xoa/khoi phuc.
     val v = version
-    val overrides = remember(v, rooms.map { it.key }) {
-        rooms.associate { it.key to cardOverrideOf(context, HOME_ROOMS_SURFACE, it.key) }
+    // Khoa override theo key phong (tick nhiet/cong suat khong doc
+    // lai override), items nho de DragCardGrid khong recompose ca
+    // luoi phong theo tick entity la.
+    val roomKeys = remember(rooms) { rooms.map { it.key } }
+    val overrides = remember(v, roomKeys) {
+        roomKeys.associate {
+            it to cardOverrideOf(context, HOME_ROOMS_SURFACE, it)
+        }
     }
     val added = remember(
         v,
         com.smarthome.hume.core.ui.components.PageEditState.addedVersion,
     ) { addedCardsOf(context, HOME_ROOMS_SURFACE) }
-    val items = buildList {
-        rooms.filter { overrides[it.key]?.hidden != true }
-            .forEach { add(RoomGridItem(it.key, it, null)) }
-        added.forEach { add(RoomGridItem("added:${it.id}", null, it)) }
+    val items = remember(rooms, overrides, added) {
+        buildList {
+            rooms.filter { overrides[it.key]?.hidden != true }
+                .forEach { add(RoomGridItem(it.key, it, null)) }
+            added.forEach { add(RoomGridItem("added:${it.id}", null, it)) }
+        }
     }
     Column(modifier) {
         // v111: DragCardGrid dung chung (keo-tha + mat do 2/3/4 +
@@ -1480,13 +1489,27 @@ fun RoomSheet(
     val roomOverride = remember(customV, room.key) {
         cardOverrideOf(context, HOME_ROOMS_SURFACE, room.key)
     }
-    val effRoom = effectiveRoom(room, roomOverride, entityStates)
+    // Nho theo dung entity bi rebind: entityStates tick lien tuc
+    // (ca nha) recompose sheet, nhung effRoom/effClimate chi doi khi
+    // entity cua phong/dieu hoa doi — ban cu copy RoomUi/ClimateUi
+    // moi recompose, ke ca giua animation mo/keo sheet.
+    val tempBound = roomOverride?.entityBindings?.get("temp")
+        ?.let { entityStates[it] }
+    val humidityBound = roomOverride?.entityBindings?.get("humidity")
+        ?.let { entityStates[it] }
+    val effRoom = remember(room, roomOverride, tempBound, humidityBound) {
+        effectiveRoom(room, roomOverride, entityStates)
+    }
     // Rebind dieu hoa: entity moi co trong entityStates thi dung
     // trang thai/nhiet do/mode cua no, cong suat giu cua dieu hoa cu.
-    val effClimate: ClimateUi? = run {
-        val boundId = roomOverride?.entityBindings?.get("climate")
-            ?.takeIf { it.isNotBlank() && it != room.climate?.entityId }
-        val bound = boundId?.let { entityStates[it] }
+    val climateBoundId = roomOverride?.entityBindings?.get("climate")
+        ?.takeIf { it.isNotBlank() && it != room.climate?.entityId }
+    val climateBound = climateBoundId?.let { entityStates[it] }
+    val effClimate: ClimateUi? = remember(
+        room.climate, climateBoundId, climateBound,
+    ) {
+        val boundId = climateBoundId
+        val bound = climateBound
         if (boundId != null && bound != null) {
             ClimateUi(
                 entityId = boundId,
@@ -1506,7 +1529,13 @@ fun RoomSheet(
             room.climate
         }
     }
-    val deviceOverrides = remember(customV, room.devices.map { it.entityId }) {
+    // Khoa theo entityId (tick cong suat/trang thai khong doc lai
+    // override), list id nho theo room.devices thay vi map cap phat
+    // moi recompose sheet.
+    val deviceIds = remember(room.devices) {
+        room.devices.map { it.entityId }
+    }
+    val deviceOverrides = remember(customV, deviceIds) {
         room.devices.associate {
             it.entityId to cardOverrideOf(context, deviceSurface, it.entityId)
         }
@@ -1771,16 +1800,33 @@ fun RoomSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
                             // Dot 3: an the hidden, them the nguoi dung
                             // them, an giu yen mo form sua.
-                            val deviceItems = buildList {
-                                room.devices
-                                    .filter {
-                                        deviceOverrides[it.entityId]?.hidden != true
+                            // Nho items: buildList moi recompose tao
+                            // List moi (unstable) lam DragCardGrid +
+                            // moi the recompose theo tick entity la,
+                            // ke ca giua animation mo/keo sheet.
+                            val deviceItems = remember(
+                                room.devices, deviceOverrides, addedDevices,
+                            ) {
+                                buildList {
+                                    room.devices
+                                        .filter {
+                                            deviceOverrides[it.entityId]
+                                                ?.hidden != true
+                                        }
+                                        .forEach {
+                                            add(
+                                                DeviceGridItem(
+                                                    it.entityId, it, null,
+                                                ),
+                                            )
+                                        }
+                                    addedDevices.forEach {
+                                        add(
+                                            DeviceGridItem(
+                                                "added:${it.id}", null, it,
+                                            ),
+                                        )
                                     }
-                                    .forEach {
-                                        add(DeviceGridItem(it.entityId, it, null))
-                                    }
-                                addedDevices.forEach {
-                                    add(DeviceGridItem("added:${it.id}", null, it))
                                 }
                             }
                             com.smarthome.hume.core.ui.components.DragCardGrid(
@@ -1814,10 +1860,26 @@ fun RoomSheet(
                               ) {
                                 val raw = item.device
                                 if (raw != null) {
-                                    val d = effectiveDevice(
-                                        raw, deviceOverrides[raw.entityId],
-                                        entityStates,
-                                    )
+                                    // Nho theo dung entity rebind cua
+                                    // the nay: tick entity la khong copy
+                                    // DeviceUi moi cho moi the.
+                                    val deviceOverride =
+                                        deviceOverrides[raw.entityId]
+                                    val mainBound = deviceOverride
+                                        ?.entityBindings?.get("main")
+                                        ?.let { entityStates[it] }
+                                    val powerBound = deviceOverride
+                                        ?.entityBindings?.get("power")
+                                        ?.let { entityStates[it] }
+                                    val d = remember(
+                                        raw, deviceOverride,
+                                        mainBound, powerBound,
+                                    ) {
+                                        effectiveDevice(
+                                            raw, deviceOverride,
+                                            entityStates,
+                                        )
+                                    }
                                     DeviceRow(
                                         d,
                                         compact = raw.entityId !=
@@ -2293,13 +2355,17 @@ private fun EnvTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val longPressHaptic = rememberLongPressHaptic()
+    // Lambda lam key pointerInput thi recompose (tick nhiet/am) huy
+    // detector giua cu an giu; callback on dinh qua updatedState.
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
     Box(
         modifier = modifier
             .then(
                 if (onLongPress != null) {
-                    Modifier.pointerInput(onLongPress) {
+                    Modifier.pointerInput(Unit) {
                         detectTapGestures(onLongPress = {
-                            longPressHaptic(); onLongPress()
+                            longPressHaptic()
+                            currentOnLongPress?.invoke()
                         })
                     }
                 } else {
@@ -2533,11 +2599,18 @@ private fun ClimateModeGroup(
     enabled: Boolean,
     onMode: (String, String) -> Unit,
 ) {
-    val modes = c.modes.filter { it in hvacLabels }.takeIf { it.isNotEmpty() }
-        ?: listOf("cool", "heat", "auto", "fan_only")
+    // Nho modes/labels: filter+map cap phat list moi moi recompose
+    // (tick nhiet do dieu hoa) lam EsubGroup recompose theo.
+    val modes = remember(c.modes) {
+        c.modes.filter { it in hvacLabels }.takeIf { it.isNotEmpty() }
+            ?: listOf("cool", "heat", "auto", "fan_only")
+    }
+    val modeLabels = remember(modes) {
+        modes.map { hvacLabels[it] ?: it }
+    }
     val selectedMode = c.hvacMode.takeIf { it in modes } ?: modes.first()
     EsubGroup(
-        items = modes.map { hvacLabels[it] ?: it },
+        items = modeLabels,
         selectedIndex = modes.indexOf(selectedMode),
         onSelect = { onMode(c.entityId, modes[it]) },
         fontSize = M3ETokens.Text.Caption.fontSize,
@@ -2687,26 +2760,56 @@ fun DeviceRow(
             val nameSize = (14f * s).coerceAtLeast(11f)
             val statusSize = (12f * s).coerceAtLeast(10f)
             val switchScale = s.coerceIn(0.8f, 1f)
-            val powerText = d.powerW?.takeIf { d.isOn && it > 0 }?.let { w ->
-                if (w >= 1000) "%.1f kW".format(w / 1000)
-                else "%.0f W".format(w)
-            }
-            val statusText = buildString {
-                append(
-                    when {
-                        contactOpen == true -> "Đang mở"
-                        contactOpen == false -> "Đang đóng"
-                        narrow || templateCompact ->
-                            if (d.isOn) "Bật" else "Tắt"
-                        d.isOn -> "Đang bật"
-                        else -> "Đang tắt"
-                    },
+            // Style/text nho theo dau vao: recompose theo tick entity
+            // khong copy TextStyle + String.format lai cho moi the;
+            // luc keo doi mat do s doi tung frame thi style doi theo
+            // (thiet ke scale theo be rong, khong tranh duoc).
+            val typography = MaterialTheme.typography
+            val nameStyle = remember(nameSize, typography) {
+                typography.bodyMedium.copy(
+                    fontSize = nameSize.sp,
+                    lineHeight = (nameSize * 1.219f).sp,
                 )
-                if (contactOpen == null && powerText != null) {
-                    append(" · ").append(powerText)
+            }
+            val statusStyle = remember(statusSize, typography) {
+                typography.bodySmall.copy(
+                    fontSize = statusSize.sp,
+                    lineHeight = (statusSize * 1.219f).sp,
+                )
+            }
+            val chipStyle = remember(s, typography) {
+                typography.labelSmall.copy(
+                    fontSize = (11f * s).coerceAtLeast(10f).sp,
+                    lineHeight = ((11f * s).coerceAtLeast(10f) * 1.219f).sp,
+                )
+            }
+            val powerText = remember(d.powerW, d.isOn) {
+                d.powerW?.takeIf { d.isOn && it > 0 }?.let { w ->
+                    if (w >= 1000) "%.1f kW".format(w / 1000)
+                    else "%.0f W".format(w)
                 }
-                if (!narrow && !roomLabel.isNullOrBlank()) {
-                    append(" · ").append(roomLabel)
+            }
+            val statusText = remember(
+                contactOpen, narrow, templateCompact, d.isOn,
+                powerText, roomLabel,
+            ) {
+                buildString {
+                    append(
+                        when {
+                            contactOpen == true -> "Đang mở"
+                            contactOpen == false -> "Đang đóng"
+                            narrow || templateCompact ->
+                                if (d.isOn) "Bật" else "Tắt"
+                            d.isOn -> "Đang bật"
+                            else -> "Đang tắt"
+                        },
+                    )
+                    if (contactOpen == null && powerText != null) {
+                        append(" · ").append(powerText)
+                    }
+                    if (!narrow && !roomLabel.isNullOrBlank()) {
+                        append(" · ").append(roomLabel)
+                    }
                 }
             }
             Column(
@@ -2758,10 +2861,7 @@ fun DeviceRow(
                     } else if (contactOpen != null) {
                         Text(
                             if (contactOpen) "MỞ" else "ĐÓNG",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = (11f * s).coerceAtLeast(10f).sp,
-                                lineHeight = ((11f * s).coerceAtLeast(10f) * 1.219f).sp,
-                            ),
+                            style = chipStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = if (contactOpen) cs.onErrorContainer else cs.onSurfaceVariant,
                             maxLines = 1,
@@ -2781,10 +2881,7 @@ fun DeviceRow(
                 }
                 Text(
                     d.label,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = nameSize.sp,
-                        lineHeight = (nameSize * 1.219f).sp,
-                    ),
+                    style = nameStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -2799,10 +2896,7 @@ fun DeviceRow(
                 if (!templateMinimal) {
                     Text(
                         statusText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = statusSize.sp,
-                            lineHeight = (statusSize * 1.219f).sp,
-                        ),
+                        style = statusStyle,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -2818,10 +2912,7 @@ fun DeviceRow(
                     // khong chen vao dong trang thai ngan.
                     Text(
                         roomLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = statusSize.sp,
-                            lineHeight = (statusSize * 1.219f).sp,
-                        ),
+                        style = statusStyle,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -2988,13 +3079,22 @@ fun DeviceRow(
         }
         // Slot noi dung mo rong (GAP-07): mo 450ms / dong 700ms theo
         // dung curve the an ninh iOS (spring 0.45 mo / 0.7 dong).
+        // Spec nho co dinh: tao spec moi moi recompose (tick entity
+        // giua luc mo/dong) lam AnimatedVisibility nhan spec doi
+        // giua animation.
+        val expandEnter = remember {
+            expandVertically(tween(450, easing = M3EMotion.spring)) +
+                fadeIn(tween(450, easing = M3EMotion.spring))
+        }
+        val expandExit = remember {
+            shrinkVertically(tween(700, easing = M3EMotion.spring)) +
+                fadeOut(tween(700, easing = M3EMotion.spring))
+        }
         if (expandedContent != null) {
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(tween(450, easing = M3EMotion.spring)) +
-                    fadeIn(tween(450, easing = M3EMotion.spring)),
-                exit = shrinkVertically(tween(700, easing = M3EMotion.spring)) +
-                    fadeOut(tween(700, easing = M3EMotion.spring)),
+                enter = expandEnter,
+                exit = expandExit,
             ) {
                 // (2026-11-18) Khoi phuc: khe tren slot mo rong 6->12dp (iOS 12pt).
                 Column(modifier = Modifier.padding(top = M3ETokens.RoomSheet.ExpandedGap)) {

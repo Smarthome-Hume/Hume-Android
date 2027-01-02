@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -24,8 +26,17 @@ fun Modifier.riseIn(delayMs: Int = 0): Modifier = composed {
         if (delayMs > 0) delay(delayMs.toLong())
         progress.animateTo(1f, animationSpec = tween(700, easing = M3EMotion.emphasized))
     }
-    this.graphicsLayer {
-        alpha = progress.value
-        translationY = (1f - progress.value) * with(density) { 22.dp.toPx() }
+    // Xong entrance (alpha 1, dich 0) thi bo graphicsLayer han:
+    // ban cu moi the rise giu 1 layer compositing vinh vien, cuon
+    // trang phai composite tung layer du khong con hieu ung nao.
+    val done by remember { derivedStateOf { progress.value >= 1f } }
+    val risePx = remember(density) { with(density) { 22.dp.toPx() } }
+    if (done) {
+        this
+    } else {
+        this.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * risePx
+        }
     }
 }

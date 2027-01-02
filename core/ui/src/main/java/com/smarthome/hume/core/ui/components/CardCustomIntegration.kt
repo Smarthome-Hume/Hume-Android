@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -360,7 +361,13 @@ fun Modifier.longPress2s(
     onTap: (() -> Unit)? = null,
 ): Modifier = composed {
     val longPressHaptic = rememberLongPressHaptic()
-    this.pointerInput(onLongPress, onTap) {
+    // Callback qua rememberUpdatedState + pointerInput(Unit): ban cu
+    // lay lambda lam key, caller tao lambda moi moi recompose (tick
+    // entity/cuon) -> detector bi huy/dung lai, hen 2s reset giua
+    // luc dang giu yen (menu mo tre/khong mo).
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val currentOnTap by rememberUpdatedState(onTap)
+    this.pointerInput(Unit) {
     val slop = viewConfiguration.touchSlop
     awaitPointerEventScope {
         while (true) {
@@ -385,7 +392,7 @@ fun Modifier.longPress2s(
             if (released == null && !cancelled) {
                 fired = true
                 longPressHaptic()
-                onLongPress()
+                currentOnLongPress()
                 // Nuot den khi nha tay de khong ban tap/click duoi.
                 while (true) {
                     val event = awaitPointerEvent()
@@ -393,7 +400,7 @@ fun Modifier.longPress2s(
                     if (event.changes.none { it.pressed }) break
                 }
             } else if (!cancelled && !fired) {
-                onTap?.invoke()
+                currentOnTap?.invoke()
             }
         }
     }
@@ -428,7 +435,11 @@ data class CardCustomizeInfo(
  */
 fun Modifier.cardTapObserve(
     onTap: (Offset, IntSize) -> Unit,
-): Modifier = this.pointerInput(onTap) {
+): Modifier = composed {
+    // Nhu longPress2s: lambda lam key pointerInput thi recompose
+    // (tick bieu do) huy detector giua cu cham.
+    val currentOnTap by rememberUpdatedState(onTap)
+    this.pointerInput(Unit) {
     val slop = viewConfiguration.touchSlop
     awaitPointerEventScope {
         while (true) {
@@ -456,9 +467,10 @@ fun Modifier.cardTapObserve(
                 true
             }
             if (released != null && !cancelled) {
-                upPos?.let { onTap(it, size) }
+                upPos?.let { currentOnTap(it, size) }
             }
         }
+    }
     }
 }
 
@@ -472,17 +484,20 @@ fun Modifier.cardTapObserve(
 fun Modifier.cardLongPressMenu(
     onMenu: (Rect) -> Unit,
 ): Modifier = composed {
-    var rect by remember { mutableStateOf(Rect.Zero) }
+    // Ref thuong, khong state: onGloballyPositioned ban moi frame
+    // cuon (positionInWindow doi), ghi state o day recompose the
+    // tung frame cuon du rect chi doc luc menu mo.
+    val rectRef = remember { object { var v: Rect = Rect.Zero } }
     this
         .onGloballyPositioned { coords ->
             val pos = coords.positionInWindow()
-            rect = Rect(
+            rectRef.v = Rect(
                 pos.x, pos.y,
                 pos.x + coords.size.width,
                 pos.y + coords.size.height,
             )
         }
-        .longPress2s(onLongPress = { onMenu(rect) })
+        .longPress2s(onLongPress = { onMenu(rectRef.v) })
 }
 
 // ---------- the muc trang: vo section + menu/thu vien ----------
@@ -636,12 +651,14 @@ fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
         job.cancel()
         rotAnim.animateTo(0f, tween(150, easing = LinearEasing))
     }
-    val rot = rotAnim.value
     Box(
         modifier = modifier
             .offset(x = 8.dp, y = (-8).dp) // iOS offset 8/-8
             .size(24.dp)
-            .graphicsLayer { rotationZ = rot }
+            // Doc Animatable trong graphicsLayer: ban cu doc trong
+            // composition (val rot = rotAnim.value) recompose badge
+            // moi frame rung 1,5s, nhan len so badge che do sua.
+            .graphicsLayer { rotationZ = rotAnim.value }
             .clip(CircleShape)
             .background(cs.error)
             .clickable(onClick = onClick),
@@ -1614,6 +1631,11 @@ fun PageTitleOptions(
     var showLibrary by remember { mutableStateOf(false) }
     var editAdded by remember { mutableStateOf<AddedCard?>(null) }
 
+    // Ref thuong + snapshot luc mo menu: ghi state anchor trong
+    // onGloballyPositioned recompose title moi frame cuon trang.
+    val titleAnchorRef = remember {
+        object { var v = androidx.compose.ui.geometry.Rect.Zero }
+    }
     var titleAnchor by remember {
         mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     }
@@ -1625,7 +1647,7 @@ fun PageTitleOptions(
             Modifier
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInRoot()
-                    titleAnchor = androidx.compose.ui.geometry.Rect(
+                    titleAnchorRef.v = androidx.compose.ui.geometry.Rect(
                         pos.x, pos.y,
                         pos.x + coords.size.width,
                         pos.y + coords.size.height,
@@ -1633,8 +1655,15 @@ fun PageTitleOptions(
                 }
                 .pointerInput(target.pageKey) {
                     detectTapGestures(
-                        onTap = { showMenu = true },
-                        onLongPress = { longPressHaptic(); showMenu = true },
+                        onTap = {
+                            titleAnchor = titleAnchorRef.v
+                            showMenu = true
+                        },
+                        onLongPress = {
+                            longPressHaptic()
+                            titleAnchor = titleAnchorRef.v
+                            showMenu = true
+                        },
                     )
                 },
         ) {
@@ -1789,10 +1818,14 @@ fun AddedSectionCards(
     // Giu yen 2s the them -> menu doi mau/xoa (iOS AddedCardView
     // onLongPressGesture 2s); truoc day chi xoa duoc o che do sua.
     var menuCard by remember { mutableStateOf<AddedCard?>(null) }
-    var cardAnchors by remember {
-        mutableStateOf<Map<String, androidx.compose.ui.geometry.Rect>>(
-            emptyMap(),
-        )
+    // Ref thuong + snapshot luc mo menu: ban cu ghi map state trong
+    // onGloballyPositioned -> recompose ca cum + cap phat map moi
+    // moi frame cuon cho tung the them.
+    val cardAnchorsRef = remember {
+        mutableMapOf<String, androidx.compose.ui.geometry.Rect>()
+    }
+    var menuAnchor by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     }
     var libraryCard by remember { mutableStateOf<AddedCard?>(null) }
     if (added.isEmpty() && !editing) return
@@ -1805,16 +1838,18 @@ fun AddedSectionCards(
                 Modifier
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInRoot()
-                        val rect = androidx.compose.ui.geometry.Rect(
-                            pos.x, pos.y,
-                            pos.x + coords.size.width,
-                            pos.y + coords.size.height,
-                        )
-                        if (cardAnchors[card.id] != rect) {
-                            cardAnchors = cardAnchors + (card.id to rect)
-                        }
+                        cardAnchorsRef[card.id] =
+                            androidx.compose.ui.geometry.Rect(
+                                pos.x, pos.y,
+                                pos.x + coords.size.width,
+                                pos.y + coords.size.height,
+                            )
                     }
-                    .longPress2s(onLongPress = { menuCard = card }),
+                    .longPress2s(onLongPress = {
+                        menuAnchor = cardAnchorsRef[card.id]
+                            ?: androidx.compose.ui.geometry.Rect.Zero
+                        menuCard = card
+                    }),
             ) {
                 AddedCardTile(
                     card = card,
@@ -1837,8 +1872,7 @@ fun AddedSectionCards(
     }
     menuCard?.let { card ->
         CardEditMenu(
-            anchor = cardAnchors[card.id]
-                ?: androidx.compose.ui.geometry.Rect.Zero,
+            anchor = menuAnchor,
             onDismiss = { menuCard = null },
             onChangeTemplate = {
                 libraryCard = card
@@ -2016,9 +2050,29 @@ private fun AnchoredMenu(
             }
         }
     }
+    // Dong menu: exit scale/fade nguoc ve dung neo mui ten (cung
+    // transformOrigin voi enter, enter giu nguyen snappy). Moi
+    // duong dong (cham ngoai/back/chon muc) qua requestDismiss:
+    // chay exit 200ms emphasizedAcc roi moi goi onDismiss cua
+    // caller + action cua muc — caller giu menu trong composition
+    // den luc do. Caller tu go menu (anchor null/doi tab) thi
+    // khong co exit, gioi han cua Popup. Reduce Motion: dong ngay.
+    val reduceMotion = rememberReduceMotion()
+    var dismissing by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun requestDismiss(action: (() -> Unit)? = null) {
+        if (dismissing) return
+        if (reduceMotion) {
+            onDismiss()
+            action?.invoke()
+            return
+        }
+        pendingAction = action
+        dismissing = true
+    }
     androidx.compose.ui.window.Popup(
         popupPositionProvider = positionProvider,
-        onDismissRequest = onDismiss,
+        onDismissRequest = { requestDismiss() },
         properties = androidx.compose.ui.window.PopupProperties(
             focusable = true,
             dismissOnBackPress = true,
@@ -2030,6 +2084,17 @@ private fun AnchoredMenu(
         // Doc Animatable trong graphicsLayer: chi invalidate draw.
         val menuAnim = remember { Animatable(0f) }
         LaunchedEffect(Unit) { menuAnim.animateTo(1f, M3EMotion.snappy()) }
+        LaunchedEffect(dismissing) {
+            if (!dismissing) return@LaunchedEffect
+            // animateTo tren cung Animatable huy enter dang chay,
+            // tiep tu gia tri hien tai — dong giua luc mo khong nhay.
+            menuAnim.animateTo(
+                0f,
+                tween(200, easing = M3EMotion.emphasizedAcc),
+            )
+            onDismiss()
+            pendingAction?.invoke()
+        }
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
         Column(
             modifier = Modifier
@@ -2075,9 +2140,8 @@ private fun AnchoredMenu(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(rowHeightDp)
-                                .clickable {
-                                    onDismiss()
-                                    action()
+                                .clickable(enabled = !dismissing) {
+                                    requestDismiss(action)
                                 }
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

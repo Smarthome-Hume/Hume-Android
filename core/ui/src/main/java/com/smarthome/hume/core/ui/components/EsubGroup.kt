@@ -24,6 +24,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +99,18 @@ fun EsubGroup(
     // tu set sau khi snap; dung chung mot state se lam effect chay vao
     // nhanh animate truot tu goc 0,0).
     var boundsReady by remember { mutableStateOf(false) }
+    // Bounds o chon doi SAU khi pill da dat (segment doi be ngang: xoay
+    // man, the cha mo rong, font scale, items doi so luong) thi pill
+    // phai bam theo ngay — ban cu effect chi chay khi selectedIndex doi
+    // nen pill nam sai o/cu kich thuoc toi lan chon ke tiep. Snap (khong
+    // animateTo): bounds doi tung frame luc resize ma animateTo thi moi
+    // frame huy/restart spring (retarget chain), pill tre pha sau o.
+    // Chi o dang chon moi kich hoat, va chi khi bounds that su doi nen
+    // luc pill truot (bounds tinh) khong co launch nao chen vao.
+    val scope = rememberCoroutineScope()
+    val latestSelected by rememberUpdatedState(selectedIndex)
+    val pillPlacedRef = rememberUpdatedState(pillPlaced)
+    var snapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     LaunchedEffect(selectedIndex, boundsReady) {
         val b = itemBounds.getOrNull(selectedIndex) ?: return@LaunchedEffect
         if (!pillPlaced) {
@@ -185,10 +199,23 @@ fun EsubGroup(
                             )
                             if (itemBounds.getOrNull(i) != bounds) {
                                 itemBounds[i] = bounds
-                                // Lan dau o duoc chon co bounds: kich hoat
-                                // effect dat pill (snap, khong truot).
-                                if (i == selectedIndex && !boundsReady) {
-                                    boundsReady = true
+                                if (i == latestSelected) {
+                                    if (!boundsReady) {
+                                        // Lan dau o duoc chon co bounds: kich
+                                        // hoat effect dat pill (snap).
+                                        boundsReady = true
+                                    } else if (pillPlacedRef.value) {
+                                        // Resize sau khi da dat: snap theo
+                                        // bounds moi, huy snap cu chua chay
+                                        // de khong xep hang launch tung frame.
+                                        snapJob?.cancel()
+                                        snapJob = scope.launch {
+                                            pillX.snapTo(bounds.x)
+                                            pillY.snapTo(bounds.y)
+                                            pillW.snapTo(bounds.w)
+                                            pillH.snapTo(bounds.h)
+                                        }
+                                    }
                                 }
                             }
                         }
