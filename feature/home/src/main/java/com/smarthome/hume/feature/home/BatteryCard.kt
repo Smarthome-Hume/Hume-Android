@@ -32,7 +32,6 @@ import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.NumberFlowText
 import com.smarthome.hume.core.ui.components.borderBeam
-import com.smarthome.hume.core.ui.components.toSmartPower
 import com.smarthome.hume.core.ui.components.WavyBatteryBar
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
@@ -56,19 +55,27 @@ fun BatteryCard(
     val soc = battery.soc.coerceIn(0, 100)
     val reserve = battery.reservePct
     val usage = battery.usagePct
-    // timeText = "H:MM" tu BatteryTimeCalc v70 (null khi NGHỈ); bien "—" /
-    // "Đã đầy" / "Đã cạn" hien thang nhu iOS HomeBatteryCard:88-101, khong an
-    // nhu text rac cua sensor template cu (parseDurationBig tra null cho
-    // text khong phai duration — chi 3 chuoi nay duoc hien thang).
-    // v118 muc 6: sac nho hien SOC% (vd "72%") thay dau gach.
+    // v124: sac/xa so lon LUON thoi gian con lai (ke ca hang
+    // tram/nghin gio), nghi so lon SOC%, thieu du lieu "—".
+    // timeText tu AppHomeRepository da theo dung quy tac nay.
     val bigTime = parseDurationBig(battery.timeText)
         ?: battery.timeText?.takeIf {
-            it == "Đã đầy" || it == "Đã cạn" || it.endsWith("%")
+            it == "—" || it == "Đã đầy" || it == "Đã cạn" || it.endsWith("%")
         }
+        ?: if (battery.isResting) "$soc%" else "—"
     // Dot 2B: tong phut cho NumberFlow gio lon (iOS .numberFlow tren
     // bigTime, HomeBatteryCard.swift:203); null khi bigTime la
     // chuoi khong so ("—"/"Đã đầy"/"Đã cạn") -> giu Text thuong.
     val bigMinutes = parseDurationMinutes(battery.timeText)
+    // iOS minimumScaleFactor 0.45 (v124): thoi gian hang
+    // tram/nghin gio chu dai, thu font theo do dai de khong
+    // tran the/de cot "Ket thuc luc".
+    val bigFontSize = when {
+        bigTime.length <= 7 -> 45.sp
+        bigTime.length == 8 -> 40.sp
+        bigTime.length == 9 -> 36.sp
+        else -> 32.sp
+    }
 
     // lineHeight: iOS KHONG dat lineHeight o dau ca (M3EType chi co
     // Font.custom(size, weight) — M3ETheme.swift; grep 0 hit "lineHeight"
@@ -151,11 +158,9 @@ fun BatteryCard(
             battery.isDischarging -> cs.secondaryContainer to cs.onSecondaryContainer
             else -> androidx.compose.ui.graphics.Color.Transparent to cs.onSurfaceVariant
         }
-        // Pill trang thai + cong suat sac/xa W/kW (iOS
-        // HomeBatteryCard.swift:160-182): dang sac/xa luon co chi so
-        // that |powerW| ESP (ap x dong BMS, v122) NumberFlow
-        // smartPower canh pill (spacing 10), ke ca khi gio lon
-        // khong uoc luong duoc; nghi thi an.
+        // Pill trang thai (v124: bo gia tri cong suat W canh
+        // pill — so lon thoi gian la chi so chinh cua the).
+        // Nghi pill khong mau (transparent + chu trung tinh).
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -178,25 +183,10 @@ fun BatteryCard(
                     color = pillFg,
                 )
             }
-            if (!battery.isResting) {
-                NumberFlowText(
-                    value = kotlin.math.abs(battery.powerW),
-                    format = { it.toSmartPower() },
-                    // iOS M3EType.titleMedium = 16 semibold.
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        lineHeight = TextUnit.Unspecified,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    // Dot 1 da co NumberFlow; dot 2B kiem lai +
-                    // throttle 0 nhu iOS HomeBatteryCard.swift:185-188.
-                    throttleMs = 0,
-                )
-            }
         }
-        // Hume goc: chi hien thoi gian lon + ket thuc luc khi KHONG nghi
-        // VA chi khi parse duoc duration that (null = template tra text trang thai).
-        if (!battery.isResting && bigTime != null) {
+        // So lon + ket thuc luc: sac/xa thoi gian con lai,
+        // nghi SOC% (v124) — luon hien.
+        run {
         Spacer(Modifier.height(2.dp))
         // Thoi gian lon + ket thuc luc (layout anh mau)
         Row(
@@ -213,8 +203,7 @@ fun BatteryCard(
                     value = bigMinutes.toDouble(),
                     format = { formatDurationBig(it.toInt()) },
                     style = MaterialTheme.typography.displayMedium.copy(
-                        // iOS batteryBig 45 light co dinh, khong thu khi >=24h.
-                        fontSize = MaterialTheme.typography.displayMedium.fontSize,
+                        fontSize = bigFontSize,
                         lineHeight = TextUnit.Unspecified,
                         letterSpacing = (-0.5).sp,
                     ),
@@ -225,7 +214,10 @@ fun BatteryCard(
             } else {
                 Text(
                     bigTime,
-                    style = MaterialTheme.typography.displayMedium.copy(lineHeight = TextUnit.Unspecified),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = bigFontSize,
+                        lineHeight = TextUnit.Unspecified,
+                    ),
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.5).sp,
                     color = cs.onSurface,
@@ -250,8 +242,9 @@ fun BatteryCard(
                     // .numberFlow tren endTime, HomeBatteryCard
                     // .swift:217): encode "HH:mm" thanh phut
                     // trong ngay, format lai %02d:%02d dung chuoi cu.
-                    // et luon HH:mm 24h (AppHomeRepository) nen parse
-                    // chac; parse loi thi fallback Text nguyen van.
+                    // et "HH:mm" (<=48h) NumberFlow; "dd/MM HH:mm"
+                    // (>48h, v124) parseClockMinutes tra null ->
+                    // fallback Text nguyen van.
                     val endMinutes = parseClockMinutes(et)
                     if (endMinutes != null) {
                         NumberFlowText(

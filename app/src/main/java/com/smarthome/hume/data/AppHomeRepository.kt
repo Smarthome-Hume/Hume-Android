@@ -535,9 +535,21 @@ class AppHomeRepository(
         // 31.2 A — khong phai tong he thong). Pack 2 khong co trong danh sach
         // iOS (chi master, pack_1, pack_3, pack_4) — copy nguyen.
         val bmsPacks = listOf("master", "pack_1", "pack_3", "pack_4")
-        val fccAh = bmsPacks.sumOf { bms("sensor.powerwall_bms_${it}_full_charge_cap") ?: 0.0 }
-        val limChgA = bms("sensor.powerwall_bms_master_py_chg_current_limit")
-            ?: bmsPacks.sumOf { bms("sensor.powerwall_bms_${it}_charge_current_limit") ?: 0.0 }
+        // v124: fccAh thieu thi suy tu dung luong con lai
+        // (rmAh / SOC) — cung so do BMS, khong bia dung luong;
+        // ca hai thieu moi chiu Unknown.
+        val fccValues = bmsPacks.mapNotNull { bms("sensor.powerwall_bms_${it}_full_charge_cap") }
+        val rmValues = bmsPacks.mapNotNull { bms("sensor.powerwall_bms_${it}_remaining_cap") }
+        val fccAh = if (fccValues.isNotEmpty()) fccValues.sum()
+            else if (rmValues.isNotEmpty() && bmsSoc > 0) rmValues.sum() / (bmsSoc / 100)
+            else 0.0
+        // v111/v124: lim he thong co the = 0 (thieu) — lay gioi
+        // han DUONG dau tien; ca hai thieu -> 0, BatteryTimeCalc
+        // tu fallback tran C-rate setting.
+        val limChgA = listOf(
+            bms("sensor.powerwall_bms_master_py_chg_current_limit"),
+            bmsPacks.sumOf { bms("sensor.powerwall_bms_${it}_charge_current_limit") ?: 0.0 },
+        ).firstOrNull { it != null && it > 0 } ?: 0.0
         val limDisA =
             bmsPacks.sumOf { bms("sensor.powerwall_bms_${it}_discharge_current_limit") ?: 0.0 }
         val settings = batterySettingsFrom(entities)
@@ -563,27 +575,37 @@ class AppHomeRepository(
             dischargeLimitSoc = effectiveLimit.toDouble(),
             charging = charging,
             discharging = discharging,
+            // v122/v124: cong suat ESP + ap pack de suy dong khi
+            // EMA thieu/nho/sai dau luc chuyen chieu.
+            flowW = battPowerW,
+            packVolt = battSnap.voltageV
+                ?: bms("sensor.powerwall_bms_master_py_system_voltage"),
         )
-        // iOS HomeBatteryCard:88-101 — .minutes -> "H:MM" + gio ket thuc
-        // (chi khi > 0 phut); .unknown -> "—"; .full -> "Đã đầy";
-        // .empty -> "Đã cạn". Luc nghi khong hien thoi gian (null).
-        // v118 muc 6: sac nho (trickle) khong con dau gach — thoi
-        // gian khong uoc luong duoc hoac >48h thi so lon hien SOC%.
-        val runtimeText: String? = if (resting) null else when (battTime) {
+        // v124: dang sac/xa so lon LUON la thoi gian con lai ke
+        // ca sac nho 1-20W va hang tram/nghin gio — bo nhanh
+        // thay SOC% khi >48h/khong uoc luong duoc. Nghi so lon
+        // SOC%. Unknown khi sac/xa chi con khi thieu han du
+        // lieu dung luong/dong ESP -> "—", khong bia so.
+        val runtimeText: String = if (resting) "$soc%" else when (battTime) {
             is BatteryTime.Minutes ->
-                if (battTime.minutes > 48 * 60) "$soc%"
-                else "${battTime.minutes / 60}:${(battTime.minutes % 60).toString().padStart(2, '0')}"
-            BatteryTime.Unknown -> "$soc%"
+                "${battTime.minutes / 60}:${(battTime.minutes % 60).toString().padStart(2, '0')}"
+            BatteryTime.Unknown -> "—"
             BatteryTime.Full -> "Đã đầy"
             BatteryTime.Empty -> "Đã cạn"
         }
+        // "Ket thuc luc": trong 48h hien gio, xa hon hien
+        // ngay/gio (v124).
         val endTime: String? =
-            if (battTime is BatteryTime.Minutes && battTime.minutes > 0 &&
-                battTime.minutes <= 48 * 60
-            ) {
-                val end = java.time.LocalTime.now().plusMinutes(battTime.minutes.toLong())
-                // 24h co dinh (port iOS 05827af, en_US_POSIX)
-                String.format(java.util.Locale.US, "%02d:%02d", end.hour, end.minute)
+            if (!resting && battTime is BatteryTime.Minutes && battTime.minutes > 0) {
+                val end = java.time.LocalDateTime.now().plusMinutes(battTime.minutes.toLong())
+                if (battTime.minutes <= 48 * 60) {
+                    String.format(java.util.Locale.US, "%02d:%02d", end.hour, end.minute)
+                } else {
+                    String.format(
+                        java.util.Locale.US, "%02d/%02d %02d:%02d",
+                        end.dayOfMonth, end.monthValue, end.hour, end.minute,
+                    )
+                }
             } else null
 
         val alarmId = alarmEntityId()
@@ -1196,9 +1218,42 @@ private sealed interface BatteryTime {
     data object Empty : BatteryTime // "Đã cạn": SOC da o nguong ngat xa
 }
 
-/** Nguong deadband iOS CurrentEMA.deadband: duoi 2.0 A coi nhu khong co dong
- * (nghi / trickle). 2.0 A ≈ 100 W o 52 V. */
-private const val BATTERY_TIME_DEADBAND_A = 2.0
+// v124: KHONG deadband uoc luong nua (2,0 A -> 0,4 A o v111 ->
+// bo han). Chieu sac/xa da duoc enum ESP xac nhan truoc khi cong
+// thuc chay; dong duong bat ky theo dung chieu deu cho thoi gian
+// that, ke ca sac 1 W (hang nghin gio van hien so that).
+private const val BATTERY_NOMINAL_PACK_VOLT = 51.2
+
+/** Dong hieu dung cho chieu dang xet (A, do lon > 0), v111/v124:
+ * uu tien dong BMS da EMA khi dung chieu (duong bat ky); BMS
+ * thieu/nho/sai dau luc chuyen chieu ma cong suat ESP xac nhan
+ * -> suy dong |flowW| / ap pack (live 40-60V, else danh dinh).
+ * Hai nguon lech >2x = EMA lag -> tin dong suy tu flowW. */
+private fun batteryEffectiveCurrent(
+    currentEma: Double,
+    flowW: Double,
+    packVolt: Double?,
+    charging: Boolean,
+): Double? {
+    val bms = if (charging) currentEma else -currentEma
+    val flow = if (charging) flowW else -flowW
+    val volt = packVolt?.takeIf { it in 40.0..60.0 } ?: BATTERY_NOMINAL_PACK_VOLT
+    val derived = if (flow > 0) flow / volt else 0.0
+    if (bms > 0) {
+        if (derived > 0 && (bms < derived / 2 || bms > derived * 2)) return derived
+        return bms
+    }
+    return if (derived > 0) derived else null
+}
+
+/** Tran dong (A) tu cac gioi han duong: limit he thong <= 0 =
+ * THIEU du lieu, bo qua thay vi min() keo tran ve 0 (v111). */
+private fun batteryCurrentCap(systemLimitA: Double, cRate: Double, fccAh: Double): Double {
+    var cap = Double.POSITIVE_INFINITY
+    if (systemLimitA > 0) cap = minOf(cap, systemLimitA)
+    if (cRate > 0 && fccAh > 0) cap = minOf(cap, cRate * fccAh)
+    return cap
+}
 
 /** Goi CV (GIA DINH — xem ghi chu dau file iOS): pha CV bat dau o SOC nay.
  * Port iOS BatteryTimeCalc.socCVKnee = 90.0. */
@@ -1215,10 +1270,16 @@ private fun batteryTimeCalc(
     dischargeLimitSoc: Double, // limit hieu dung luc xa: backupSoc (co luoi) hoac overdischargeSoc (mat dien), %
     charging: Boolean,
     discharging: Boolean,
+    flowW: Double = 0.0,
+    packVolt: Double? = null,
 ): BatteryTime {
-    if (charging) return batteryChargeTime(soc, currentEma, cellMax, fccAh, limChgA, settings)
+    if (charging) {
+        return batteryChargeTime(soc, currentEma, cellMax, fccAh, limChgA, settings, flowW, packVolt)
+    }
     if (discharging) {
-        return batteryDischargeTime(soc, currentEma, fccAh, limDisA, settings, dischargeLimitSoc)
+        return batteryDischargeTime(
+            soc, currentEma, fccAh, limDisA, settings, dischargeLimitSoc, flowW, packVolt,
+        )
     }
     return BatteryTime.Unknown
 }
@@ -1232,18 +1293,21 @@ private fun batteryChargeTime(
     fccAh: Double,
     limChgA: Double,
     settings: BatterySettings,
+    flowW: Double,
+    packVolt: Double?,
 ): BatteryTime {
     if (fccAh <= 0) return BatteryTime.Unknown
-    if (currentEma <= BATTERY_TIME_DEADBAND_A) return BatteryTime.Unknown
+    val iEff = batteryEffectiveCurrent(currentEma, flowW, packVolt, charging = true)
+        ?: return BatteryTime.Unknown
     if (soc >= settings.cutoffSoc) return BatteryTime.Full
     val qTgt = settings.cutoffSoc / 100 * fccAh
     val qNow = soc / 100 * fccAh
     val dQ = qTgt - qNow
     if (dQ <= 0) return BatteryTime.Full
     val iCut = settings.cutoffCRate * fccAh
-    val iCap = minOf(limChgA, settings.chargeLimitCRate * fccAh)
-    val iCC = minOf(currentEma, iCap)
-    if (iCC <= BATTERY_TIME_DEADBAND_A) return BatteryTime.Unknown
+    val iCap = batteryCurrentCap(limChgA, settings.chargeLimitCRate, fccAh)
+    val iCC = minOf(iEff, iCap)
+    if (iCC <= 0) return BatteryTime.Unknown
     // Vao pha CV khi cell cao nhat cham nguong HOAC SOC da qua goi.
     val cvCell = minOf(settings.cellMaxVolt, settings.chargeCV / 16)
     val qKnee = BATTERY_TIME_SOC_CV_KNEE / 100 * fccAh
@@ -1255,7 +1319,7 @@ private fun batteryChargeTime(
     // (neu dong vao da duoi nguong ngat thi khong con gi de giam).
     val iCVEnd = minOf(iCC, iCut)
     val iCVAvg = (iCC + iCVEnd) / 2
-    val tCV = dQcv / maxOf(iCVAvg, BATTERY_TIME_DEADBAND_A) // gio
+    val tCV = dQcv / iCVAvg // gio (iCVAvg > 0 vi iCC > 0)
     return BatteryTime.Minutes(((tCC + tCV) * 60).roundToInt())
 }
 
@@ -1268,12 +1332,18 @@ private fun batteryDischargeTime(
     limDisA: Double,
     settings: BatterySettings,
     dischargeLimitSoc: Double,
+    flowW: Double,
+    packVolt: Double?,
 ): BatteryTime {
     if (fccAh <= 0) return BatteryTime.Unknown
-    if (currentEma >= -BATTERY_TIME_DEADBAND_A) return BatteryTime.Unknown
+    val iEff = batteryEffectiveCurrent(currentEma, flowW, packVolt, charging = false)
+        ?: return BatteryTime.Unknown
     if (soc <= settings.dischargeCutoffSoc) return BatteryTime.Empty
-    val iDis = minOf(kotlin.math.abs(currentEma), limDisA, settings.dischargeLimitCRate * fccAh)
-    if (iDis <= BATTERY_TIME_DEADBAND_A) return BatteryTime.Unknown
+    val iDis = minOf(
+        iEff,
+        batteryCurrentCap(limDisA, settings.dischargeLimitCRate, fccAh),
+    )
+    if (iDis <= 0) return BatteryTime.Unknown
     val qNow = soc / 100 * fccAh
     val dQ: Double
     if (soc > dischargeLimitSoc) {
