@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -81,7 +84,6 @@ import com.smarthome.hume.core.ui.components.pressMorph
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -179,6 +181,16 @@ fun PillsRow(
     val rootView = LocalView.current.rootView
     var expandedViewportWidthPx by remember { mutableIntStateOf(0) }
     val bulbSquashAnim = remember { Animatable(1f) }
+    // Scroll ngang hang expanded hoist len day: khi thu gon phai cuon ve 0
+    // TRUOC khi compact lat layout, khong thi offset cuon bi huy dot ngot
+    // (compact bo horizontalScroll) -> ca hang nhay ngang 1 frame.
+    val expandedScrollState = rememberScrollState()
+    // Offset bay cua bulb pill khi compact lat SpaceBetween: layout x nhay
+    // tu sat sec pill (160dp) ve mep phai ngay 1 frame; offset am bu dung
+    // khoang nhay roi spring ve 0 -> pill truot lien mach thay vi dich
+    // chuyen tuc thoi roi moi nay squash tai cho.
+    val bulbFlyOffsetPx = remember { Animatable(0f) }
+    val density = LocalDensity.current
     LaunchedEffect(securityExpanded) {
         val collapsing = wasExpanded && !securityExpanded
         wasExpanded = securityExpanded
@@ -190,6 +202,11 @@ fun PillsRow(
                 )
             }
         } else if (collapsing) {
+            launch {
+                expandedScrollState.animateScrollTo(
+                    0, tween(350, easing = M3EMotion.emphasized),
+                )
+            }
             delay(300)
             launch {
                 bulbSquashAnim.animateTo(
@@ -231,6 +248,25 @@ fun PillsRow(
             animationSpec = tween(300, easing = M3EMotion.emphasized),
             label = "bulbPillW",
         )
+        // Khoang bulb nhay khi compact lat: mep phai (maxWidth - pillW)
+        // tru vi tri sat sec pill (PillWidth + khe 10). Chi bay khi vua
+        // thu gon tu expanded; lan dau composition compact san thi khong.
+        val bulbJumpPx = with(density) {
+            (maxWidth - compactPillWidth - PillWidth - 10.dp).toPx()
+        }
+        var prevCompact by remember { mutableStateOf(compact) }
+        LaunchedEffect(compact) {
+            val justCollapsed = compact && !prevCompact
+            prevCompact = compact
+            if (justCollapsed && bulbJumpPx > 0f) {
+                bulbFlyOffsetPx.snapTo(-bulbJumpPx)
+                bulbFlyOffsetPx.animateTo(
+                    0f, tween(700, easing = M3EMotion.emphasized),
+                )
+            } else if (!compact) {
+                bulbFlyOffsetPx.snapTo(0f)
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (compact) {
@@ -268,7 +304,7 @@ fun PillsRow(
                                 }
                             }
                         }
-                        .horizontalScroll(rememberScrollState())
+                        .horizontalScroll(expandedScrollState)
                     else Modifier.fillMaxWidth(),
                 ),
         ) {
@@ -310,7 +346,14 @@ fun PillsRow(
                 // nen 2 pill khong bi don width.
                 AnimatedVisibility(
                     visible = securityExpanded,
-                    enter = fadeIn(tween(450, easing = M3EMotion.emphasized)),
+                    // expandHorizontally: cum mode mo dan be ngang day bulb
+                    // truot sang phai; chi fade thi be ngang full ngay frame
+                    // dau -> bulb dich chuyen tuc thoi (khung mo).
+                    enter = fadeIn(tween(450, easing = M3EMotion.emphasized)) +
+                        expandHorizontally(
+                            animationSpec = tween(350, easing = M3EMotion.emphasized),
+                            expandFrom = Alignment.Start,
+                        ),
                     exit = fadeOut(tween(300)) + shrinkHorizontally(
                         animationSpec = tween(350, easing = M3EMotion.emphasizedAcc),
                         shrinkTowards = Alignment.Start,
@@ -359,7 +402,9 @@ fun PillsRow(
                 // bulbSquash). Truyen State: doc .value o day se recompose
                 // ca PillsRow moi frame suot chuoi squash 120+1200ms.
                 squashState = bulbSquashAnim,
-                modifier = Modifier.animatedWidth(bulbW).height(PillHeight),
+                modifier = Modifier
+                    .offset { IntOffset(bulbFlyOffsetPx.value.roundToInt(), 0) }
+                    .animatedWidth(bulbW).height(PillHeight),
             )
         }
     }
@@ -553,34 +598,19 @@ private fun BulbPill(
     val haptic = rememberHaptic()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // Scale X/Y: truoc day animateFloatAsState voi target = squash doi
-    // moi frame -> recompose BulbPill moi frame + retarget tween lien
-    // tuc. Giu nguyen dung co che do (animateValueAsState ben trong la
-    // Animatable + animateTo moi khi target doi, cung spec 300/450ms
-    // spring, cung target) nhung cap target qua snapshotFlow thay vi
-    // composition -> quy dao/cam giac nhu cu, khong recompose.
-    val scaleXAnim = remember { Animatable(1f) }
-    val scaleYAnim = remember { Animatable(1f) }
+    // Scale nhan: Animatable rieng chi animate khi pressed doi (spring
+    // snappy nhu pressMorph). Squash doc TRUC TIEP trong graphicsLayer:
+    // ban cu cap squash qua snapshotFlow+collectLatest+animateTo(tween)
+    // -> moi frame squash doi lai huy animation dang chay va restart
+    // tween tu dau, van toc reset lien tuc -> scale tre pha, pill meo
+    // oval keo dai (anh user 02/01). Doc thang gia tri squash (von da
+    // duoc animate bang tween/spring o PillsRow) thi scaleX/Y luon dong
+    // pha voi SquashPillShape, chi invalidate layer.
+    val pressScaleAnim = remember { Animatable(1f) }
     LaunchedEffect(pressed) {
-        snapshotFlow { if (pressed) 0.93f else squashState.value }
-            .collectLatest { target ->
-                if (target != scaleXAnim.targetValue) {
-                    scaleXAnim.animateTo(
-                        target, tween(300, easing = M3EMotion.spring),
-                    )
-                }
-            }
-    }
-    LaunchedEffect(pressed) {
-        snapshotFlow {
-            if (pressed) 0.93f else 1f + (1f - squashState.value) * 0.5f
-        }.collectLatest { target ->
-            if (target != scaleYAnim.targetValue) {
-                scaleYAnim.animateTo(
-                    target, tween(450, easing = M3EMotion.spring),
-                )
-            }
-        }
+        pressScaleAnim.animateTo(
+            if (pressed) 0.93f else 1f, M3EMotion.snappy(),
+        )
     }
     // State (khong delegate): radius doc trong graphicsLayer lambda,
     // bg trong drawBehind.
@@ -598,8 +628,16 @@ private fun BulbPill(
     )
     val cardModifier = modifier
         .graphicsLayer {
-            scaleX = scaleXAnim.value
-            scaleY = scaleYAnim.value
+            val squash = if (pressed) 1f else squashState.value
+            scaleX = pressScaleAnim.value * squash
+            scaleY = pressScaleAnim.value * (1f + (1f - squash) * 0.5f)
+            // Nen ngang neo mep trai (diem va cham voi sec pill): mep trai
+            // dung yen, than pill nen ve phia phai; nhan thi scale tam.
+            transformOrigin = if (pressed) {
+                TransformOrigin.Center
+            } else {
+                TransformOrigin(0f, 0.5f)
+            }
             // iOS: khi nhan thi shape squash reset ve 1.0 (p ? 1.0 : squash)
             shape = SquashPillShape(
                 squash = if (pressed) 1f else squashState.value,

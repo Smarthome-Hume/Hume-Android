@@ -79,15 +79,25 @@ fun EsubGroup(
     val pill = RoundedCornerShape(M3ETokens.Corner.Pill)
     val haptic = rememberHaptic()
     // Bounds tung o (px, toa do trong Box chua) de pill truot toi dung o.
-    var itemBounds by remember(items.size) {
-        mutableStateOf<List<ItemBounds>>(emptyList())
+    // Ref thuong, KHONG state: ghi bounds trong onGloballyPositioned ma
+    // la state thi moi lan layout doi (segment trong sheet dang mo rong,
+    // xoay man, font scale) lai recompose ca segment + LaunchedEffect
+    // retarget pill animateTo moi frame (huy/restart spring lien tuc ->
+    // pill tre pha, khựng). Chi pillPlaced la state de kich hoat dat pill
+    // lan dau; chon o thi effect doc ref moi nhat.
+    val itemBounds = remember(items.size) {
+        arrayOfNulls<ItemBounds>(items.size)
     }
     val pillX = remember { Animatable(0f) }
     val pillY = remember { Animatable(0f) }
     val pillW = remember { Animatable(0f) }
     val pillH = remember { Animatable(0f) }
     var pillPlaced by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedIndex, itemBounds) {
+    // Trigger rieng: bounds o chon vua co lan dau (pillPlaced do effect
+    // tu set sau khi snap; dung chung mot state se lam effect chay vao
+    // nhanh animate truot tu goc 0,0).
+    var boundsReady by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedIndex, boundsReady) {
         val b = itemBounds.getOrNull(selectedIndex) ?: return@LaunchedEffect
         if (!pillPlaced) {
             // Lan dau co bounds: dat thang, khong truot tu mep trai.
@@ -173,13 +183,13 @@ fun EsubGroup(
                                 w = coords.size.width.toFloat(),
                                 h = coords.size.height.toFloat(),
                             )
-                            val cur = itemBounds
-                            if (cur.size != items.size || cur.getOrNull(i) != bounds) {
-                                val next = MutableList(items.size) {
-                                    cur.getOrNull(it) ?: ItemBounds(0f, 0f, 0f, 0f)
+                            if (itemBounds.getOrNull(i) != bounds) {
+                                itemBounds[i] = bounds
+                                // Lan dau o duoc chon co bounds: kich hoat
+                                // effect dat pill (snap, khong truot).
+                                if (i == selectedIndex && !boundsReady) {
+                                    boundsReady = true
                                 }
-                                next[i] = bounds
-                                itemBounds = next
                             }
                         }
                         .selectable(

@@ -954,8 +954,9 @@ private fun SuggestTipRow(
                 text = tip.title,
                 // (2026-11-18) Cat MANH: title 14->13sp (MarqueeText chi lay
                 // fontSize tu style, bo qua lineHeight) — cot chu 33,7->30,2dp.
-                // iOS titleMedium 16 semibold, leading 10.
-                style = MaterialTheme.typography.titleMedium,
+                // User 02/01: font the goi y to hon the thuong -> title
+                // titleSmall 14 semibold (cung thang pill/phong), leading 10.
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 startPadding = 10.dp,
@@ -966,8 +967,8 @@ private fun SuggestTipRow(
                 // Token hoa 18/11: 11sp = Text.Caption (khong doi co chu).
                 // (2026-11-18) Tang lai 09:47: khe title->sub 1->2dp
                 // (cot chu 30,2->31,3dp; ti le khe/title 2/13 = 0,15).
-                // iOS bodyMedium 14 medium, VStack spacing 3, leading 10.
-                style = MaterialTheme.typography.bodyMedium,
+                // User 02/01: sub bodySmall 12 medium, VStack spacing 3.
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(top = 3.dp),
@@ -996,13 +997,13 @@ private fun SuggestTipRow(
                 .background(cs.onTertiaryContainer)
                 // (2026-11-18) Cat MANH: padding doc nut 7->4dp (nut 31,1->25,1dp).
                 // iOS nut goi y: padding ngang 16, doc 10.
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
             Text(
                 if (done) tip.doneLabel else tip.action,
                 // Token hoa 18/11: LH M3 16 -> ButtonTextSmall 14,6 (12 x 1,219).
-                // iOS labelLarge 14 semibold.
-                style = MaterialTheme.typography.labelLarge,
+                // User 02/01: nut labelMedium 12 semibold.
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.tertiaryContainer,
             )
