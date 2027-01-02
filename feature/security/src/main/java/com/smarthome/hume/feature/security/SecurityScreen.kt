@@ -1326,14 +1326,15 @@ private fun SensorCard(
                 when (sensorLayout) {
                     "row" -> Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         sensorDisc()
                         Column(Modifier.weight(1f)) {
+                            // Viewport marquee sat mep disc.
                             MarqueeText(
                                 text = s.name, style = nameStyle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = nameColor,
+                                startPadding = 10.dp,
                             )
                             Text(
                                 agoText, style = agoStyle,
@@ -1341,8 +1342,10 @@ private fun SensorCard(
                                 color = timeColor, maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 10.dp),
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
                         sensorPill()
                     }
                     "hero" -> Column(
@@ -1559,13 +1562,15 @@ private fun SensorCard(
                             MsIcon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(glyph))
                         }
                         Column(Modifier.weight(1f)) {
-                            // Ten sensor dai: chay marquee (theo yeu cau user 29/09)
+                            // Ten sensor dai: marquee viewport mo sat
+                            // mep disc, startPadding = khe disc->chu
+                            // luc nghi (iOS M3ESecurityView standard).
                             MarqueeText(
                                 text = s.name,
                                 style = nameStyle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = nameColor,
-                                modifier = Modifier.padding(start = nameGap),
+                                startPadding = nameGap,
                             )
                             if (!templateMinimal) {
                                 Spacer(

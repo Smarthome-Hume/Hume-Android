@@ -461,7 +461,6 @@ private fun PillContent(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PillContentGap),
         modifier = modifier
             .fillMaxWidth()
             .padding(PillInset),
@@ -485,6 +484,7 @@ private fun PillContent(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = PillContentGap),
             )
             if (statusFadeColor != null) {
                 MarqueeStatus(
@@ -498,7 +498,7 @@ private fun PillContent(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 1.dp),
+                    modifier = Modifier.padding(top = 1.dp, start = PillContentGap),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -526,6 +526,8 @@ private fun MarqueeStatus(
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
+        // Viewport sat mep disc, chu nghi cach disc PillContentGap.
+        startPadding = PillContentGap,
         fadeColor = fadeColor.value,
     )
 }

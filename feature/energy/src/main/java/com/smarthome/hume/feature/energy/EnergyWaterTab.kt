@@ -545,12 +545,11 @@ private fun WaterSensorCard(
             Column(
                 // iOS cot ten/ago spacing 2.
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = M3ETokens.Spacing.Md),
+                modifier = Modifier.weight(1f),
             ) {
-                // Dot 2C: ten cam bien marquee + fade theo mau nen the
-                // (iOS MarqueeText) thay ellipsis.
+                // Marquee viewport mo sat mep disc, startPadding =
+                // khe 12 disc->chu luc nghi; fade mask o mep disc
+                // (khong cat truoc khi cham icon).
                 MarqueeText(
                     text = name,
                     style = MaterialTheme.typography.labelLarge.copy(
@@ -558,7 +557,7 @@ private fun WaterSensorCard(
                     ),
                     color = if (active) containerOn else cs.onSurface,
                     modifier = Modifier.fillMaxWidth(),
-                    fadeColor = cardBg,
+                    startPadding = M3ETokens.Spacing.Md,
                 )
                 Text(
                     ago,
@@ -570,6 +569,7 @@ private fun WaterSensorCard(
                         .copy(alpha = if (active) 0.75f else 1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = M3ETokens.Spacing.Md),
                 )
             }
         }

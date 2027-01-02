@@ -18,10 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -61,17 +62,17 @@ private fun Modifier.forwardBaseline() = this.then(
  * cuon fade ca hai, nghi o cuoi tat fade phai, cuon ve bat lai fade
  * phai, ve toi dau tat fade trai. Fade vao/ra 250ms.
  *
- * KHONG dung mask DstIn (ban cu bi go 59cef1e vi halo trang quanh ten
- * phong tren the mau): ve gradient overlay mau [fadeColor] (mau nen
- * the) de len chu, tan dan ve trong suot CUNG mau (alpha 0, giu RGB
- * nen khong fringe den/trang). Vi overlay dung mau nen the, mep tan
- * hoa vao nen — khong halo. Dieu kien: nen sau chu phai la mau dac
- * dong nhat dung bang [fadeColor]; the glass/gradient thi de null.
- * [fadeColor] = null (mac dinh): khong fade, chu cat thang o bien
- * nhu hanh vi cu — call site cu khong doi.
+ * Fade bang mask alpha DstIn trong offscreen layer (nhu mask iOS):
+ * chi chu trong layer bi tan, nen the/wallpaper sau khong bi xoa —
+ * khong phu thuoc mau nen nen moi call site deu fade, ke ca the
+ * tonal animate/glass. (Ban overlay mau nen cu: call site khong
+ * truyen fadeColor thi cat thang o bien — chu bien mat truoc khi
+ * cham disc, anh may that 02/01.) [fadeColor] giu lai cho tuong
+ * thich call site cu, khong con dung.
  *
- * Nhip: nghi 1.5s o dau (hien tron tu ky tu dau) -> cuon het
- * 15ms/px (toi thieu 900ms) -> nghi 1.2s -> cuon ve 800ms -> lap lai.
+ * Nhip nhu iOS: nghi o dau tong 1.5s (vong sau cuon ve 800ms thi
+ * nghi con 700ms) -> cuon het 15ms/dp (toi thieu 900ms) -> nghi
+ * 1.2s -> cuon ve 800ms -> lap lai.
  */
 @Composable
 fun MarqueeText(
@@ -97,16 +98,13 @@ fun MarqueeText(
     // khi trang thai bat/tat doi, khong theo tung frame cuon).
     var leftFadeOn by remember { mutableStateOf(false) }
     var rightFadeOn by remember { mutableStateOf(false) }
-    LaunchedEffect(scrollState, fadeColor != null, overflowThresholdPx) {
-        if (fadeColor == null) {
-            leftFadeOn = false
-            rightFadeOn = false
-            return@LaunchedEffect
-        }
+    var overflowing by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollState, overflowThresholdPx) {
         snapshotFlow { scrollState.value to scrollState.maxValue }
             .collect { (value, max) ->
                 // maxValue = Int.MAX_VALUE truoc khi layout xong.
                 val overflow = max != Int.MAX_VALUE && max > overflowThresholdPx
+                overflowing = overflow
                 leftFadeOn = overflow && value > 0
                 rightFadeOn = overflow && value < max
             }
@@ -124,16 +122,21 @@ fun MarqueeText(
 
     LaunchedEffect(text, overflowThresholdPx) {
         scrollState.scrollTo(0)
-        delay(1500)
+        // Nghi o dau tong 1.5s nhu iOS: vong vua cuon ve (800ms)
+        // thi nghi con lai 700ms.
+        var restMs = 1500L
         while (true) {
+            delay(restMs)
+            restMs = 1500L
             val max = scrollState.maxValue
             if (max != Int.MAX_VALUE && max > overflowThresholdPx) {
                 scrollState.animateScrollTo(
                     max,
                     animationSpec = tween(
-                        // Hoan tac: giu 15ms/px nhu cu (muc 3 cua user la toc do
-                        // cuon trang + mo the phong, khong phai marquee).
-                        durationMillis = (max * 15).coerceAtLeast(900),
+                        // 15ms/dp nhu iOS 15ms/pt — ban cu 15ms/px
+                        // cham gap ~density lan (3,75x tren S26U).
+                        durationMillis = (max / density.density * 15f)
+                            .toInt().coerceAtLeast(900),
                         easing = LinearEasing,
                     ),
                 )
@@ -142,7 +145,7 @@ fun MarqueeText(
                     0,
                     animationSpec = tween(durationMillis = 800, easing = LinearEasing),
                 )
-                delay(1500)
+                restMs = 700L
             } else {
                 if (scrollState.value != 0) scrollState.scrollTo(0)
                 delay(2000)
@@ -156,50 +159,54 @@ fun MarqueeText(
         // o 2 mep khung trong khi chu cuon ben duoi.
         modifier = modifier
             .then(
-                if (fadeColor == null) {
+                if (!overflowing) {
                     Modifier
                 } else {
-                    Modifier.drawWithContent {
-                        val fc = fadeColor ?: return@drawWithContent
-                        drawContent()
-                        // Clamp nua viewport de 2 vung tan khong chong
-                        // nhau o khung rat hep (nhu iOS fadeTarget).
-                        val fadeW = minOf(fadeWidthPx, size.width / 2f)
-                        if (fadeW <= 0f) return@drawWithContent
-                        val clear = fc.copy(alpha = 0f)
-                        if (leftFade.value > 0.01f) {
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        fc.copy(
-                                            alpha = fc.alpha * leftFade.value,
-                                        ),
-                                        clear,
-                                    ),
-                                    startX = 0f,
-                                    endX = fadeW,
-                                ),
-                                topLeft = Offset.Zero,
-                                size = Size(fadeW, size.height),
-                            )
+                    Modifier
+                        // Offscreen: mask DstIn chi tan chu trong
+                        // layer nay, khong xoa nen the phia sau.
+                        .graphicsLayer {
+                            compositingStrategy =
+                                CompositingStrategy.Offscreen
                         }
-                        if (rightFade.value > 0.01f) {
+                        .drawWithContent {
+                            drawContent()
+                            val fadeW = minOf(fadeWidthPx, size.width / 2f)
+                            if (fadeW <= 0f || size.width <= 0f) {
+                                return@drawWithContent
+                            }
+                            // Vung tan rong dan theo fade 0..1 nhu
+                            // mask width animate cua iOS.
+                            val leftW = fadeW * leftFade.value
+                            val rightW = fadeW * rightFade.value
+                            if (leftW <= 0f && rightW <= 0f) {
+                                return@drawWithContent
+                            }
+                            val stops = mutableListOf<Pair<Float, Color>>()
+                            if (leftW > 0f) {
+                                stops += 0f to Color.Transparent
+                                stops += (leftW / size.width)
+                                    .coerceIn(0f, 0.5f) to Color.Black
+                            } else {
+                                stops += 0f to Color.Black
+                            }
+                            if (rightW > 0f) {
+                                stops += (1f - rightW / size.width)
+                                    .coerceIn(0.5f, 1f) to Color.Black
+                                stops += 1f to Color.Transparent
+                            } else {
+                                stops += 1f to Color.Black
+                            }
                             drawRect(
                                 brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        clear,
-                                        fc.copy(
-                                            alpha = fc.alpha * rightFade.value,
-                                        ),
-                                    ),
-                                    startX = size.width - fadeW,
+                                    colorStops = stops.toTypedArray(),
+                                    startX = 0f,
                                     endX = size.width,
                                 ),
-                                topLeft = Offset(size.width - fadeW, 0f),
-                                size = Size(fadeW, size.height),
+                                size = size,
+                                blendMode = BlendMode.DstIn,
                             )
                         }
-                    }
                 },
             )
             .horizontalScroll(scrollState, enabled = false)
