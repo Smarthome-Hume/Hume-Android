@@ -529,7 +529,7 @@ fun DishwasherExpandedView(
                                             isCurrent -> cs.primaryContainer
                                             known -> cs.primaryContainer
                                                 .copy(alpha = 0.45f)
-                                            else -> cs.surfaceContainerLow
+                                            else -> cs.secondaryContainer
                                         },
                                     ),
                             ) {
@@ -743,12 +743,12 @@ fun DishwasherExpandedView(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // Disc 48/glyph 24; tat Low lech the Highest.
+                    // Disc 48/glyph 24; tat secondaryContainer tonal nhat.
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(
                         if (statusRaw != "Power_off") cs.primaryContainer
-                        else cs.surfaceContainerLow,
+                        else cs.secondaryContainer,
                     )
                     .clickable { actions.onToggle(p.powerSwitch) },
             ) {
@@ -765,12 +765,12 @@ fun DishwasherExpandedView(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // Disc 48/glyph 24; khong chay Low, khong alpha.
+                    // Disc 48/glyph 24; khong chay secondaryContainer, khong alpha.
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(
                         if (running) cs.errorContainer
-                        else cs.surfaceContainerLow,
+                        else cs.secondaryContainer,
                     ),
             ) {
                 Icon(
@@ -859,12 +859,12 @@ private fun DishwasherSegmentFlow(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            // Disc 32/glyph 16; chua toi Low (02/01).
+                            // Disc 32/glyph 16; chua toi secondaryContainer (02/01).
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(
                                 if (done) cs.primary
-                                else cs.surfaceContainerLow,
+                                else cs.secondaryContainer,
                             ),
                     ) {
                         Icon(
@@ -900,7 +900,7 @@ private fun DishwasherMetaPill(icon: ImageVector, value: String) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .clip(CircleShape)
-            .background(cs.surfaceContainerLow)
+            .background(cs.secondaryContainer)
             .padding(horizontal = M3ETokens.Spacing.Md, vertical = M3ETokens.RoomSheet.DishwasherMetaPillPaddingV),
     ) {
         Icon(icon, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
@@ -938,13 +938,13 @@ private fun RowScope.DishwasherBoostButton(
             // (2026-11-18) Giam 6dp: o tang cuong 76->70dp (vong trong 40dp/icon 18dp giu; ca 2 trang thai dong/mo deu -6dp).
             .height(M3ETokens.RoomSheet.DishwasherBoost)
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-            // Tat/chua ro: Low; bat: primaryContainer. Khong alpha
+            // Tat/chua ro: secondaryContainer; bat: primaryContainer. Khong alpha
             // lam nhat glyph (chuan icon 02/01).
-            .background(if (isOn) cs.primaryContainer else cs.surfaceContainerLow)
+            .background(if (isOn) cs.primaryContainer else cs.secondaryContainer)
             .clickable { onToggle(entity) },
     ) {
         // Disc trong 40/glyph 20: bat primary/onPrimary tren o
-        // primaryContainer; tat Highest/onSurfaceVariant tren o Low
+        // primaryContainer; tat Highest/onSurfaceVariant tren o secondaryContainer
         // (lech bac ro ca sang/toi, khong disc trang cung).
         Box(
             contentAlignment = Alignment.Center,
@@ -976,13 +976,13 @@ private fun DishwasherStepperButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             // Disc 48/glyph 24; enabled primaryContainer/
-            // onPrimaryContainer, disabled Low/onSurfaceVariant,
+            // onPrimaryContainer, disabled secondaryContainer/onSurfaceVariant,
             // khong alpha (chuan icon 02/01).
             .size(48.dp)
             .clip(CircleShape)
             .background(
                 if (enabled) cs.primaryContainer
-                else cs.surfaceContainerLow,
+                else cs.secondaryContainer,
             )
             .clickable(enabled = enabled) { onClick() },
     ) {
@@ -1288,7 +1288,7 @@ fun LightExpandedView(
                                 .clip(CircleShape)
                                 .background(
                                     if (selected) cs.primaryContainer
-                                    else cs.surfaceContainerLow,
+                                    else cs.secondaryContainer,
                                 )
                                 .clickable {
                                     actions.onSetLightEffect(entityId, eff)

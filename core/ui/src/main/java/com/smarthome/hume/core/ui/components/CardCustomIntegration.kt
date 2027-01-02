@@ -764,11 +764,11 @@ fun AddedCardTile(
             Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(if (isOn) cs.primary else cs.surfaceContainer),
+                .background(if (isOn) cs.primary else cs.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             // Icon tren disc primary phai onPrimary, khong phai primary.
-            val tint = if (isOn) cs.onPrimary else cs.onSurfaceVariant
+            val tint = if (isOn) cs.onPrimary else cs.onSecondaryContainer
             when (card.iconKeyOrEmpty) {
                 in roomCardIconKeys -> MsIcon(
                     M3EIcons.room(card.iconKeyOrEmpty), null,
@@ -967,7 +967,7 @@ fun AddedCardTile(
                                     .clip(CircleShape)
                                     .background(
                                         if (isOn) cs.primary
-                                        else cs.surfaceContainer,
+                                        else cs.secondaryContainer,
                                     )
                                     .padding(horizontal = 6.dp, vertical = 3.dp),
                             )
@@ -1189,7 +1189,7 @@ fun AddedCardTile(
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isOn) cs.primary else cs.surfaceContainer,
+                                if (isOn) cs.primary else cs.secondaryContainer,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

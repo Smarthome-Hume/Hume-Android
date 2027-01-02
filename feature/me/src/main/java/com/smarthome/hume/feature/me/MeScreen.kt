@@ -912,7 +912,7 @@ private fun FontRow(font: GoogleFontInfo, selected: Boolean, onSelect: () -> Uni
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-            .background(if (selected) cs.surfaceContainerHighest else cs.surfaceContainerLow)
+            .background(if (selected) cs.primaryContainer else cs.secondaryContainer)
             .pressMorph(pressedScale = 0.97f, onClick = onSelect)
             .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
         verticalAlignment = Alignment.CenterVertically,

@@ -5,16 +5,17 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
  * Icon Lucide (https://lucide.dev) — ISC License, Copyright (c) 2026
  * Lucide Icons and Contributors. Ban day du license o cuoi file.
- * Net manh mem: stroke 1.75 DONG NHAT moi trang thai (user phan
- * 02/01/2027: cho dam cho nhat). Trang thai chon phan biet bang
- * mau/pill, KHONG doi stroke. [filled] giu de tuong thich call site
- * cu nhung khong con tac dung.
+ * Net manh mem: stroke 1.75 dong nhat. Rieng navbar (user lenh
+ * 02/01/2027): active fill dac solid cung hinh Lucide
+ * (house/zap/shield/user-round), inactive net manh 1.75.
+ * [filled] chi co tac dung voi 4 icon navbar do.
  * Icon "custom-*" ve bo sung cung phong cach cho thiet bi Lucide thieu
  * (may rua bat, rem, lo nuong, cau thang, pin theo muc, remote, nhac,
  * phun nuoc, may bom).
@@ -23,7 +24,119 @@ object LucideIcons {
     private val cache = HashMap<String, ImageVector>()
 
     fun get(name: String, filled: Boolean = false): ImageVector =
-        cache.getOrPut(name) { build(name, 1.75f) }
+        cache.getOrPut(if (filled) "$name#filled" else name) {
+            if (filled) buildFilled(name) ?: build(name, 1.75f)
+            else build(name, 1.75f)
+        }
+
+    /**
+     * Ban fill dac cho 4 icon navbar: cung duong bao Lucide, to
+     * SolidColor + stroke cung mau de mep muot. Nha khoet cua bang
+     * EvenOdd, nguoi to dau tron + vai dong kin day.
+     */
+    private fun buildFilled(name: String): ImageVector? {
+        if (name !in setOf("house", "zap", "shield", "user-round")) {
+            return null
+        }
+        return ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            when (name) {
+                "house" -> path(
+                    fill = SolidColor(Color.Black),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 1.75f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                    pathFillType = PathFillType.EvenOdd,
+                ) {
+                    moveTo(3f, 10f)
+                    arcTo(2f, 2f, 0f, false, true, 3.709f, 8.472f)
+                    lineTo(10.709f, 2.472f)
+                    arcTo(2f, 2f, 0f, false, true, 13.291f, 2.472f)
+                    lineTo(20.291f, 8.472f)
+                    arcTo(2f, 2f, 0f, false, true, 21f, 10f)
+                    verticalLineTo(19f)
+                    arcTo(2f, 2f, 0f, false, true, 19f, 21f)
+                    horizontalLineTo(5f)
+                    arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+                    close()
+                    // Cua khoet trang giua nha dac
+                    moveTo(15f, 21f)
+                    verticalLineTo(13f)
+                    arcTo(1f, 1f, 0f, false, false, 14f, 12f)
+                    horizontalLineTo(10f)
+                    arcTo(1f, 1f, 0f, false, false, 9f, 13f)
+                    verticalLineTo(21f)
+                    close()
+                }
+                "zap" -> path(
+                    fill = SolidColor(Color.Black),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 1.75f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                ) {
+                    moveTo(15.914f, 4f)
+                    arcTo(1.5f, 1.5f, 0f, false, false, 13.44f, 2.439f)
+                    lineTo(4.44f, 11.439f)
+                    arcTo(1.5f, 1.5f, 0f, false, false, 5.5f, 14f)
+                    horizontalLineTo(9.502f)
+                    arcTo(0.5f, 0.5f, 0f, false, true, 9.973f, 14.666f)
+                    lineTo(8.086f, 20f)
+                    arcTo(1.5f, 1.5f, 0f, false, false, 10.561f, 21.56f)
+                    lineTo(19.561f, 12.56f)
+                    arcTo(1.5f, 1.5f, 0f, false, false, 18.5f, 10f)
+                    horizontalLineTo(14.503f)
+                    arcTo(0.5f, 0.5f, 0f, false, true, 14.031f, 9.333f)
+                    close()
+                }
+                "shield" -> path(
+                    fill = SolidColor(Color.Black),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 1.75f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                ) {
+                    moveTo(20f, 13f)
+                    curveTo(20f, 18f, 16.5f, 20.5f, 12.34f, 21.95f)
+                    arcTo(1f, 1f, 0f, false, true, 11.67f, 21.94f)
+                    curveTo(7.5f, 20.5f, 4f, 18f, 4f, 13f)
+                    verticalLineTo(6f)
+                    arcTo(1f, 1f, 0f, false, true, 5f, 5f)
+                    curveTo(7f, 5f, 9.5f, 3.8f, 11.24f, 2.28f)
+                    arcTo(1.17f, 1.17f, 0f, false, true, 12.76f, 2.28f)
+                    curveTo(14.51f, 3.81f, 17f, 5f, 19f, 5f)
+                    arcTo(1f, 1f, 0f, false, true, 20f, 6f)
+                    close()
+                }
+                else -> {
+                    // user-round: dau tron dac + vai dac dong kin
+                    path(
+                        fill = SolidColor(Color.Black),
+                        stroke = SolidColor(Color.Black),
+                        strokeLineWidth = 1.75f,
+                        strokeLineCap = StrokeCap.Round,
+                        strokeLineJoin = StrokeJoin.Round,
+                    ) {
+                        moveTo(7f, 8f)
+                        arcTo(5f, 5f, 0f, true, false, 17f, 8f)
+                        arcTo(5f, 5f, 0f, true, false, 7f, 8f)
+                        close()
+                    }
+                    path(
+                        fill = SolidColor(Color.Black),
+                        stroke = SolidColor(Color.Black),
+                        strokeLineWidth = 1.75f,
+                        strokeLineCap = StrokeCap.Round,
+                        strokeLineJoin = StrokeJoin.Round,
+                    ) {
+                        moveTo(20f, 21f)
+                        arcTo(8f, 8f, 0f, false, false, 4f, 21f)
+                        close()
+                    }
+                }
+            }
+        }.build()
+    }
 
     private fun build(name: String, sw: Float): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {

@@ -1195,14 +1195,14 @@ private fun SensorCard(
         when {
             on && s.warn -> cs.tertiary
             on -> cs.primary
-            else -> cs.surfaceContainer
+            else -> cs.secondaryContainer
         },
         colorSpec, label = "sensorPillBg",
     )
     val pillText = when {
         on && s.warn -> cs.onTertiary
         on -> cs.onPrimary
-        else -> cs.onSurfaceVariant
+        else -> cs.onSecondaryContainer
     }
     val chipLabel = when (s.kind) {
         SensorKind.Door -> if (on) "MỞ" else "ĐÓNG"

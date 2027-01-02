@@ -852,8 +852,8 @@ private fun M3ENavBar(
                         .padding(vertical = 2.dp),
                 ) {
                     // Nen active bao ca icon lan chu (dang ban dau: highlight full-item).
-                    // Icon luon hien; chon phan biet bang pill primaryContainer
-                    // + tint primary, KHONG stroke dam (bo filled=isSel).
+                    // Icon luon hien; active fill dac solid + pill
+                    // primaryContainer + tint primary, inactive net manh.
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -882,6 +882,7 @@ private fun M3ENavBar(
                         ) {
                             MsIcon(
                                 item.icon, item.tab.label,
+                                filled = isSel,
                                 tint = if (isSel) cs.primary // iOS tint primary
                                 else cs.onSurfaceVariant,
                                 // IconSelected == Standard (24dp): animateDp cu la no-op

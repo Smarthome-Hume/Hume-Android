@@ -511,7 +511,7 @@ private fun WaterSensorCard(
     )
     val containerOn = cs.onPrimaryContainer
     val pillBg by animateColorAsState(
-        if (active) cs.primary else cs.surfaceContainer,
+        if (active) cs.primary else cs.secondaryContainer,
         spec, label = "waterPillBg",
     )
     val discBg by animateColorAsState(

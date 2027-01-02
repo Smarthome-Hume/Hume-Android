@@ -389,9 +389,9 @@ private fun SecPill(
             M3EIcons.Bedtime, cs.secondaryContainer,
             cs.onSecondaryContainer, "Ban đêm · giám sát")
         SecurityMode.Off -> Quad(
-            // Disc tat Low lech ro khoi pill Highest (chuan 02/01).
-            M3EIcons.Shield, cs.surfaceContainerLow,
-            cs.onSurfaceVariant, "Đã tắt")
+            // Disc tat secondaryContainer lech ro khoi pill Highest (chuan 02/01).
+            M3EIcons.Shield, cs.secondaryContainer,
+            cs.onSecondaryContainer, "Đã tắt")
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -618,12 +618,12 @@ private fun BulbPill(
         title = if (count > 0) "$count bóng" else "Không có",
         status = if (count > 0) "Đang sáng" else "Đèn tắt",
         icon = Ms.lightbulb,
-        // Den tat: disc Low/onSurfaceVariant, khong giu mau bat
-        // (chuan icon 02/01); pill nen Highest nen Low lech ro.
+        // Den tat: disc secondaryContainer/onSecondaryContainer tonal
+        // nhat hon active, nhin thay tren pill Highest.
         iconBackground = if (count > 0) cs.tertiaryContainer
-        else cs.surfaceContainerLow,
+        else cs.secondaryContainer,
         iconTint = if (count > 0) cs.onTertiaryContainer
-        else cs.onSurfaceVariant,
+        else cs.onSecondaryContainer,
         modifier = cardModifier,
     )
 }

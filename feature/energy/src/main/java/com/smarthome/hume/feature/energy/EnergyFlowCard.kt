@@ -401,7 +401,7 @@ private fun FlowArea(
                     ),
                 )
             },
-            tintBg = if (battResting) MaterialTheme.colorScheme.surfaceContainerHighest // disc nghi khong trong suot/trung nen node
+            tintBg = if (battResting) MaterialTheme.colorScheme.secondaryContainer // disc nghi tonal nhat, nhin thay tren node
                 else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = battFg,
             label = "Pin", valueKw = flow.battKw,

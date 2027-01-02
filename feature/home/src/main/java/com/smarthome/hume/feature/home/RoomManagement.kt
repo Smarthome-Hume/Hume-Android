@@ -452,7 +452,7 @@ private fun ReorderButtons(
                 .clip(CircleShape)
                 .background(
                     if (canMoveUp) cs.primaryContainer
-                    else cs.surfaceContainerLow,
+                    else cs.secondaryContainer,
                 )
                 .pressMorph(pressedScale = 0.88f) { if (canMoveUp) onMoveUp() },
             contentAlignment = Alignment.Center,
@@ -471,7 +471,7 @@ private fun ReorderButtons(
                 .clip(CircleShape)
                 .background(
                     if (canMoveDown) cs.primaryContainer
-                    else cs.surfaceContainerLow,
+                    else cs.secondaryContainer,
                 )
                 .pressMorph(pressedScale = 0.88f) { if (canMoveDown) onMoveDown() },
             contentAlignment = Alignment.Center,
@@ -962,7 +962,7 @@ private fun RoomSensorRow(
                     .clip(CircleShape)
                     .background(
                         if (entity.isNotBlank()) cs.primaryContainer
-                        else cs.surfaceContainerLow,
+                        else cs.secondaryContainer,
                     ),
             ) {
                 MsIcon(
@@ -1031,7 +1031,7 @@ private fun DeviceRow(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(cs.surfaceContainerLow),
+                .background(cs.secondaryContainer),
         ) {
             MsIcon(
                 deviceGlyph(device),

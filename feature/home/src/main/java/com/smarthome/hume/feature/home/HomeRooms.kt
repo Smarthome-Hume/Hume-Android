@@ -885,11 +885,11 @@ private fun RoomCard(
                             .size(discDp.dp)
                             .clip(CircleShape)
                             .background(
-                                // Tat: Low lech ro khoi the Highest;
+                                // Tat: secondaryContainer tonal nhat hon active, nhin thay tren the Highest;
                                 // bat: primary/onPrimary (the da la
                                 // primaryContainer) — chuan 02/01.
                                 if (room.lightOn) cs.primary
-                                else cs.surfaceContainerLow,
+                                else cs.secondaryContainer,
                             )
                             .pressMorph(pressedScale = 0.85f) {
                                 lastLightTapMs =
@@ -1053,7 +1053,7 @@ private fun RoomCard(
                                     .clip(CircleShape)
                                     .background(
                                         if (room.lightOn) cs.primary
-                                        else cs.surfaceContainerLow,
+                                        else cs.secondaryContainer,
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1148,7 +1148,7 @@ private fun RoomCard(
                             .size((48f * s).dp)
                             .clip(CircleShape)
                             .background(
-                                if (room.lightOn) cs.primary else cs.surfaceContainerLow,
+                                if (room.lightOn) cs.primary else cs.secondaryContainer,
                             )
                             .pressMorph(pressedScale = 0.85f) {
                                 lastLightTapMs = SystemClock.uptimeMillis()
@@ -2452,13 +2452,13 @@ private fun ClimateCard(
                 }
             }
             // Nut nguon disc 48/glyph 24: bat primaryContainer/
-            // onPrimaryContainer, tat Low/onSurfaceVariant (02/01).
+            // onPrimaryContainer, tat secondaryContainer/onSurfaceVariant (02/01).
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (c.isOn) cs.primaryContainer else cs.surfaceContainerLow)
+                    .background(if (c.isOn) cs.primaryContainer else cs.secondaryContainer)
                     .pressMorph(pressedScale = 0.88f) {
                         haptic()
                         onToggle(c.entityId)
@@ -2503,12 +2503,12 @@ private fun StepperButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             // Disc 40/glyph 20 (chuan 02/01); bat primaryContainer,
-            // tat Low — khong trung nen the Highest, khong alpha.
+            // tat secondaryContainer — khong trung nen the Highest, khong alpha.
             .size(40.dp)
             .clip(CircleShape)
             .background(
                 if (enabled) cs.primaryContainer
-                else cs.surfaceContainerLow,
+                else cs.secondaryContainer,
             )
             .pressMorph(pressedScale = 0.85f, onClick = if (enabled) onClick else null),
     ) {
@@ -2732,7 +2732,7 @@ fun DeviceRow(
                             .clip(CircleShape)
                             .background(
                                 if (d.isOn) cs.primaryContainer
-                                else cs.surfaceContainerLow,
+                                else cs.secondaryContainer,
                             )
                             .clickable(enabled = onToggleExpand != null) {
                                 onToggleExpand?.invoke()
@@ -2903,7 +2903,7 @@ fun DeviceRow(
                         .clip(CircleShape)
                         .background(
                             if (d.isOn) cs.primaryContainer
-                            else cs.surfaceContainerLow,
+                            else cs.secondaryContainer,
                         ),
                 ) {
                     DeviceIcon(
@@ -2954,7 +2954,7 @@ fun DeviceRow(
                         .clip(CircleShape)
                         .background(
                             if (contactOpen) cs.errorContainer
-                            else cs.surfaceContainerLow,
+                            else cs.secondaryContainer,
                         )
                         // (2026-11-18) Giam 6dp: padding doc chip 7->4dp (chip 21,4dp; token MinHeight.OpenCloseChip 27,4->21,4dp).
                         .heightIn(min = M3ETokens.MinHeight.OpenCloseChip)

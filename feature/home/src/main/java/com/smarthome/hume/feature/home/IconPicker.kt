@@ -111,7 +111,7 @@ fun IconPicker(
         }
 
         // Mode 2: luoi phan nhom — disc tron 48/glyph 24, gap 12dp;
-        // dang chon = primaryContainer, chua chon = surfaceContainerHighest.
+        // dang chon = primaryContainer, chua chon = secondaryContainer tonal nhat.
         iconSections.forEach { (title, names) ->
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -142,7 +142,7 @@ fun IconPicker(
                                 .clip(CircleShape)
                                 .background(
                                     if (isSelected) cs.primaryContainer
-                                    else cs.surfaceContainerHighest,
+                                    else cs.secondaryContainer,
                                 )
                                 .pressMorph(pressedScale = 0.9f) { onSelectionChange(name) },
                             contentAlignment = Alignment.Center,
