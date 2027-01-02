@@ -150,8 +150,9 @@ fun LoginScreen(
                 Spacer(Modifier.height(20.dp))
                 // Style copy remember theo typography: ban cu copy +
                 // TextUnit moi moi recompose (moi phim go).
-                val titleStyle = remember(MaterialTheme.typography) {
-                    MaterialTheme.typography.displayLarge.copy(
+                val typography = MaterialTheme.typography
+                val titleStyle = remember(typography) {
+                    typography.displayLarge.copy(
                         fontSize = androidx.compose.ui.unit.TextUnit(
                             56f, androidx.compose.ui.unit.TextUnitType.Sp,
                         ),
