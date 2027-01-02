@@ -1,6 +1,7 @@
 package com.smarthome.hume.feature.home
 
 import androidx.compose.animation.AnimatedVisibility
+import com.smarthome.hume.core.ui.components.LucideIcons
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -32,12 +33,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Thermostat
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1688,7 +1683,7 @@ fun RoomSheet(
                                     },
                         ) {
                         EnvTile(
-                            icon = Icons.Outlined.Thermostat, label = "Nhiệt độ",
+                            icon = LucideIcons.get("thermometer"), label = "Nhiệt độ",
                             // Dot 2B: so EnvTile NumberFlow (format giu
                             // nguyen chuoi cu); null -> "—" nhu cu.
                             value = effRoom.tempC,
@@ -1706,7 +1701,7 @@ fun RoomSheet(
                                     },
                         ) {
                         EnvTile(
-                            icon = Icons.Outlined.WaterDrop, label = "Độ ẩm",
+                            icon = LucideIcons.get("droplet"), label = "Độ ẩm",
                             value = effRoom.humidityPct,
                             format = { "%.0f%%".format(it.coerceIn(0.0, 100.0)) },
                             // A16 (iOS v94): icon do am theo primary nhu nhiet do.
@@ -2417,7 +2412,7 @@ private fun ClimateCard(
                     .background(Color.Transparent)
                     .padding(M3ETokens.RoomSheet.StepperPadding),
             ) {
-                StepperButton(Icons.Outlined.Remove, enabled = c.isOn) {
+                StepperButton(LucideIcons.get("minus"), enabled = c.isOn) {
                     haptic()
                     onTemp(c.entityId, (target - 1).coerceIn(16.0, 31.0))
                 }
@@ -2436,7 +2431,7 @@ private fun ClimateCard(
                     modifier = Modifier.padding(horizontal = M3ETokens.RoomSheet.TempPaddingH),
                     throttleMs = 0,
                 )
-                StepperButton(Icons.Outlined.Add, enabled = c.isOn) {
+                StepperButton(LucideIcons.get("plus"), enabled = c.isOn) {
                     haptic()
                     onTemp(c.entityId, (target + 1).coerceIn(16.0, 31.0))
                 }
@@ -2455,7 +2450,7 @@ private fun ClimateCard(
                     },
             ) {
                 Icon(
-                    Icons.Outlined.PowerSettingsNew, null,
+                    LucideIcons.get("circle-power"), null,
                     tint = if (c.isOn) cs.primary else cs.onSurfaceVariant, // iOS icon primary khi bat
                     modifier = Modifier.size(26.dp), // iOS glyph 26
                 )

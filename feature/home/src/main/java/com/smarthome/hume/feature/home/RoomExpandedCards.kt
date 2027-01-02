@@ -1,6 +1,7 @@
 package com.smarthome.hume.feature.home
 
 import androidx.compose.animation.AnimatedVisibility
+import com.smarthome.hume.core.ui.components.LucideIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,28 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Air
-import androidx.compose.material.icons.outlined.Autorenew
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Eco
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -254,20 +233,20 @@ internal object DishwasherPrograms {
     )
 
     val all: List<DishwasherProgram> = listOf(
-        DishwasherProgram("Tiết kiệm", Icons.Outlined.Eco, "Eco", null),
-        DishwasherProgram("Chuyên sâu", Icons.Outlined.LocalFireDepartment, "Intensive", 150),
-        DishwasherProgram("Hằng ngày", Icons.Outlined.WbSunny, null, null),
-        DishwasherProgram("Nhanh", Icons.Outlined.Bolt, null, null),
-        DishwasherProgram("Tự động", Icons.Outlined.Autorenew, "Auto", 180),
-        DishwasherProgram("Rửa đêm", Icons.Outlined.DarkMode, null, null),
+        DishwasherProgram("Tiết kiệm", LucideIcons.get("leaf"), "Eco", null),
+        DishwasherProgram("Chuyên sâu", LucideIcons.get("flame"), "Intensive", 150),
+        DishwasherProgram("Hằng ngày", LucideIcons.get("sun"), null, null),
+        DishwasherProgram("Nhanh", LucideIcons.get("zap"), null, null),
+        DishwasherProgram("Tự động", LucideIcons.get("refresh-cw"), "Auto", 180),
+        DishwasherProgram("Rửa đêm", LucideIcons.get("moon"), null, null),
     )
 
     /** Thu tu chu trinh (iOS segments): icon SF -> Material tuong duong. */
     val segments: List<Pair<String, ImageVector>> = listOf(
-        "Rửa sơ" to Icons.Outlined.WaterDrop,
-        "Rửa chính" to Icons.Filled.WaterDrop,
-        "Tráng" to Icons.Outlined.Autorenew,
-        "Sấy" to Icons.Outlined.Air,
+        "Rửa sơ" to LucideIcons.get("droplet"),
+        "Rửa chính" to LucideIcons.get("droplets"),
+        "Tráng" to LucideIcons.get("refresh-cw"),
+        "Sấy" to LucideIcons.get("wind"),
     )
 
     /** Map gia tri may -> doan (iOS stageMap). Gia tri la GIU doan cu. */
@@ -434,9 +413,9 @@ fun DishwasherExpandedView(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            DishwasherMetaPill(Icons.Outlined.Schedule, "$totalMin phút")
-            DishwasherMetaPill(Icons.Outlined.Timer, timerText)
-            DishwasherMetaPill(Icons.Outlined.WaterDrop, "Mức $softLevel")
+            DishwasherMetaPill(LucideIcons.get("clock"), "$totalMin phút")
+            DishwasherMetaPill(LucideIcons.get("timer"), timerText)
+            DishwasherMetaPill(LucideIcons.get("droplet"), "Mức $softLevel")
         }
 
         HorizontalDivider(thickness = M3ETokens.Divider.Thickness, color = cs.surfaceContainerHigh)
@@ -498,7 +477,7 @@ fun DishwasherExpandedView(
                 // iOS RoomExpandedCards.swift:200 chevron
                 // .font(.system(size: 12)) — Android cu: 14dp.
                 Icon(
-                    Icons.Outlined.KeyboardArrowDown, null,
+                    LucideIcons.get("chevron-down"), null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
                         .size(12.dp)
@@ -581,21 +560,21 @@ fun DishwasherExpandedView(
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
             DishwasherBoostButton(
                 label = "Rửa tăng cường",
-                icon = Icons.Outlined.Layers,
+                icon = LucideIcons.get("layers"),
                 entity = p.stackSwitch,
                 states = entityStates,
                 onToggle = actions.onToggle,
             )
             DishwasherBoostButton(
                 label = "Sấy tăng cường",
-                icon = Icons.Outlined.Cloud,
+                icon = LucideIcons.get("cloud"),
                 entity = p.steamSwitch,
                 states = entityStates,
                 onToggle = actions.onToggle,
             )
             DishwasherBoostButton(
                 label = "Sấy chống khuẩn",
-                icon = Icons.Outlined.Shield,
+                icon = LucideIcons.get("shield"),
                 entity = p.antibacSwitch,
                 states = entityStates,
                 onToggle = actions.onToggle,
@@ -621,7 +600,7 @@ fun DishwasherExpandedView(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DishwasherStepperButton(
-                    icon = Icons.Outlined.Remove,
+                    icon = LucideIcons.get("minus"),
                     enabled = softLevel > 3,
                     onClick = {
                         val v = maxOf(3, softLevel - 1)
@@ -658,7 +637,7 @@ fun DishwasherExpandedView(
                 )
                 Spacer(Modifier.size(M3ETokens.Spacing.Md))
                 DishwasherStepperButton(
-                    icon = Icons.Outlined.Add,
+                    icon = LucideIcons.get("plus"),
                     enabled = softLevel < 15,
                     onClick = {
                         val v = minOf(15, softLevel + 1)
@@ -712,7 +691,7 @@ fun DishwasherExpandedView(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DishwasherStepperButton(
-                    icon = Icons.Outlined.Remove,
+                    icon = LucideIcons.get("minus"),
                     enabled = timerMin > 0,
                     onClick = {
                         actions.onSetNumber(
@@ -734,7 +713,7 @@ fun DishwasherExpandedView(
                 )
                 Spacer(Modifier.weight(1f))
                 DishwasherStepperButton(
-                    icon = Icons.Outlined.Add,
+                    icon = LucideIcons.get("plus"),
                     enabled = timerMin < 1440,
                     onClick = {
                         actions.onSetNumber(
@@ -768,7 +747,7 @@ fun DishwasherExpandedView(
                     .clickable { actions.onToggle(p.powerSwitch) },
             ) {
                 Icon(
-                    Icons.Outlined.PowerSettingsNew, null,
+                    LucideIcons.get("circle-power"), null,
                     tint = if (statusRaw != "Power_off") cs.onPrimaryContainer
                     else cs.onSurfaceVariant,
                     modifier = Modifier.size(M3ETokens.Icon.Standard),
@@ -790,7 +769,7 @@ fun DishwasherExpandedView(
                     .alpha(if (running) 1f else 0.5f),
             ) {
                 Icon(
-                    Icons.Filled.Stop, null,
+                    LucideIcons.get("square"), null,
                     tint = if (running) cs.onErrorContainer
                     else cs.onSurfaceVariant,
                     modifier = Modifier.size(M3ETokens.Icon.Standard),
@@ -811,8 +790,8 @@ fun DishwasherExpandedView(
                     horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Sm),
                 ) {
                     Icon(
-                        if (statusRaw == "Run") Icons.Outlined.Pause
-                        else Icons.Outlined.PlayArrow,
+                        if (statusRaw == "Run") LucideIcons.get("pause")
+                        else LucideIcons.get("play"),
                         null,
                         tint = cs.onPrimary,
                         modifier = Modifier.size(16.dp),
@@ -1145,7 +1124,7 @@ fun LightExpandedView(
         // Do sang.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                Icons.Outlined.WbSunny, null,
+                LucideIcons.get("sun"), null,
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),
             )

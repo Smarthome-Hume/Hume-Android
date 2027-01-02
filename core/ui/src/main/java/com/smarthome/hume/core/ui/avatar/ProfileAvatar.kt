@@ -1,14 +1,13 @@
 package com.smarthome.hume.core.ui.avatar
 
 import android.net.Uri
+import com.smarthome.hume.core.ui.components.LucideIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,7 +111,7 @@ fun ProfileAvatar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Outlined.PhotoCamera,
+                    LucideIcons.get("camera"),
                     contentDescription = "Đổi avatar",
                     tint = Color.White,
                     modifier = Modifier.size(12.dp),

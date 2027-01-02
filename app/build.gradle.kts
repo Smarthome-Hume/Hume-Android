@@ -77,7 +77,6 @@ dependencies {
     // Compose 1.12.1 (khong tuong thich nhi phan).
     implementation("androidx.compose.ui:ui-text-google-fonts")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     // EncryptedSharedPreferences (Android Keystore) cho HA token.
     implementation("androidx.security:security-crypto:1.1.0")

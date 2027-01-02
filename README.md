@@ -21,3 +21,8 @@ This is the first Android skeleton port:
 
 ## Run
 Open in Android Studio, let Gradle sync, then run on a connected Samsung device.
+
+## Icons
+App icons are [Lucide](https://lucide.dev) (ISC License, see `LICENSE-LUCIDE`),
+stroke 1.75 with round caps/joins, plus a few custom icons drawn in the same
+style for devices Lucide does not cover.
