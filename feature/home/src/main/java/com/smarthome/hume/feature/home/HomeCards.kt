@@ -305,7 +305,7 @@ fun HomeHeader(
  * Trang thai .done: opacity .6, text theo tip.doneLabel (mac dinh "Đã bật", theo HTML that).
  */
 @Immutable
-internal data class SuggestTip(
+data class SuggestTip(
     val key: String,
     val title: String,
     val sub: String,

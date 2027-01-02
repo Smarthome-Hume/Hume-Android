@@ -326,9 +326,10 @@ private fun RecordingsSection(
         actionLoading = downloading,
     )
     // Loi tai recordings (port iOS lastError, #17)
-    if (recErr != null && recordings.isEmpty()) {
+    val recErrText = recErr
+    if (recErrText != null && recordings.isEmpty()) {
         Text(
-            recErr,
+            recErrText,
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = M3ETokens.Spacing.Xs, vertical = M3ETokens.Spacing.Xs),
