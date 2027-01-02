@@ -234,7 +234,7 @@ fun LightsSheet(
                                         keyOf = { it.key },
                                         defaultColumns = 2,
                                         spacing = 10.dp,
-                                        estimatedCardHeight = 109.dp,
+                                        estimatedCardHeight = 105.dp, // cell base iOS disc48/pad12 scale theo o ~159dp
                                         onCardEditMenuAnchored = { key, rect ->
                                             menuKey = key
                                             menuAnchor = rect

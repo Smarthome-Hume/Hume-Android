@@ -303,16 +303,15 @@ fun MeScreen(
             items = meSections,
             surfaceKey = "me_sections",
             keyOf = meKeyOf,
-            // Cong voi gap 8dp cua Spacer header = 16dp duoi pill title.
-            modifier = Modifier.padding(top = M3ETokens.Spacing.Sm),
+            // iOS: noi dung top 66, luoi spacing 10 (khong cong them 8).
             defaultColumns = 1,
             maxDensityCap = 1,
             // Nhip chuan M3E: khe section->section 16dp (Spacing.Lg)
             // deu nhau, tieu de muc->the 12dp (Spacing.Md). Truoc day
             // spacing luoi 0 + top padding lech tung the (12/16/18/20)
             // lam cac the day khit khong deu.
-            spacing = M3ETokens.Spacing.Lg,
-            handleHeight = 72.dp,
+            spacing = 10.dp, // iOS me.sections spacing 10
+            handleHeight = 64.dp, // iOS handleHeight 64
             // Menu an giu yen 2s DU 5 muc o dai tieu de tren cung
             // (handleHeight) cho MOI the muc + mau vo section
             // (truoc day Ho so khong co menu nao).
@@ -329,11 +328,11 @@ fun MeScreen(
             )
                 }
                 "ai" -> {
-            Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
+            Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(bottom = 10.dp, top = 2.dp)) }
             Box(Modifier.riseEntrance(640)) { AiSettingsCard(vm = vm) }
                 }
                 "camera" -> {
-            Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
+            Box(Modifier.riseEntrance(660)) { M3ESectionTitle("Camera", modifier = Modifier.padding(bottom = 10.dp, top = 2.dp)) }
             Box(Modifier.riseEntrance(680)) { FrigateRemoteCard(vm = vm) }
                 }
                 "rooms" -> {
@@ -342,7 +341,7 @@ fun MeScreen(
             // Delay 700/710 de stagger entrance don dieu theo thu tu moi
             // (iOS block 4b khong co riseIn; Android giu riseEntrance).
             if (roomStore != null) {
-                Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
+                Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(bottom = 10.dp, top = 2.dp)) }
                 Box(Modifier.riseEntrance(710)) {
                     RoomManagementCard(onOpen = onOpenRoomManagement)
                 }
@@ -368,39 +367,12 @@ fun MeScreen(
                     .background(cs.surfaceContainerHighest)
                     .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
             ) {
-                // A11 iOS v109: bo chon mau tuy chinh gap sau header, mac dinh dong.
-                var customOpen by remember { mutableStateOf(false) }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { haptic(); customOpen = !customOpen },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "MÀU TÙY CHỈNH",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
-                        letterSpacing = 0.4.sp,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        if (customOpen) "Thu gọn" else "Mở",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
-                    )
-                }
-                androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
-                    Column {
-                        Spacer(Modifier.height(12.dp))
-                        CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
-                    }
-                }
+                // iOS MeCustomColorCard: header nhan + preview 24 + HEX
+                // + chevron xoay, mac dinh gap; header nam trong
+                // CustomSeedRow vi mau hien tai o do.
+                CustomSeedRow(onApplyCustom = { haptic(); vm.setCustomColor(it) })
             }
-                }
+            }
                 "wallpaper" -> {
             // Card 8 iOS: hinh nen (thu vien anh), sau mau tuy chinh,
             // truoc font chu.
@@ -428,7 +400,7 @@ fun MeScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = M3ETokens.Spacing.Lg),
+                .padding(top = 12.dp), // iOS: khe luoi 10 + padding top 2
         )
     }
 
@@ -456,7 +428,7 @@ fun MeScreen(
                 Modifier
                     .riseEntrance(0)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             ) {
                 // demo .phdr h2: 26px/700 ls -.3px
@@ -470,7 +442,7 @@ fun MeScreen(
                     ),
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.3).sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             }
@@ -598,7 +570,7 @@ private fun MeAvatarSection(
         avatarStore.avatars.map { it[userKey] }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = avatarStore.avatarFor(userKey))
     val scope = rememberCoroutineScope()
-    Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
+    Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(bottom = 10.dp, top = 2.dp)) }
     Box(Modifier.riseEntrance(420)) {
         MeAvatarCard(
             userKey = userKey,
@@ -699,7 +671,7 @@ private fun WallpaperCard(onPick: () -> Unit) {
                 horizontal = M3ETokens.Spacing.Lg,
                 vertical = M3ETokens.Spacing.Md,
             ),
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
+        verticalArrangement = Arrangement.spacedBy(10.dp), // iOS MeWallpaperCard spacing 10
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MsIcon(
@@ -738,12 +710,12 @@ private fun WallpaperCard(onPick: () -> Unit) {
                         color = cs.error,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp)) // iOS HStack spacing 12
             }
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                    .clip(RoundedCornerShape(18.dp)) // iOS innerLarge 18
                     .background(cs.primaryContainer)
                     .pressMorph(pressedScale = 0.94f) { haptic(); onPick() }
                     .padding(horizontal = 12.dp),
@@ -793,13 +765,13 @@ private fun FontCard(vm: MeViewModel, onOpen: () -> Unit) {
             .clip(RoundedCornerShape(28.dp))
             .background(cs.surfaceContainerHighest)
             .pressMorph(pressedScale = 0.97f, onClick = onOpen)
-            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
+            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = 10.dp), // iOS MeFontCard v10
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(36.dp) // iOS MeFontCard: disc 36pt
-                .clip(RoundedCornerShape(M3ETokens.Corner.Small))
+                .clip(RoundedCornerShape(14.dp)) // iOS inner 14
                 .background(cs.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -865,18 +837,20 @@ private fun FontPickerSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = M3ETokens.Spacing.Xl)
-                .padding(bottom = 32.dp),
+                .padding(top = 20.dp, bottom = 32.dp), // iOS sheet top 20
         ) {
             Text(
                 "Chọn font chữ",
-                // Chuan hoa 18/11: title sheet -> SheetTitle 24/29,3
-                // (20 -> 24sp).
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = M3ETokens.Text.SheetTitle.fontSize,
-                    lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
-                ),
+                // iOS MeFontSheet: headlineSmall 20pt.
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Font từ Google Fonts — chọn để tải về và áp dụng. Font có dấu ✓ hỗ trợ tiếng Việt.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
             M3ETextField(
@@ -885,7 +859,7 @@ private fun FontPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Tìm font…",
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp)) // iOS VStack spacing 12
             when {
                 loading -> {
                     Box(
@@ -938,7 +912,7 @@ private fun FontRow(font: GoogleFontInfo, selected: Boolean, onSelect: () -> Uni
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
+            .background(if (selected) cs.surfaceContainerHighest else cs.surfaceContainerLow)
             .pressMorph(pressedScale = 0.97f, onClick = onSelect)
             .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
         verticalAlignment = Alignment.CenterVertically,
@@ -954,7 +928,7 @@ private fun FontRow(font: GoogleFontInfo, selected: Boolean, onSelect: () -> Uni
                         lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
                     ),
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                    color = cs.onSurface,
                 )
                 if (font.supportsVietnamese) {
                     Spacer(Modifier.width(6.dp))
@@ -969,15 +943,14 @@ private fun FontRow(font: GoogleFontInfo, selected: Boolean, onSelect: () -> Uni
             Text(
                 "AaBbCcDd 0123456789",
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
             )
         }
         if (selected) {
             MsIcon(
                 Ms.check,
                 contentDescription = null,
-                tint = cs.onPrimaryContainer,
-                // Size explicit: tranh MsIcon do size tu constraints (2026-09-30).
+                tint = cs.primary, // iOS check primary
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1001,7 +974,7 @@ private fun MeAvatarCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+            .clip(RoundedCornerShape(26.dp)) // iOS MeAvatarCard largeInner 26
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(horizontal = 14.dp, vertical = M3ETokens.Spacing.Md), // iOS MeAvatarCard padding 14/12
         verticalAlignment = Alignment.CenterVertically,
@@ -1089,7 +1062,7 @@ private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
             .background(cs.surfaceContainerHighest)
             .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
     ) {
-        Text("Chế độ hiển thị", style = MaterialTheme.typography.titleSmall)
+        Text("Chế độ hiển thị", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface) // iOS titleMedium 16
         EsubGroup(
             items = meThemeModeLabels,
             selectedIndex = meThemeModeOptions.indexOf(mode),
@@ -1109,7 +1082,7 @@ private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
 @Composable
 private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    var hue by remember { androidx.compose.runtime.mutableFloatStateOf(0f) } // 0..360
+    var hue by remember { androidx.compose.runtime.mutableFloatStateOf(20f) } // 0..360, iOS init 20
     var sat by remember { androidx.compose.runtime.mutableFloatStateOf(1f) } // 0..1
     var value by remember { androidx.compose.runtime.mutableFloatStateOf(1f) } // 0..1
     var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -1135,17 +1108,58 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
         "${hue.toInt()}°, ${(sat * 100).toInt()}%, ${(value * 100).toInt()}%"
     }
 
+    var customOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp), // iOS VStack spacing 8
     ) {
-        // Dai mau spectrum: hue slider (giong Google color picker) - keo duoc.
-        // Gon nhe theo design system (2026-09-30, user: the mau tuy chinh qua to).
-        Box(Modifier.fillMaxWidth().height(28.dp)) {
+        // Header gap/mo iOS: nhan + preview 24 bo10 + HEX + chevron 20 xoay 180.
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { customOpen = !customOpen },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "MÀU TÙY CHỈNH",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurfaceVariant,
+                letterSpacing = 0.4.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(currentColor)
+                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(10.dp)),
+            )
+            Text(
+                hexString,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            MsIcon(
+                Ms.expand_more, null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = if (customOpen) 180f else 0f },
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = customOpen) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Dai mau spectrum: hue slider cao 24 bo14 (iOS MeHueSlider).
+        Box(Modifier.fillMaxWidth().height(24.dp)) {
             // Nen gradient cau vong
             Box(
                 Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Small))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         androidx.compose.ui.graphics.Brush.horizontalGradient(
                             colors = List(7) { i ->
@@ -1173,14 +1187,12 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
                 ),
             )
         }
-        // O mau 2D: saturation (ngang) x value/brightness (doc) — cham/keo de chon.
-        // Thu gon 160 -> 112dp cho the khong qua cao (2026-09-30).
-        Spacer(Modifier.height(6.dp))
+        // O mau 2D cao 84 bo14 (iOS MeSatValBox v109).
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(112.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Small))
+                .height(84.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         colors = listOf(
@@ -1231,7 +1243,6 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
             )
         }
         // Slider cho saturation va brightness
-        Spacer(Modifier.height(6.dp))
         Row(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1288,7 +1299,7 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
         ) {
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(32.dp) // iOS preview 32
                     .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
                     .background(currentColor)
                     .border(M3ETokens.Border.Thin, cs.outlineVariant, RoundedCornerShape(M3ETokens.Corner.XSmall)),
@@ -1300,7 +1311,7 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
             }
             Box(
                 Modifier
-                    .height(40.dp)
+                    .height(36.dp) // iOS nut Ap dung cao 36
                     .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
                     .background(cs.primaryContainer)
                     .pressMorph(pressedScale = 0.92f) {
@@ -1310,9 +1321,9 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
                             ((c.green * 255).toInt().toLong() shl 8) or
                             (c.blue * 255).toInt().toLong())
                         onApplyCustom(argb)
-                        feedback = "Đã áp dụng màu tùy chỉnh" to false
+                        feedback = "Đã áp dụng màu tùy chỉnh $hexString" to false // iOS kem HEX
                     }
-                    .padding(horizontal = M3ETokens.Spacing.Xl),
+                    .padding(horizontal = 16.dp), // iOS pad ngang 16
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1329,8 +1340,10 @@ private fun CustomSeedRow(onApplyCustom: (Long) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = if (isError) cs.error else cs.primary,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                modifier = Modifier.padding(start = 4.dp), // iOS leading 4, khe 8 tu VStack
             )
+        }
+        }
         }
     }
 }
@@ -1374,8 +1387,8 @@ private fun SeedRow(selected: M3ESeed?, dark: Boolean, onSelect: (M3ESeed) -> Un
         // Nam trong card nen chi can khoang cach voi label phia tren
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
+            .padding(top = 8.dp), // iOS MeSeedCard spacing 8
+        verticalArrangement = Arrangement.spacedBy(6.dp), // iOS rows spacing 6
     ) {
         M3ESeed.entries.chunked(5).forEach { rowSeeds ->
             Row(
@@ -1471,53 +1484,43 @@ private fun SeedDot(
 @Composable
 private fun RoomManagementCard(onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Box(
+    // iOS rooms section: HStack spacing 12, icon khung 24, text
+    // bodyMedium semibold, chevron phai, padding 16/12, bo 20 glass
+    // (Android tonal surfaceContainerHighest).
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(cs.surfaceContainerHighest)
             .clickable(onClick = onOpen)
-            .padding(M3ETokens.Spacing.Xl),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.width(24.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(cs.primaryContainer),
-            ) {
-                MsIcon(
-                    com.smarthome.hume.core.ui.components.Ms.home,
-                    contentDescription = null,
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Quản lý phòng & thiết bị",
-                    // Chuan hoa 18/11: ten hang -> SectionTitle 16/19,5
-                    // (giu 16sp, chi LH 24 -> 19,5).
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = M3ETokens.Text.SectionTitle.fontSize,
-                        lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-            }
             MsIcon(
-                com.smarthome.hume.core.ui.components.Ms.chevron_right,
+                com.smarthome.hume.core.ui.components.Ms.home,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
+                tint = cs.onSurface,
+                modifier = Modifier.size(20.dp),
             )
         }
+        Text(
+            "Quản lý phòng & thiết bị",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        MsIcon(
+            com.smarthome.hume.core.ui.components.Ms.chevron_right,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

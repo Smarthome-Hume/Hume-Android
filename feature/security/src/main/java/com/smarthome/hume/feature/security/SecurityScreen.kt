@@ -156,7 +156,7 @@ fun SecurityScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = M3ETokens.Spacing.PageMargin)
+                .padding(horizontal = 16.dp) // iOS M3ESecurityView margin ngang 16 (khong phai PageMargin 18)
                 .m3ePageBottomPadding(),
         ) {
             // (N-06) Chua dung chieu cao pill title co dinh 66dp nhu iOS
@@ -203,7 +203,7 @@ fun SecurityScreen(
             Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .padding(horizontal = M3ETokens.Spacing.PageMargin)
+                .padding(horizontal = 16.dp) // iOS M3ESecurityView margin ngang 16 (khong phai PageMargin 18)
                 .padding(top = statusBarTop + 8.dp),
         ) {
             PageTitleOptions(target = PageEditTarget.security) { pageTitle ->
@@ -285,10 +285,11 @@ private fun SecurityCameraSection(
             .fillMaxWidth()
             .riseIn(420),
     )
-    Spacer(Modifier.height(14.dp))
+    // iOS camera cluster spacing 12 (picker->feed, feed->Video).
+    Spacer(Modifier.height(12.dp))
     val cam = cameras.getOrNull(selectedCam) ?: return
     CameraCard(vm = vm, camKey = cam.key, camName = cam.name)
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
     RecordingsSection(
         vm = vm,
         haptic = haptic,
@@ -607,7 +608,7 @@ private fun RecCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(150f / 86f)
-                .clip(RoundedCornerShape(13.dp)) // demo .recthumb radius 13px
+                .clip(RoundedCornerShape(14.dp)) // iOS RecCard thumb bo 14 (demo cu 13)
                 .background(
                     Brush.linearGradient(
                         listOf(Color(0xFF33414F), Color(0xFF1C2530)),
@@ -625,6 +626,16 @@ private fun RecCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // iOS: play_circle 34 trang 0,75 LUON hien ke ca co
+                // thumb (tru dang tai thi spinner thay cho).
+                if (!downloading) {
+                    MsIcon(
+                        M3EIcons.PlayCircle,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.75f),
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
             } else {
                 MsIcon(
                     M3EIcons.PlayCircle,
@@ -683,7 +694,11 @@ private fun RecCard(
         }
         Text(
             "${rec.timeLabel} · ${rec.dateLabel}",
-            style = MaterialTheme.typography.labelSmall,
+            // iOS labelSmall 12pt (StatLabel), khong phai 11.
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+            ),
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 7.dp),
         )
@@ -1142,15 +1157,23 @@ private fun SensorCard(
     // Inactive: the surfaceContainerHighest (iOS M3ESecurityView.swift:146).
     // KHONG dung extra.surfaceHighest: M3ERawTokens thieu "indigo"/"lime"
     // nen fallback ve Cam = nau 35302A, sai khi seed la Indigo.
-    val cardBg = when {
-        on && s.warn -> cs.tertiaryContainer
-        on -> cs.primaryContainer
-        else -> cs.surfaceContainerHighest
-    }
-    val iconBg = when {
-        on -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)
-        else -> cs.surfaceContainer
-    }
+    // iOS M3ESensorCard: animation spring 0,4 khi active doi — nen
+    // the/disc/pill chuyen mau dan (ban cu nhay thang).
+    val colorSpec = androidx.compose.animation.core.spring<Color>(
+        dampingRatio = 0.86f, stiffness = 247f,
+    )
+    val cardBg by animateColorAsState(
+        when {
+            on && s.warn -> cs.tertiaryContainer
+            on -> cs.primaryContainer
+            else -> cs.surfaceContainerHighest
+        },
+        colorSpec, label = "sensorCardBg",
+    )
+    val iconBg by animateColorAsState(
+        if (on) Color.White.copy(alpha = 0.55f) else cs.surfaceContainer,
+        colorSpec, label = "sensorIconBg",
+    )
     val iconTint = when {
         on && s.warn -> cs.onTertiaryContainer
         on -> cs.onPrimaryContainer
@@ -1168,11 +1191,14 @@ private fun SensorCard(
     }
     // Pill trang thai: active = nen dac (primary/tertiary) + chu trang/onContainer;
     // inactive = surfaceContainer + onSurfaceVariant.
-    val pillBg = when {
-        on && s.warn -> cs.tertiary
-        on -> cs.primary
-        else -> cs.surfaceContainer
-    }
+    val pillBg by animateColorAsState(
+        when {
+            on && s.warn -> cs.tertiary
+            on -> cs.primary
+            else -> cs.surfaceContainer
+        },
+        colorSpec, label = "sensorPillBg",
+    )
     val pillText = when {
         on && s.warn -> cs.onTertiary
         on -> cs.onPrimary
@@ -1235,7 +1261,10 @@ private fun SensorCard(
         // Mau cam bien v120/v121 (5 mau): row/hero/timeline/minimal
         // render rieng nhu iOS M3ESensorCard template; standard di
         // duong cu ben duoi. Preview = the that nay.
+        // iOS: sensor.row VA sensor.compact deu render rowTemplate;
+        // ban cu compact roi ve standard scaled.
         val sensorLayout = templateId.templateLayout()
+            ?.let { if (it == "compact") "row" else it }
         if (sensorLayout in setOf("row", "hero", "timeline", "minimal")) {
             @Composable
             fun sensorDisc() {

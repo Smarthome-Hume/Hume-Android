@@ -665,7 +665,7 @@ private fun SecModeCard(
             modifier = modifier
                 .width(92.dp)
                 .height(PillHeight)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(18.dp)) // iOS M3EShape.largeInner 18
                 .background(if (selected) cs.primaryContainer else cs.surfaceContainerHighest)
                 .pressMorph(
                     pressedScale = 0.92f,
@@ -685,7 +685,7 @@ private fun SecModeCard(
                     SecurityMode.Home -> Ms.home
                     SecurityMode.Away -> M3EIcons.FlightTakeoff
                     SecurityMode.Night -> M3EIcons.Bedtime
-                    SecurityMode.Off -> M3EIcons.Shield
+                    SecurityMode.Off -> Ms.power_settings_new // iOS glyph power_settings_new
                 },
                 null,
                 tint = fg,

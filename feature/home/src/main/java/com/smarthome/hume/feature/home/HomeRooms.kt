@@ -1192,7 +1192,8 @@ private fun RoomCard(
                                 maxWidth.roundToPx()
                             }
                             // A8: 32sp light nhu iOS tempValue; thu dan chi khi tran slot hep.
-                            val temperatureFontSize = listOf(26, 24, 22, 20, 18, 16, 14, 12, 11, 10).map { (it * s).toInt().coerceAtLeast(10) }.distinct()
+                            // iOS tempValue 32 light; thu dan chi khi tran slot.
+                            val temperatureFontSize = listOf(32, 30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 11, 10).map { (it * s).toInt().coerceAtLeast(10) }.distinct()
                                 .firstOrNull { fontSize ->
                                     val candidateStyle = baseTemperatureStyle.copy(
                                         fontSize = fontSize.sp,
@@ -1252,12 +1253,12 @@ private fun RoomCard(
                 ) {
                     com.smarthome.hume.core.ui.components.MarqueeText(
                         text = room.name,
-                        // 16:31 user: ten phong be lai vua the (14->13sp).
+                        // iOS ten phong labelLarge 14 semibold (scale theo s).
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = if (templateMinimal) {
                                 12.sp
                             } else {
-                                (13f * s).coerceAtLeast(10f).sp
+                                (14f * s).coerceAtLeast(10f).sp
                             },
                         ),
                         fontWeight = FontWeight.SemiBold,
@@ -1615,11 +1616,11 @@ fun RoomSheet(
     val estCardH = run {
         val s = estScale
         val fs = sheetDensity.fontScale
-        val padV = (13f * s).coerceAtLeast(7f)
-        val disc = (38f * s).coerceAtLeast(26f)
+        val padV = (12f * s).coerceAtLeast(7f)
+        val disc = (48f * s).coerceAtLeast(26f)
         val nameTop = (10f * s).coerceAtLeast(6f)
         val nameLH = (14f * s).coerceAtLeast(11f) * 1.219f * fs
-        val statusTop = (3f * s).coerceAtLeast(2f)
+        val statusTop = (2f * s).coerceAtLeast(2f)
         val statusLH = (12f * s).coerceAtLeast(10f) * 1.219f * fs
         (padV * 2 + disc + nameTop + nameLH + statusTop + statusLH).dp
     }
@@ -1674,7 +1675,7 @@ fun RoomSheet(
                     // 24dp nho item Spacer cuoi list.
                     contentPadding = PaddingValues(top = headerInset, bottom = 0.dp),
                     // (2026-11-18) Giam 6dp: khe doc giua cac the con 12->6dp (user 10:14).
-                    verticalArrangement = Arrangement.spacedBy(M3ETokens.RoomSheet.CardGap),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), // iOS VStack spacing 12
                 ) {
                 // 2 tile nhiet do / do am (.shenv .tile: khong press morph)
                 item {
@@ -1796,6 +1797,7 @@ fun RoomSheet(
                                 // frame dau sat chieu cao that,
                                 // sheet khong no/co giua animation mo.
                                 estimatedCardHeight = estCardH,
+                                spacing = 10.dp, // iOS device grid spacing 10
                                 expandedKey = expandedDeviceId,
                             ) { item ->
                               // The dang mo rong khong keo duoc nen
@@ -2294,21 +2296,21 @@ private fun EnvTile(
                     Modifier
                 },
             )
-            .clip(RoundedCornerShape(M3ETokens.Corner.EnvTile)) // NGOAI LE: bo 30dp giu nguyen (iOS 24pt, audit 11.5)
+            .clip(RoundedCornerShape(24.dp)) // iOS M3EShape.popup 24
             .background(cs.surfaceContainerHighest)
             // (2026-11-18) Giam 6dp: padding EnvTile 14->13dp (the 13+44+13 = 70dp). Bo 30dp GIU NGUYEN.
-            .padding(M3ETokens.RoomSheet.EnvTilePadding),
+            .padding(14.dp), // iOS EnvTile padding 14
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     // (2026-11-18) Giam 6dp: vong tron icon EnvTile 48->44dp, icon 24->22dp (token).
-                    .size(M3ETokens.Icon.EnvTileBox)
+                    .size(48.dp) // iOS disc 48
                     .clip(CircleShape)
                     .background(container),
             ) {
-                Icon(icon, null, tint = onContainer, modifier = Modifier.size(M3ETokens.Icon.EnvTile))
+                Icon(icon, null, tint = onContainer, modifier = Modifier.size(24.dp)) // iOS glyph 24
             }
             Spacer(Modifier.width(M3ETokens.Spacing.Md))
             Column {
@@ -2326,14 +2328,14 @@ private fun EnvTile(
                         value = value,
                         format = format,
                         style = valueStyle,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold, // iOS titleMedium semibold
                         color = cs.onSurface,
                     )
                 } else {
                     Text(
                         "—",
                         style = valueStyle,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold, // iOS titleMedium semibold
                         color = cs.onSurface,
                     )
                 }
@@ -2349,7 +2351,7 @@ private fun EnvTile(
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,
                     // Khe nhan->gia tri 2->3dp = 0,20 x 16sp (Ratio.LabelToValue).
-                    modifier = Modifier.padding(top = 3.dp),
+                    modifier = Modifier.padding(top = 2.dp), // iOS VStack spacing 2
                 )
             }
         }
@@ -2411,7 +2413,8 @@ private fun ClimateCard(
                 horizontalArrangement = Arrangement.spacedBy(M3ETokens.RoomSheet.StepperGap),
                 modifier = Modifier
                     .clip(RoundedCornerShape(18.dp))
-                    .background(cs.surfaceContainer)
+                    // iOS v104: cum stepper chi glass, khong fill mau.
+                    .background(Color.Transparent)
                     .padding(M3ETokens.RoomSheet.StepperPadding),
             ) {
                 StepperButton(Icons.Outlined.Remove, enabled = c.isOn) {
@@ -2443,7 +2446,7 @@ private fun ClimateCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     // (2026-11-18) Giam 6dp: nut nguon dieu hoa 54->48dp, icon 26->24dp (token).
-                    .size(M3ETokens.Icon.ClimatePowerButton)
+                    .size(54.dp) // iOS nut nguon 54
                     .clip(CircleShape)
                     .background(if (c.isOn) cs.primaryContainer else cs.surfaceContainer)
                     .pressMorph(pressedScale = 0.88f) {
@@ -2453,8 +2456,8 @@ private fun ClimateCard(
             ) {
                 Icon(
                     Icons.Outlined.PowerSettingsNew, null,
-                    tint = if (c.isOn) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    modifier = Modifier.size(M3ETokens.Icon.ClimatePowerIcon),
+                    tint = if (c.isOn) cs.primary else cs.onSurfaceVariant, // iOS icon primary khi bat
+                    modifier = Modifier.size(26.dp), // iOS glyph 26
                 )
             }
         }
@@ -2472,7 +2475,7 @@ private fun ClimateCard(
             .alpha(dim)
             .clip(RoundedCornerShape(M3ETokens.Corner.ClimateBox))
             .background(cs.surfaceContainerHighest)
-            .padding(horizontal = M3ETokens.RoomSheet.ClimatePaddingV, vertical = 9.dp),
+            .padding(14.dp), // iOS ac-modes padding 14
     ) {
         ClimateModeGroup(c = c, enabled = c.isOn, onMode = onMode)
     }
@@ -2492,7 +2495,7 @@ private fun StepperButton(
         modifier = Modifier
             // (GAP-28) Port iOS HomeRooms.swift:580-592: nut stepper tron 42pt, icon 22.
             // (2026-11-18) Giam 6dp: nut 42->36dp, icon 22->20dp (token); padding cum 6dp giu -> cum 36+12 = 48dp.
-            .size(M3ETokens.Icon.ClimateStepperButton)
+            .size(42.dp) // iOS nut stepper 42
             .clip(CircleShape)
             .background(cs.surfaceContainerHighest)
             .pressMorph(pressedScale = 0.85f, onClick = if (enabled) onClick else null),
@@ -2500,7 +2503,7 @@ private fun StepperButton(
         Icon(
             icon, null,
             tint = cs.onSurface,
-            modifier = Modifier.size(M3ETokens.Icon.ClimateStepperIcon),
+            modifier = Modifier.size(22.dp), // iOS glyph 22
         )
     }
 }
@@ -2658,13 +2661,13 @@ fun DeviceRow(
             val narrow = maxWidth < 110.dp
             val templateCompact = templateId.isCompactTemplate()
             val templateMinimal = templateId.isMinimalTemplate()
-            val disc = ((if (templateCompact) 32f else 38f) * s)
+            val disc = ((if (templateCompact) 32f else 48f) * s) // iOS disc rong 48
                 .coerceAtLeast(26f).dp
-            val glyph = ((if (templateCompact) 18f else 22f) * s)
+            val glyph = ((if (templateCompact) 18f else 24f) * s) // iOS glyph 24
                 .coerceAtLeast(15f).dp
-            val padH = ((if (templateCompact) 12f else 16f) * s)
+            val padH = ((if (templateCompact) 12f else 14f) * s) // iOS pad ngang 14
                 .coerceAtLeast(9f).dp
-            val padV = ((if (templateCompact) 10f else 13f) * s)
+            val padV = ((if (templateCompact) 10f else 12f) * s) // iOS pad doc 12
                 .coerceAtLeast(7f).dp
             val nameSize = (14f * s).coerceAtLeast(11f)
             val statusSize = (12f * s).coerceAtLeast(10f)
@@ -2790,7 +2793,7 @@ fun DeviceRow(
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            top = (3f * s).coerceAtLeast(2f).dp,
+                            top = (2f * s).coerceAtLeast(2f).dp /* iOS nameStatus spacing 2 */,
                         ),
                     )
                 }
@@ -2808,7 +2811,7 @@ fun DeviceRow(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = (3f * s).coerceAtLeast(2f).dp),
+                        modifier = Modifier.padding(top = (2f * s).coerceAtLeast(2f).dp /* iOS nameStatus spacing 2 */),
                     )
                 }
                 if (narrow && contactOpen == null) {
@@ -2850,7 +2853,7 @@ fun DeviceRow(
                 vertical = if (templateId.isCompactTemplate()) {
                     10.dp
                 } else {
-                    M3ETokens.RoomSheet.DeviceRowPaddingV
+                    14.dp // iOS HomeDeviceRow padding doc 14
                 },
             ),
     ) {
@@ -2858,7 +2861,7 @@ fun DeviceRow(
             verticalAlignment = Alignment.CenterVertically,
             // iOS HomeRooms.swift:737 HStack(spacing: 13) ngoai (cum
             // icon+ten -> trailing switch/chip) — Android cu: khong spacing.
-            horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md),
+            horizontalArrangement = Arrangement.spacedBy(13.dp), // iOS HStack spacing 13
         ) {
             // Vung tap mo/thu: CHI cum icon+ten (khong gom vung switch,
             // de bam switch khong bi hieu thanh mo the).
@@ -2878,7 +2881,7 @@ fun DeviceRow(
                             if (templateId.isCompactTemplate()) {
                                 36.dp
                             } else {
-                                M3ETokens.RoomSheet.DeviceRowIconBox
+                                48.dp // iOS disc 48
                             },
                         )
                         .clip(CircleShape)
@@ -2891,7 +2894,7 @@ fun DeviceRow(
                         d.iconKey, null,
                         tint = if (d.isOn) cs.onPrimaryContainer
                         else cs.onSurfaceVariant,
-                        modifier = Modifier.size(M3ETokens.RoomSheet.DeviceRowIcon),
+                        modifier = Modifier.size(if (templateId.isCompactTemplate()) 20.dp else 24.dp), // iOS glyph 24 (trung 20)
                     )
                 }
                 Spacer(Modifier.width(13.dp))
@@ -2923,8 +2926,7 @@ fun DeviceRow(
                         ),
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurfaceVariant,
-                        // Khe ten->trang thai 2->3dp = 0,20 x 14sp (Ratio.LabelToValue).
-                        modifier = Modifier.padding(top = 3.dp),
+                        modifier = Modifier.padding(top = 2.dp), // iOS VStack spacing 2
                     )
                 }
             }
@@ -2940,7 +2942,7 @@ fun DeviceRow(
                         )
                         // (2026-11-18) Giam 6dp: padding doc chip 7->4dp (chip 21,4dp; token MinHeight.OpenCloseChip 27,4->21,4dp).
                         .heightIn(min = M3ETokens.MinHeight.OpenCloseChip)
-                        .padding(horizontal = 14.dp, vertical = M3ETokens.RoomSheet.OpenCloseChipPaddingV),
+                        .padding(horizontal = 14.dp, vertical = 7.dp), // iOS chip padding 14/7
                 ) {
                     Text(
                         if (contactOpen) "MỞ" else "ĐÓNG",
@@ -2949,8 +2951,8 @@ fun DeviceRow(
                         // 30dp -> 27,4dp nhu iOS; khong doi chieu cao the
                         // (icon 48dp ap dao).
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = M3ETokens.Text.ChipText.fontSize,
-                            lineHeight = M3ETokens.Text.ChipText.lineHeight,
+                            fontSize = 12.sp, // iOS labelSmall 12 semibold
+                            lineHeight = 14.6.sp,
                         ),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp,

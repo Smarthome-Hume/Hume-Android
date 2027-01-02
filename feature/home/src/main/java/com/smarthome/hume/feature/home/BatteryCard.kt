@@ -111,10 +111,10 @@ fun BatteryCard(
         ) {
             Text(
                 "Hiệu năng pin",
-                // Title 17pt theo lenh user 18/11 -> token CardTitle 17/20,7.
+                // iOS cardTitle 20 semibold.
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = M3ETokens.Text.CardTitle.fontSize,
-                    lineHeight = M3ETokens.Text.CardTitle.lineHeight,
+                    fontSize = 20.sp,
+                    lineHeight = 24.4.sp,
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
@@ -210,11 +210,8 @@ fun BatteryCard(
                     value = bigMinutes.toDouble(),
                     format = { formatDurationBig(it.toInt()) },
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = if (bigMinutes >= 24 * 60) {
-                            MaterialTheme.typography.displaySmall.fontSize
-                        } else {
-                            MaterialTheme.typography.displayMedium.fontSize
-                        },
+                        // iOS batteryBig 45 light co dinh, khong thu khi >=24h.
+                        fontSize = MaterialTheme.typography.displayMedium.fontSize,
                         lineHeight = TextUnit.Unspecified,
                         letterSpacing = (-0.5).sp,
                     ),
@@ -237,7 +234,10 @@ fun BatteryCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         "KẾT THÚC LÚC",
-                        style = MaterialTheme.typography.labelSmall.copy(lineHeight = TextUnit.Unspecified),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp, // iOS labelSmall 12 semibold
+                            lineHeight = TextUnit.Unspecified,
+                        ),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp,
                         color = cs.onSurfaceVariant,

@@ -378,7 +378,16 @@ private fun FlowArea(
         }
         }
         val battM = subcompose("batt") {
-        val battFg = if (charging) LocalHumeExtraColors.current.success else Color(0xFFF97316)
+        // v122 iOS: dung 0W = Nghi, mau trung tinh, khong to mau
+        // sac/xa (ban cu 0W van "Dang xa" cam vi charging = current>0).
+        // 1W cung tinh sac/xa — chi nghi khi W hien thi tron = 0.
+        // (Nguon ESP + nhan giu 3s cua v122 chua port o data layer.)
+        val battResting = (flow.battKw * 1000).roundToInt() == 0
+        val battFg = when {
+            battResting -> MaterialTheme.colorScheme.onSurfaceVariant
+            charging -> LocalHumeExtraColors.current.success
+            else -> Color(0xFFF97316)
+        }
         FlowNode(
             icon = {
                 HorizontalBatteryIcon(
@@ -391,14 +400,20 @@ private fun FlowArea(
                     ),
                 )
             },
-            tintBg = battFg.copy(alpha = M3ETokens.Alpha.TintBg),
+            tintBg = if (battResting) Color.Transparent
+                else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = battFg,
             label = "Pin", valueKw = flow.battKw,
             // Pin: 2 dong kWh rieng sac/xa (port iOS commit 46c365f, muc 25)
             energyKwh = flow.battChgKwh, energyLabel = "Sạc",
             energyKwh2 = flow.battDisKwh, energyLabel2 = "Xả",
-            badge = if (charging) "Đang sạc" else "Đang xả",
-            badgeBg = battFg.copy(alpha = M3ETokens.Alpha.TintBg),
+            badge = when {
+                battResting -> "Nghỉ"
+                charging -> "Đang sạc"
+                else -> "Đang xả"
+            },
+            badgeBg = if (battResting) Color.Transparent
+                else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
             badgeFg = battFg,
             // Bam node pin -> mo trang Powerwall 3D (N-05, port iOS v69 4d6aa26).
             onClick = onBatteryClick,
@@ -502,8 +517,10 @@ private fun FlowArea(
         val hubP = subcompose("hub") {
         val hub = hubDp
         val primary = MaterialTheme.colorScheme.primary
+        // v122: 1W cung tinh co dong (truoc day nguong 5W); nghi dung
+        // khi W hien thi tron = 0, khop hasPowerFlow cua track.
         val hasFlow = listOf(flow.prodKw, flow.gridKw, flow.consKw, flow.battKw)
-            .any { kotlin.math.abs(it) >= 0.005 }
+            .any { (it * 1000).roundToInt() != 0 }
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {

@@ -100,12 +100,12 @@ fun AiSettingsCard(vm: MeViewModel) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+            .clip(RoundedCornerShape(26.dp)) // iOS largeInner 26
             .background(cs.surfaceContainerHighest)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsIcon(Ms.auto_awesome, null, tint = cs.primary, modifier = Modifier.size(26.dp))
+            MsIcon(Ms.auto_awesome, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // iOS icon header 22
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -116,7 +116,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                 )
                 Text(
                     if (settings.hasApiKey) "Đã lưu API key · ${settings.provider.label}"
-                    else "Chưa cấu hình",
+                    else "Chưa cấu hình — gợi ý dùng luật có sẵn",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,
@@ -160,7 +160,7 @@ fun AiSettingsCard(vm: MeViewModel) {
         // O nhap hien khi mo rong (v117 thu gon mac dinh). Tat AI
         // khong an o nhap: mo rong van sua duoc provider/model/key.
         AnimatedVisibility(visible = expanded) {
-        Column(Modifier.padding(top = 12.dp)) {
+        Column(Modifier.padding(top = 10.dp)) { // iOS expanded top 10
             // Hang 1: provider + model canh nhau, moi cai weight 1f
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AiDropdown(
@@ -198,7 +198,7 @@ fun AiSettingsCard(vm: MeViewModel) {
 
             // Base URL chi hien cho Custom
             if (provider == AiProvider.Custom) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp)) // iOS spacing 8
                 M3ETextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it; dirty = true },
@@ -212,7 +212,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp)) // iOS spacing 8
                 Text(
                     // Hien URL mac dinh de user biet diem den
                     "Endpoint: ${providerDefaultUrl(provider)}",
@@ -222,7 +222,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp)) // iOS spacing 8
             // Hang 2: API key 1 dong + nut Luu nho ben canh (width co dinh).
             // Can day de nut thang hang voi o nhap (nhan M3E nam ngoai phia tren).
             Row(
@@ -253,8 +253,8 @@ fun AiSettingsCard(vm: MeViewModel) {
                 )
                 Box(
                     Modifier
-                        .width(88.dp)
-                        .height(56.dp)
+                        .width(72.dp) // iOS nut Luu 72x40
+                        .height(40.dp)
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primary)
                         .clickable(
@@ -273,7 +273,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp)) // iOS spacing 8
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Nut kiem tra ket noi (giu nguyen)
                 Row(
@@ -289,7 +289,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                             doSave()
                             vm.testAiConnection()
                         }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp), // iOS 14/8
                 ) {
                     if (testing) {
                         CircularProgressIndicator(
@@ -311,13 +311,14 @@ fun AiSettingsCard(vm: MeViewModel) {
             }
 
             // Ket qua test
+            if (testResult != null) Spacer(Modifier.height(8.dp))
             testResult?.let { msg ->
                 Text(
                     msg,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = if (msg.startsWith("Kết nối thành công")) cs.primary else cs.error,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
         }

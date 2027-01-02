@@ -141,7 +141,8 @@ object PowerwallLiveData {
             n("voltage")?.let { pack["volt"] = it }
             n("current")?.let { curr ->
                 pack["curr"] = curr
-                pack["mode"] = if (curr < -0.05) "Đang xả" else if (curr > 0.05) "Đang sạc" else "Nghỉ"
+                // v122 iOS: duong Sac / am Xa / dung 0 Nghi, bo vung chet +-0,05A.
+                pack["mode"] = if (curr < 0) "Đang xả" else if (curr > 0) "Đang sạc" else "Nghỉ"
                 // Cong suat pack = ap × dong (khop snapshot: 52.25 × -1.4 = -73.15).
                 n("voltage")?.let { volt -> pack["power"] = round2(volt * curr) }
             }

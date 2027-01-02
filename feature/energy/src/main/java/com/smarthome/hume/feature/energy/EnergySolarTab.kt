@@ -376,6 +376,15 @@ private fun SunsynkCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
             Spacer(Modifier.height(5.dp))
             // demo: width = v/tong (khong phai v/max)
             val sumTier = tiers.sumOf { it.kw }.coerceAtLeast(0.01)
+            // iOS tier bar animate emphasized 0,8s; ban cu nhay thang
+            // theo gia tri. State doc trong drawBehind (khong recompose
+            // ca the moi frame), nhu thanh SOC ben duoi.
+            val tierFrac = animateFloatAsState(
+                targetValue = (t.kw / sumTier).toFloat().coerceIn(0f, 1f),
+                animationSpec = tween(800, easing = M3EMotion.emphasized),
+                label = "tierBar",
+            )
+            val tierColor = MaterialTheme.colorScheme.tertiary
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -385,10 +394,16 @@ private fun SunsynkCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth((t.kw / sumTier).toFloat().coerceIn(0f, 1f))
-                        .height(M3ETokens.Spacing.Sm)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.tertiary),
+                        .fillMaxSize()
+                        .drawBehind {
+                            val f = tierFrac.value.coerceIn(0f, 1f)
+                            drawRoundRect(
+                                color = tierColor,
+                                topLeft = Offset.Zero,
+                                size = Size(size.width * f, size.height),
+                                cornerRadius = CornerRadius(size.height / 2f),
+                            )
+                        },
                 )
             }
             Spacer(Modifier.height(6.dp)) // cắt dưới iOS theo lệnh user 22:03 (10→6dp)
@@ -514,9 +529,11 @@ private fun MiniBox(
     ) {
         Text(
             label,
+            // iOS MiniBox label 12pt (StatLabel), khong phai Caption 11.
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -547,10 +564,12 @@ private fun MiniBox(
                 )
                 Text(
                     " $unit",
+                    // iOS MiniBox unit 12pt (StatLabel 12/14,6); ban cu
+                    // Caption 11 + lineHeight SectionTitle 19,5 (copy nham).
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = M3ETokens.Text.Caption.fontSize,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = M3ETokens.Text.SectionTitle.lineHeight,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.alignByBaseline(),

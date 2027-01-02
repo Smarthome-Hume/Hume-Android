@@ -543,8 +543,10 @@ private fun PowerRow(
                 )
                 Text(
                     "W",
+                    // iOS labelSmall = 12pt (StatLabel 12/14,6), khong phai Caption 11.
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.alignByBaseline(),
@@ -644,51 +646,56 @@ private fun DonutCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
             )
             return@M3ECard
         }
-        // Bam hang title/tong -> bo chon (iOS :266-273,303-307; ban
-        // Android title + tong chung 1 hang nen ca hang la vung bam).
+        // iOS DonutCard: hang title rieng (padding duoi 12), roi hang
+        // tong: so 32 + "kWh" 14 xep doc ben trai, icon disc 52 ben
+        // phai, khe 14 toi donut. Ban Android cu gop title+tong cung
+        // 1 cot doi dien icon nen the thap hon iOS ~29dp; khoi phuc
+        // cau truc iOS, giu title 17 (lenh 18/11) + donut 120 (lenh cat).
+        // Bam hang title hoac hang tong -> bo chon (iOS :266-273,303-307).
+        val resetSel = Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+        ) { if (selectedSlice != null) selectedSlice = null }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { if (selectedSlice != null) selectedSlice = null },
+            modifier = Modifier.fillMaxWidth().then(resetSel)
+                .padding(bottom = M3ETokens.Spacing.Md),
+        ) {
+            Text(
+                "Cơ cấu tiêu thụ",
+                // Title 17pt theo lenh user 18/11 (token CardTitle).
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = M3ETokens.Text.CardTitle.fontSize,
+                    lineHeight = M3ETokens.Text.CardTitle.lineHeight,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().then(resetSel),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(
-                    "Cơ cấu tiêu thụ",
-                    // Title 17pt theo lenh user 18/11 (luc co data, token
-                    // CardTitle; mau giu onSurface nhu title the).
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = M3ETokens.Text.CardTitle.fontSize,
-                        lineHeight = M3ETokens.Text.CardTitle.lineHeight,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                // Tong donut: NumberFlow cuon digit throttle 0 (iOS v106,
+                // thay Overshoot dem luc mo trang).
+                NumberFlowText(
+                    value = donutTotalKwh,
+                    format = { kwh1(it) },
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = M3ETokens.Text.HeroNumber.fontSize,
+                        lineHeight = M3ETokens.Text.HeroNumber.lineHeight,
+                    ).tnum(),
+                    throttleMs = 0L,
                 )
-                Row {
-                    // Tong donut: overshoot khi data ve (port iOS 84dfe2c, donut-total)
-                    OvershootNumber(
-                        value = donutTotalKwh,
-                        format = { kwh1(it) },
-                        durationMs = 1200,
-                        chaosId = "donut-total",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = M3ETokens.Text.HeroNumber.fontSize,
-                            lineHeight = M3ETokens.Text.HeroNumber.lineHeight,
-                        ).tnum(),
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        " kWh",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            lineHeight = M3ETokens.Text.Body.lineHeight,
-                        ),
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
+                Text(
+                    "kWh",
+                    // iOS titleSmall 14 semibold, mau onSurfaceVariant.
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        lineHeight = M3ETokens.Text.Body.lineHeight,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -704,8 +711,7 @@ private fun DonutCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
                 )
             }
         }
-        // Khe title->donut 14->10dp = 0,60 x title 17 (Ratio.TitleToContent).
-        Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
+        Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             EnergyDonut(
                 total = donutTotalKwh,
@@ -859,9 +865,9 @@ private fun DevicesCard(
             .riseOnce("cons-dev", 440, risePlayed),
     ) {
         Column(
-            modifier = Modifier.padding(
-                top = M3ETokens.Spacing.Xl, bottom = M3ETokens.Spacing.Md,
-                start = M3ETokens.Spacing.Lg, end = M3ETokens.Spacing.Lg),
+            // iOS DevicesCard: M3ECard padding 20 deu 4 canh (truoc day
+            // Android 16 ngang / 12 duoi, khong co lenh cat ghi lai).
+            modifier = Modifier.padding(M3ETokens.Spacing.Xl),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -940,8 +946,9 @@ private fun DeviceRow(
             Text(
                 if (mode == DeviceMode.Power) "Vừa xong" else "Hôm nay",
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = M3ETokens.Text.Caption.fontSize,
-                    lineHeight = M3ETokens.Text.Caption.lineHeight,
+                    // iOS labelSmall 12pt (StatLabel), khong phai Caption 11.
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
@@ -972,8 +979,9 @@ private fun DeviceRow(
             Text(
                 unit,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = M3ETokens.Text.Caption.fontSize,
-                    lineHeight = M3ETokens.Text.Caption.lineHeight,
+                    // iOS labelSmall 12pt (StatLabel), khong phai Caption 11.
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -1002,8 +1010,9 @@ private fun DeviceRow(
                 Text(
                     "VND",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = M3ETokens.Text.Caption.fontSize,
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        // iOS labelSmall 12pt (StatLabel), khong phai Caption 11.
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.End,

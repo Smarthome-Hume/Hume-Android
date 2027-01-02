@@ -210,8 +210,10 @@ fun WeekChartD(
                 Text(
                     "TB ${"%.1f".format(avg)}",
                     // labelSmall tran: LH M3 mac dinh 16 -> token 13,4 (audit muc 3).
+                    // iOS labelSmall 12pt (StatLabel 12/14,6).
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
@@ -229,12 +231,11 @@ fun WeekChartD(
             val today = i == labels.lastIndex
             Text(
                 l,
-                // lineHeight iOS: labelSmall 11pt tu nhien 11 x 1.219 = 13.4
-                // (M3ETheme.swift khong set lineHeight; WeekChartD.swift:160-162
-                // .font(M3EType.labelSmall)). Android labelSmall mac dinh 16
-                // lam nhan ngay cao hon iOS ~2.6dp moi bieu do cot.
+                // iOS labelSmall 12pt (M3ETheme.swift:200), LH tu nhien
+                // 12 x 1.219 = 14,6 = StatLabel. (Comment cu ghi 11pt sai.)
                 style = MaterialTheme.typography.labelSmall.copy(
-                    lineHeight = M3ETokens.Text.Caption.lineHeight,
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                 ),
                 fontWeight = if (today) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (today) cs.primary else cs.onSurfaceVariant,

@@ -132,10 +132,11 @@ fun BriefEdgeHost(
                 animationSpec = tween(400, easing = M3EMotion.emphasized),
                 initialOffsetX = { -it },
             ) + fadeIn(tween(300)),
+            // iOS BriefHost close: truot 550ms emphasizedAcc + fade 400ms.
             exit = slideOutHorizontally(
-                animationSpec = tween(350, easing = M3EMotion.emphasizedAcc),
+                animationSpec = tween(550, easing = M3EMotion.emphasizedAcc),
                 targetOffsetX = { -it },
-            ) + fadeOut(tween(250)),
+            ) + fadeOut(tween(400)),
             modifier = Modifier.fillMaxSize(),
         ) {
             var acc = 0f

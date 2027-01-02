@@ -84,12 +84,12 @@ fun FrigateRemoteCard(vm: MeViewModel) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+            .clip(RoundedCornerShape(26.dp)) // iOS largeInner 26
             .background(cs.surfaceContainerHighest)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsIcon(Ms.videocam, null, tint = cs.primary, modifier = Modifier.size(26.dp))
+            MsIcon(Ms.videocam, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // iOS icon header 22
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -99,8 +99,8 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     color = cs.onSurface,
                 )
                 Text(
-                    if (settings.hasAccess) "Đã cấu hình"
-                    else "Chưa cấu hình",
+                    if (settings.hasAccess) "Đã cấu hình Cloudflare Access"
+                    else "Chưa cấu hình — tắt VPN sẽ không xem được camera",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = cs.onSurfaceVariant,
@@ -134,7 +134,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
         }
 
         AnimatedVisibility(visible = expanded) {
-        Column(Modifier.padding(top = 12.dp)) {
+        Column(Modifier.padding(top = 8.dp)) { // iOS VStack spacing 8
             M3ETextField(
                 value = url,
                 onValueChange = { url = it; dirty = true },
@@ -147,7 +147,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp)) // iOS spacing 8
             M3ETextField(
                 value = clientId,
                 onValueChange = { clientId = it; dirty = true },
@@ -157,7 +157,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp)) // iOS spacing 8
             // Secret + nut Luu: can day de nut thang hang voi o nhap.
             Row(verticalAlignment = Alignment.Bottom) {
                 M3ETextField(
@@ -185,8 +185,8 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                 Spacer(Modifier.width(8.dp))
                 Row(
                     Modifier
-                        .width(88.dp)
-                        .height(56.dp)
+                        .width(72.dp) // iOS nut Luu 72x40
+                        .height(40.dp)
                         .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                         .background(cs.primary)
                         .clickable(
@@ -205,7 +205,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp)) // iOS spacing 8
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Kiem tra bang gia tri dang nhap (secret trong = dung secret da luu)
                 Row(
@@ -231,7 +231,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                                 cfClientSecret = secretNow,
                             )
                         }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp), // iOS 14/8
                 ) {
                     if (testing) {
                         CircularProgressIndicator(
@@ -251,13 +251,14 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     )
                 }
             }
+            if (testResult != null) Spacer(Modifier.height(8.dp))
             testResult?.let { msg ->
                 Text(
                     msg,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = if (msg.startsWith("Kết nối OK")) cs.primary else cs.error,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
         }

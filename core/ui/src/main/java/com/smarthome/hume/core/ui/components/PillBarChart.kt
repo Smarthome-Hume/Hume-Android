@@ -48,7 +48,10 @@ fun PillBarChart(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom,
-                    modifier = Modifier.height(maxHeight),
+                    // iOS PillBarChart: khung cot cao maxHeight+20
+                    // (chua cho nhan gia tri tren cot); ban cu chi
+                    // maxHeight nen bieu do thap hon iOS 20dp.
+                    modifier = Modifier.height(maxHeight + 20.dp),
                 ) {
                     Box(
                         Modifier
@@ -68,7 +71,11 @@ fun PillBarChart(
             labels.forEach { l ->
                 Text(
                     l,
-                    style = MaterialTheme.typography.labelSmall,
+                    // iOS labelSmall 12pt (StatLabel 12/14,6).
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(barWidth),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,

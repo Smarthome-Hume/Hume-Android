@@ -76,12 +76,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.ui.components.m3ePageBottomPadding
 import com.smarthome.hume.core.ui.components.M3EHeaderFade
 import com.smarthome.hume.core.ui.components.M3EMotion
-import com.smarthome.hume.core.ui.components.M3ESectionTitle
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.avatar.AvatarStore
 import com.smarthome.hume.core.ui.avatar.AvatarViewerRequest
@@ -381,7 +381,7 @@ fun HomeScreen(
                                                 },
                                             ),
                                         ) {
-                                            M3ESectionTitle(roomsTitle)
+                                            HomeSectionTitle(roomsTitle)
                                         }
                                         if (roomsEditLocal) {
                                             Spacer(Modifier.weight(1f))
@@ -465,7 +465,7 @@ fun HomeScreen(
                         .padding(horizontal = M3ETokens.Spacing.PageMargin)
                         .padding(top = statusBarTop + M3ETokens.Spacing.Sm),
                 ) {
-                    Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
+                    Column(Modifier.padding(bottom = 14.dp)) { // iOS HomeHeader padding bottom 14
                         HomeHeaderHost(
                             viewModel = viewModel,
                             onOpenAvatarViewer = { name, avatar, haUrl ->
@@ -841,6 +841,25 @@ private fun homeSectionCustomizeInfo(
     }
 }
 
+/**
+ * Tieu de muc trang Nha theo iOS M3ESectionTitle: cardTitle 20 semibold,
+ * tracking -0,1, khong padding ngang (core M3ESectionTitle 16 bold + pad 4
+ * dung chung cac trang khac — khong sua core trong pham vi Nha).
+ */
+@Composable
+private fun HomeSectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = 20.sp,
+            lineHeight = 24.4.sp,
+        ),
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
 // =====================================================================
 // Host tung muc trang Nha (2027-01-02, dao lop state): moi host
 // collect lat cat rieng cua muc do, tick entity chi recompose muc
@@ -868,9 +887,9 @@ private fun HomeSuggestSection(
     }.collectAsState(initial = emptyList())
     Column {
         Column(Modifier.padding(bottom = M3ETokens.Spacing.Md)) {
-            M3ESectionTitle("Gợi ý cho bạn")
+            HomeSectionTitle("Gợi ý cho bạn")
         }
-        Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
+        Column(Modifier.padding(bottom = 14.dp)) { // iOS HomeSuggest padding bottom 14
             SuggestCard(
                 ruleTips = tips,
                 batterySoc = batterySoc,

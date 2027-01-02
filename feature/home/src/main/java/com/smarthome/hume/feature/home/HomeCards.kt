@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -87,7 +86,6 @@ import com.smarthome.hume.core.model.ConnectionState
 import com.smarthome.hume.core.model.SecurityCamera
 import com.smarthome.hume.core.model.SolarDay
 import com.smarthome.hume.core.ui.camera.CameraFeedCard
-import com.smarthome.hume.core.ui.components.blink
 import com.smarthome.hume.core.ui.components.cardLongPressMenu
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -175,7 +173,7 @@ fun HomeHeader(
                         MsIcon(
                             M3EIcons.Person, null,
                             tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(27.5.dp),
                         )
                     }
                     else -> {
@@ -201,14 +199,14 @@ fun HomeHeader(
                             MsIcon(
                                 M3EIcons.Person, null,
                                 tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(27.5.dp),
                             )
                         },
                         error = {
                             MsIcon(
                                 M3EIcons.Person, null,
                                 tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(27.5.dp),
                             )
                         },
                     )
@@ -217,10 +215,11 @@ fun HomeHeader(
             } // Box avatar
             // Den neon nhap nhay theo trang thai ket noi HA:
             // xanh la = da ket noi (nhap nhay nhe), do = mat ket noi, da cam = dang ket noi
-            val (neonColor, blinkMs) = when (connectionState) {
-                ConnectionState.Connected -> M3ETokens.StatusColors.Connection.Connected to 1600
-                ConnectionState.Connecting -> M3ETokens.StatusColors.Connection.Connecting to 800
-                ConnectionState.Disconnected -> M3ETokens.StatusColors.Connection.Disconnected to 0
+            // iOS HomeHeader.connDot: chi thi mau tinh, khong nhap nhay.
+            val neonColor = when (connectionState) {
+                ConnectionState.Connected -> M3ETokens.StatusColors.Connection.Connected
+                ConnectionState.Connecting -> M3ETokens.StatusColors.Connection.Connecting
+                ConnectionState.Disconnected -> M3ETokens.StatusColors.Connection.Disconnected
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -237,14 +236,12 @@ fun HomeHeader(
                         .clip(CircleShape)
                         .background(neonColor.copy(alpha = 0.45f))
                         .blur(4.dp)
-                        .then(if (blinkMs > 0) Modifier.blink(blinkMs) else Modifier),
                 )
                 Box(
                     modifier = Modifier
                         .size(11.dp)
                         .clip(CircleShape)
                         .background(neonColor)
-                        .then(if (blinkMs > 0) Modifier.blink(blinkMs) else Modifier),
                 )
             }
         }
@@ -259,12 +256,10 @@ fun HomeHeader(
             val name = userName.ifBlank { "Gia đình" }
             Text(
                 text = "Hi, $name",
-                // Chuan hoa 18/11: title trang 22 -> PageTitle 20/24,4
-                // (cung co voi pill "Nang luong"; iOS "Hi," 22pt — ghi
-                // nhan lech, Android thong nhat 20 theo lenh user).
+                // iOS HomeHeader: titleLarge 22pt semibold tracking -0,2.
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = M3ETokens.Text.PageTitle.fontSize,
-                    lineHeight = M3ETokens.Text.PageTitle.lineHeight,
+                    fontSize = 22.sp,
+                    lineHeight = 26.8.sp,
                 ),
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.2).sp,
@@ -532,10 +527,6 @@ fun SuggestCard(
     M3ECard(
         modifier = modifier
             .fillMaxWidth()
-            // (2026-11-19) Cao co dinh 70dp ca 2 truong hop (user 06:54
-            // "cho len 70dp"): chieu cao khong nhay khi so tip thay doi;
-            // noi dung can giua doc ben trong.
-            .height(70.dp)
             .graphicsLayer {
                 translationY = offsetYPx.value
                 scaleX = cardScale.value
@@ -575,7 +566,7 @@ fun SuggestCard(
                     },
                 )
             },
-        containerColor = cs.tertiaryContainer,
+        // iOS the kinh trung tinh; Android tonal surfaceContainerHighest (mac dinh M3ECard).
         shape = RoundedCornerShape(M3ETokens.Corner.Card),
         // (2026-11-17) Rut ngan them theo lenh user (vong 44d50c2 da chot
         // cat DUOI chuan iOS): padding DOC 16 -> 12dp (-8dp). iOS
@@ -597,17 +588,13 @@ fun SuggestCard(
         // 06:01 + 06:02: the co dinh 62dp (height tren modifier), noi
         // dung can giua doc — chieu cao khong nhay khi so tip thay doi.
         // 1 tip 47,3->62dp, nhieu tip 58,3->62dp (dung 62,0dp ca 2).
-        contentPadding = M3ETokens.Spacing.Sm,
+        contentPadding = M3ETokens.Spacing.Xl, // iOS 20pt
     ) {
-        Column(
-            Modifier
-                .padding(horizontal = M3ETokens.Spacing.Xs)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
+                // iOS TabView page frame height 60.
+                modifier = Modifier.fillMaxWidth().height(60.dp),
                 userScrollEnabled = !pressing,
             ) { page ->
                 val tip = tips[page]
@@ -654,7 +641,7 @@ fun SuggestCard(
                         // (2026-11-19) Giu 4dp: the da co dinh 62dp (user
                         // 06:01+06:02), khe 8dp se lam noi dung nhieu tip
                         // 46,3dp tran vung 46dp (62 - 16 padding).
-                        .padding(top = 4.dp),
+                        .padding(top = 10.dp), // iOS dots padding top 10
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -668,8 +655,8 @@ fun SuggestCard(
                                 .size(if (selected) 7.dp else 5.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (selected) cs.onTertiaryContainer
-                                    else cs.onTertiaryContainer.copy(alpha = M3ETokens.Alpha.TertiaryText),
+                                    if (selected) cs.onSurface
+                                    else cs.onSurfaceVariant,
                                 )
                                 .clickable {
                                     scope.launch { pagerState.animateScrollToPage(i) }
@@ -932,21 +919,28 @@ private fun SuggestTipRow(
     var btnRect by remember { mutableStateOf<Rect?>(null) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(horizontal = 2.dp),
+        // iOS row can giua doc trong khung pager 60, padding ngang 2.
+        modifier = Modifier.height(60.dp).padding(horizontal = 2.dp),
     ) {
         // Tip pin yeu: icon pin theo muc % (2026-09-30, user yeu cau).
-        if (tip.key == "battery" && batterySoc != null) {
-            MsIcon(
-                M3EIcons.batteryLevel(batterySoc), null,
-                tint = cs.onTertiaryContainer,
-                modifier = Modifier.size(M3ETokens.Icon.SuggestCard),
-            )
-        } else {
-            MsIcon(
-                Ms.auto_awesome, null,
-                tint = cs.onTertiaryContainer,
-                modifier = Modifier.size(M3ETokens.Icon.SuggestCard),
-            )
+        // iOS SuggestTipRow: khung icon 40x40, glyph 32 (pin 32x18), mau onSurface.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(40.dp),
+        ) {
+            if (tip.key == "battery" && batterySoc != null) {
+                MsIcon(
+                    M3EIcons.batteryLevel(batterySoc), null,
+                    tint = cs.onSurface,
+                    modifier = Modifier.size(width = 32.dp, height = 18.dp),
+                )
+            } else {
+                MsIcon(
+                    Ms.auto_awesome, null,
+                    tint = cs.onSurface,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
         }
         // Viewport marquee keo dai den sat mep icon (bo Spacer): chu chay
         // den mep icon moi an; luc nghi chu van dung yen nho startPadding.
@@ -956,10 +950,11 @@ private fun SuggestTipRow(
                 text = tip.title,
                 // (2026-11-18) Cat MANH: title 14->13sp (MarqueeText chi lay
                 // fontSize tu style, bo qua lineHeight) — cot chu 33,7->30,2dp.
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = M3ETokens.Text.BodyTight.fontSize, lineHeight = M3ETokens.Text.BodyTight.lineHeight),
+                // iOS titleMedium 16 semibold, leading 10.
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onTertiaryContainer,
-                startPadding = 14.dp,
+                color = cs.onSurface,
+                startPadding = 10.dp,
             )
             MarqueeText(
                 text = tip.sub,
@@ -967,13 +962,12 @@ private fun SuggestTipRow(
                 // Token hoa 18/11: 11sp = Text.Caption (khong doi co chu).
                 // (2026-11-18) Tang lai 09:47: khe title->sub 1->2dp
                 // (cot chu 30,2->31,3dp; ti le khe/title 2/13 = 0,15).
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = M3ETokens.Text.Caption.fontSize,
-                ),
+                // iOS bodyMedium 14 medium, VStack spacing 3, leading 10.
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onTertiaryContainer.copy(alpha = M3ETokens.Alpha.SecondaryText),
-                modifier = Modifier.padding(top = 2.dp),
-                startPadding = 14.dp,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = 3.dp),
+                startPadding = 10.dp,
             )
         }
         Spacer(Modifier.width(M3ETokens.Spacing.Md))
@@ -997,17 +991,14 @@ private fun SuggestTipRow(
                 .alpha(if (done) 0.6f else 1f)
                 .background(cs.onTertiaryContainer)
                 // (2026-11-18) Cat MANH: padding doc nut 7->4dp (nut 31,1->25,1dp).
-                .padding(
-                    horizontal = M3ETokens.Spacing.Md,
-                    vertical = M3ETokens.Spacing.Xs,
-                ),
+                // iOS nut goi y: padding ngang 16, doc 10.
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
                 if (done) tip.doneLabel else tip.action,
                 // Token hoa 18/11: LH M3 16 -> ButtonTextSmall 14,6 (12 x 1,219).
-                style = MaterialTheme.typography.labelMedium.copy(
-                    lineHeight = M3ETokens.Text.ButtonTextSmall.lineHeight,
-                ),
+                // iOS labelLarge 14 semibold.
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.tertiaryContainer,
             )
@@ -1052,10 +1043,10 @@ fun SolarWeekCard(
         ) {
             Text(
                 "Điện mặt trời",
-                // Title 17pt theo lenh user 18/11 -> token CardTitle 17/20,7.
+                // iOS cardTitle 20 semibold.
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = M3ETokens.Text.CardTitle.fontSize,
-                    lineHeight = M3ETokens.Text.CardTitle.lineHeight,
+                    fontSize = 20.sp,
+                    lineHeight = 24.4.sp,
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
@@ -1071,6 +1062,7 @@ fun SolarWeekCard(
                 // (2026-11-17) lineHeight tu nhien 39,0 thay vi M3 40 (-1,0dp).
                 style = MaterialTheme.typography.headlineLarge.copy(
                     lineHeight = TextUnit.Unspecified,
+                    letterSpacing = (-0.3).sp, // iOS tracking -0,3
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ import com.smarthome.hume.core.ui.components.M3ETextField
 import com.smarthome.hume.core.ui.components.Ms
 import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.components.PasswordOutputTransformation
+import com.smarthome.hume.core.ui.components.riseIn
 import com.smarthome.hume.core.ui.theme.M3ETokens
 
 private val TokenEntryMode.label: String
@@ -128,40 +130,44 @@ fun LoginScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(76.dp)
+                        .size(88.dp)
+                        .riseIn(0)
                         .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 ) {
                     MsIcon(
                         glyph = Ms.home,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(44.dp),
                     )
                 }
                 Spacer(Modifier.height(20.dp))
                 Text(
                     text = "Hume",
-                    style = MaterialTheme.typography.displayLarge,
+                    // iOS displayLarge 56pt (Android token 57sp) + riseIn 50ms.
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = androidx.compose.ui.unit.TextUnit(
+                            56f, androidx.compose.ui.unit.TextUnitType.Sp,
+                        ),
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.riseIn(50),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Ngôi nhà thông minh của bạn",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.riseIn(100),
                 )
                 Spacer(Modifier.height(28.dp))
 
                 // Form card 28dp M3E
-                M3ECard(modifier = Modifier.fillMaxWidth()) {
+                M3ECard(modifier = Modifier.fillMaxWidth().riseIn(150)) {
                     Text(
                         text = "Kết nối Home Assistant",
-                        // Chuan hoa 18/11: title trang dang nhap ->
-                        // PageTitle 20/24,4 (22 -> 20sp).
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = M3ETokens.Text.PageTitle.fontSize,
-                            lineHeight = M3ETokens.Text.PageTitle.lineHeight,
-                        ),
+                        // iOS M3ELoginView: titleLarge 22pt semibold.
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
@@ -276,7 +282,7 @@ fun LoginScreen(
                     Card(
                         shape = MaterialTheme.shapes.small,
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -289,13 +295,13 @@ fun LoginScreen(
                             MsIcon(
                                 M3EIcons.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = state.notice.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = viewModel::onDismissNotice) {
@@ -314,7 +320,7 @@ fun LoginScreen(
                     Card(
                         shape = MaterialTheme.shapes.small,
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -345,9 +351,15 @@ fun LoginScreen(
                     enabled = state.canSubmit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(M3ETokens.Height.ButtonLarge),
+                        .height(M3ETokens.Height.ButtonLarge)
+                        .riseIn(200),
+                    shape = RoundedCornerShape(M3ETokens.Corner.TextField),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
+                        // iOS: nen primary opacity 0.5 khi chua du dieu kien.
+                        disabledContainerColor = MaterialTheme.colorScheme.primary
+                            .copy(alpha = 0.5f),
+                        disabledContentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     if (state.isLoading) {
@@ -360,6 +372,15 @@ fun LoginScreen(
                         Text("Kết nối", style = MaterialTheme.typography.titleMedium)
                     }
                 }
+                // iOS footer duoi nut (top 16, bodySmall, can giua).
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Token chỉ lưu mã hóa trên máy này.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

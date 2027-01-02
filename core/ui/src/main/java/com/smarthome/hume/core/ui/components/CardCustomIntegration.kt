@@ -639,8 +639,8 @@ fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val rot = rotAnim.value
     Box(
         modifier = modifier
-            .offset(x = 6.dp, y = (-6).dp)
-            .size(26.dp)
+            .offset(x = 8.dp, y = (-8).dp) // iOS offset 8/-8
+            .size(24.dp)
             .graphicsLayer { rotationZ = rot }
             .clip(CircleShape)
             .background(cs.error)
@@ -650,7 +650,7 @@ fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
         MsIcon(
             Ms.remove, contentDescription = "Xóa thẻ",
             tint = cs.onError,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -1297,11 +1297,14 @@ fun PageEditControls(
     onRestore: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp), // iOS spacing 10
+    ) {
         if (onRestore != null) {
             Box(
                 Modifier
-                    .height(38.dp)
+                    .height(36.dp)
                     .clip(CircleShape)
                     .background(cs.surfaceContainerHigh)
                     .clickable(onClick = onRestore)
@@ -1315,37 +1318,34 @@ fun PageEditControls(
                     color = cs.onSurface,
                 )
             }
-            Spacer(Modifier.size(8.dp))
         }
         Box(
             Modifier
                 .width(52.dp)
                 .height(36.dp)
                 .clip(CircleShape)
-                .background(cs.primaryContainer)
+                .background(cs.surfaceContainerHigh) // iOS glass capsule
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
             MsIcon(
                 Ms.add, "Thêm thẻ",
-                tint = cs.onPrimaryContainer,
-                modifier = Modifier.size(20.dp),
+                tint = cs.onSurface, // iOS plus 15 onSurface
+                modifier = Modifier.size(15.dp),
             )
         }
-        Spacer(Modifier.size(8.dp))
         Box(
             Modifier
                 .height(36.dp)
                 .clip(CircleShape)
-                .background(cs.primary)
+                .background(cs.surfaceContainerHigh) // iOS glass capsule
                 .clickable(onClick = onDone)
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "Xong",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium, // iOS 12
                 color = cs.onSurface,
             )
         }
@@ -1965,14 +1965,14 @@ private fun AnchoredMenu(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val config = LocalConfiguration.current
     if (groups.isEmpty()) return
-    val menuWidthDp = 240.dp
-    val rowHeightDp = 48.dp
+    val menuWidthDp = 260.dp // iOS NativeMenuView 260
+    val rowHeightDp = 42.dp // iOS hang 42
     val arrowHeightDp = 10.dp
     val marginPx = with(density) { 12.dp.toPx() }
     val gapPx = with(density) { 4.dp.toPx() }
     val rowCount = groups.sumOf { it.size }
     val menuHeightPx = with(density) {
-        (rowHeightDp * rowCount + arrowHeightDp + 16.dp +
+        (rowHeightDp * rowCount + arrowHeightDp +
             (groups.size - 1).dp).toPx()
     }
     val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
@@ -2056,15 +2056,14 @@ private fun AnchoredMenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(cs.surfaceContainerHigh)
-                    .padding(vertical = 8.dp),
+                    .background(cs.surfaceContainerHigh),
             ) {
                 groups.forEachIndexed { groupIndex, group ->
                     if (groupIndex > 0) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
+                                .padding(horizontal = 16.dp)
                                 .height(1.dp)
                                 .background(cs.outlineVariant),
                         )
@@ -2080,20 +2079,18 @@ private fun AnchoredMenu(
                                     onDismiss()
                                     action()
                                 }
-                                .padding(horizontal = 18.dp),
+                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 label,
-                                style = MaterialTheme.typography.bodyMedium
-                                    .copy(fontSize = 16.sp, lineHeight = 20.sp),
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMedium, // iOS 14
                                 color = tint,
                                 modifier = Modifier.weight(1f),
                             )
                             MsIcon(
                                 glyph, null,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(16.dp), // iOS icon 16
                                 tint = tint,
                             )
                         }

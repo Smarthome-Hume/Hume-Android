@@ -1,5 +1,7 @@
 package com.smarthome.hume.feature.energy
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -340,7 +342,8 @@ private fun WaterTdsCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
                 Text(
                     badge,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = badgeFg,
@@ -395,27 +398,32 @@ private fun WaterTdsCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
         }
         Row(modifier = Modifier.padding(top = 6.dp)) {
             Text("0", style = MaterialTheme.typography.labelSmall.copy(
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
                 color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text("50", style = MaterialTheme.typography.labelSmall.copy(
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
                 color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text("100", style = MaterialTheme.typography.labelSmall.copy(
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
                 color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text("200", style = MaterialTheme.typography.labelSmall.copy(
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
                 color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text("300+", style = MaterialTheme.typography.labelSmall.copy(
-                lineHeight = M3ETokens.Text.Caption.lineHeight,
+                fontSize = M3ETokens.Text.StatLabel.fontSize,
+                lineHeight = M3ETokens.Text.StatLabel.lineHeight,
             ),
                 color = cs.onSurfaceVariant)
         }
@@ -494,15 +502,30 @@ private fun WaterSensorCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val cardBg = if (active) cs.primaryContainer else cs.surfaceContainerHighest
+    // iOS sensor card: animation spring 0,4 khi active doi (nen the/
+    // disc/pill chuyen mau dan); ban cu nhay thang.
+    val spec = spring<Color>(dampingRatio = 0.86f, stiffness = 247f)
+    val cardBg by animateColorAsState(
+        if (active) cs.primaryContainer else cs.surfaceContainerHighest,
+        spec, label = "waterCardBg",
+    )
     val containerOn = cs.onPrimaryContainer
-    val pillBg = if (active) cs.primary else cs.surfaceContainer
+    val pillBg by animateColorAsState(
+        if (active) cs.primary else cs.surfaceContainer,
+        spec, label = "waterPillBg",
+    )
+    val discBg by animateColorAsState(
+        if (active) Color.White.copy(alpha = 0.55f) else cs.surfaceContainer,
+        spec, label = "waterDiscBg",
+    )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(M3ETokens.Corner.Sensor))
+            // iOS bo 18 (M3EShape.innerLarge = Corner.InnerCard);
+            // ban cu Corner.Sensor 26.
+            .clip(RoundedCornerShape(M3ETokens.Corner.InnerCard))
             .background(cardBg)
-            // Padding 14dp: khong co token 14dp, giu so cu (ti le 1,00 x ten 14sp).
-            .padding(M3ETokens.Spacing.Md),
+            // iOS padding 14 (comment cu ghi 14 nhung code Spacing.Md=12).
+            .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -510,10 +533,7 @@ private fun WaterSensorCard(
                 modifier = Modifier
                     .size(M3ETokens.Icon.IconBox)
                     .clip(CircleShape)
-                    .background(
-                        if (active) Color.White.copy(alpha = 0.55f)
-                        else cs.surfaceContainer,
-                    ),
+                    .background(discBg),
             ) {
                 MsIcon(
                     glyph,
@@ -522,9 +542,13 @@ private fun WaterSensorCard(
                     modifier = Modifier.size(M3ETokens.Icon.Standard),
                 )
             }
-            Column(modifier = Modifier
-                .weight(1f)
-                .padding(start = M3ETokens.Spacing.Md)) {
+            Column(
+                // iOS cot ten/ago spacing 2.
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = M3ETokens.Spacing.Md),
+            ) {
                 // Dot 2C: ten cam bien marquee + fade theo mau nen the
                 // (iOS MarqueeText) thay ellipsis.
                 MarqueeText(
@@ -539,7 +563,8 @@ private fun WaterSensorCard(
                 Text(
                     ago,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                     ),
                     color = (if (active) containerOn else cs.onSurfaceVariant)
                         .copy(alpha = if (active) 0.75f else 1f),
@@ -562,7 +587,8 @@ private fun WaterSensorCard(
                 Text(
                     pill,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = M3ETokens.Text.Caption.lineHeight,
+                        fontSize = M3ETokens.Text.StatLabel.fontSize,
+                        lineHeight = M3ETokens.Text.StatLabel.lineHeight,
                         letterSpacing = 0.8.sp,
                     ),
                     color = if (active) cs.onPrimary else cs.onSurfaceVariant,

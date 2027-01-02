@@ -65,7 +65,7 @@ fun solisStatusVN(raw: String): String {
         "bypass / inverting / synchronize" -> "Đang đồng bộ"
         "fault" -> "Lỗi"
         "standby" -> "Chờ sẵn"
-        else -> if (raw.isEmpty()) "—" else raw
+        else -> if (raw.isBlank()) "—" else "Không rõ" // iOS: trang thai la -> "Khong ro", khong lo raw tieng Anh
     }
 }
 

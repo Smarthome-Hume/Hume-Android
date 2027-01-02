@@ -178,12 +178,8 @@ private fun BriefHeader(
                 ) { pageTitle ->
                 Text(
                     pageTitle,
-                    // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
-                    // (24 -> 20sp).
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = M3ETokens.Text.PageTitle.fontSize,
-                        lineHeight = M3ETokens.Text.PageTitle.lineHeight,
-                    ),
+                    // iOS M3EBriefView header: headlineMedium 24pt semibold.
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
@@ -200,6 +196,7 @@ private fun BriefHeader(
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
             Text(
                 when (tab) {
                     0 -> labels.first ?: "Chưa có dữ liệu"
@@ -236,7 +233,7 @@ private fun BriefBody(
     // Fade cao hon tab 14dp = dung khoang cach chuan giua cac the:
     // the dau cach tab 14dp, nam ngay mep trong suot cua fade.
     // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
-    val fadeH = tabBarH + 14.dp
+    val fadeH = tabBarH + 12.dp
     val pageBg = LocalHumeExtraColors.current.pageBackground
     val fadeStops = remember(pageBg) {
         List(10) { i ->
@@ -273,7 +270,7 @@ private fun BriefBody(
             ) { t ->
                 // topPad = chieu cao tab + 14dp = khoang cach chuan giua
                 // cac the: tab -> the dau bang the -> the.
-                val topPad = tabBarH + 14.dp
+                val topPad = tabBarH + 12.dp
                 if (t == 0) {
                     BriefDailyTab(
                         cacheFlow = cacheFlow,
@@ -322,8 +319,7 @@ private fun BriefBody(
     }
 }
 
-/** Segment tab: chi can thang cua monthly cho nhan tab 2 — slice rieng de
- * cache doi phan khac khong recompose segment. */
+/** Segment tab: nhan co dinh "Hom qua / Thang" nhu iOS M3EBriefView. */
 @Composable
 private fun BriefTabSegment(
     tab: Int,
@@ -331,15 +327,7 @@ private fun BriefTabSegment(
     cacheFlow: StateFlow<BriefCache?>,
     modifier: Modifier = Modifier,
 ) {
-    val monthLabel by remember(cacheFlow) {
-        cacheFlow.map { it?.monthly?.monthLabel?.substringBefore('/') }
-            .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(
-        initialValue = cacheFlow.value?.monthly?.monthLabel?.substringBefore('/'),
-    )
-    val items = remember(monthLabel) {
-        listOf("Hôm qua", "Tháng ${monthLabel ?: ""}".trim())
-    }
+    val items = remember { listOf("Hôm qua", "Tháng") }
     EsubGroup(
         items = items,
         selectedIndex = tab,
@@ -495,13 +483,20 @@ private fun BriefEmpty(onRefresh: () -> Unit, refreshingFlow: StateFlow<Boolean>
             ),
             color = cs.onSurface,
         )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Brief được tạo tự động lúc 6:00 sáng. Bạn cũng có thể tạo ngay bây giờ.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         Spacer(Modifier.height(16.dp))
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
                 .background(cs.primaryContainer)
-                .clickable(onClick = onRefresh)
+                .clickable(enabled = !refreshing, onClick = onRefresh)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
             if (refreshing) CircularProgressIndicator(color = cs.onPrimaryContainer, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -566,7 +561,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                         }
                         MsIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
                         Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 d.weather.conditionVi,
                                 // Chuan hoa 18/11: ten hang -> SectionTitle
@@ -595,7 +590,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                                 )
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("PV dự kiến", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             // Dot 2C: PV du kien NumberFlow (iOS BriefCountUp
                             // prefix/suffix trong format, throttle 0).
@@ -664,7 +659,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                             .background(cs.surfaceContainer)
-                            .padding(12.dp),
+                            .padding(20.dp), // iOS cardPadding 20
                     ) {
                         MsIcon(Ms.electric_meter, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(10.dp))
@@ -705,7 +700,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                             .background(cs.surfaceContainer)
-                            .padding(12.dp),
+                            .padding(20.dp), // iOS cardPadding 20
                     ) {
                         MsIcon(Ms.lightbulb, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
@@ -749,8 +744,8 @@ private fun MonthlyTab(
             MonthlySectionHeader("Tháng ${m.monthLabel}", "Đang chạy")
             MonthlyContent(m, tabKey = "${tabKey}_live", surfaceKey = "brief_month_live")
         }
-        // Nut tao/cap nhat: cach khoi the 14dp chuan.
-        Spacer(Modifier.height(14.dp))
+        // Nut tao/cap nhat: cach khoi the 12dp (iOS cardGap).
+        Spacer(Modifier.height(12.dp))
         MonthlyRefreshButton(
             hasLive = monthlyLive != null,
             refreshingFlow = refreshingFlow,
@@ -799,7 +794,7 @@ private fun MonthlySectionHeader(month: String, status: String) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // iOS MonthlySectionHeader: "THANG m" (month da gom "Thang ...").
-        Text(month.uppercase(), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+        Text(month.uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface) // iOS cardTitle 20pt
         Box(
             Modifier
                 .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
@@ -874,7 +869,7 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
                                 .background(cs.surfaceContainer)
-                                .padding(12.dp),
+                                .padding(20.dp), // iOS cardPadding 20
                         ) {
                             MsIcon(Ms.home, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(10.dp))
@@ -949,7 +944,7 @@ private fun BriefCard(content: @Composable ColumnScope.() -> Unit) {
     M3ECard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentPadding = M3ETokens.Spacing.PageMargin,
+        contentPadding = M3ETokens.Spacing.Xl, // iOS BriefCard 20pt
         content = content,
     )
 }
@@ -962,7 +957,7 @@ private fun StatBox(icon: String, label: String, bigValue: Double, bigFormat: (D
             .fillMaxHeight()
             .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
             .background(cs.surfaceContainer)
-            .padding(14.dp),
+            .padding(20.dp), // iOS BriefStatBox cardPadding 20
     ) {
         // Vung label co dinh 2 dong: the nao nhan cung cao bang nhau.
         Box(Modifier.height(30.dp), contentAlignment = Alignment.TopStart) {
@@ -1106,13 +1101,12 @@ private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifi
         targetValue = if (started) fraction.coerceIn(0f, 1f) else 0f,
         animationSpec = tween(1000, easing = M3EMotion.emphasized), label = "animBar",
     )
-    LaunchedEffect(tabKey) { started = true }
+    LaunchedEffect(tabKey) { kotlinx.coroutines.delay(30); started = true }
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-            .background(cs.surfaceContainer),
+            .clip(RoundedCornerShape(M3ETokens.Corner.Pill)),
     ) {
         Box(
             Modifier
@@ -1137,15 +1131,15 @@ private fun StaggerCard(index: Int, tabKey: Any, content: @Composable () -> Unit
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(
-            tween(380, delayMillis = index * 70, easing = M3EMotion.emphasized),
+            tween(400, delayMillis = index * 70, easing = M3EMotion.emphasized),
         ) +
             slideInVertically(
-                tween(480, delayMillis = index * 70, easing = M3EMotion.emphasized),
-            ) { it / 3 },
+                tween(450, delayMillis = index * 70, easing = M3EMotion.emphasized),
+            ) { with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() } },
     ) {
         Column {
             content()
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

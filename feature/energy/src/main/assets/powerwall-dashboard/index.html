@@ -91,7 +91,7 @@
   .espui .ov-cells,.espui .pack-cells{margin-top:10px}
   .espui .pair-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-column:1/-1}
   .espui .val-label{font-size:12px;line-height:14.6px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px}
-  .espui .val-value{font-size:16px;line-height:19.5px;font-weight:600;margin-top:3px}
+  .espui .val-value{font-size:16px;line-height:19.5px;font-weight:600;margin-top:2px}
   .espui .info-sub{font-size:12px;line-height:14.6px;font-weight:500;color:var(--muted);margin-top:2px}
   .espui .err-block{margin-top:12px;border-radius:16px;padding:12px 14px;background:var(--card2);border-left:4px solid var(--ok)}
   .espui .err-block.err-warn{border-left-color:var(--warn)}
@@ -357,8 +357,9 @@
      (tối đa 1 lần/2s) nên mọi số + thanh SOC nhảy cóc. Engine giữ giá
      trị ĐANG HIỆN theo từng field (ngoài DOM, vì DOM bị dựng lại);
      mỗi push chỉ đặt TARGET mới; một vòng rAF nội suy easeOutCubic
-     600ms rồi ghi text/width vào node [data-tw] hiện tại. Lần đầu thấy
-     field (cur=null): hiện ngay giá trị thật, KHÔNG đếm từ 0. Giá trị
+     600ms rồi ghi text/width vào node [data-tw] hiện tại. Entrance
+     (user 01/01 07:13, port iOS): lần đầu thấy field thì tween từ 0
+     tới giá trị thật. Giá trị
      null/NaN -> "-" (không tween). Reduced motion: gán thẳng, không
      tween. Vòng rAF chỉ chạy khi còn tween đang chạy, dừng hẳn khi
      xong (không chạy nền tốn pin). */
@@ -370,10 +371,25 @@
   function twSet(key, v, fmt){
     if (typeof v === "number" && isNaN(v)) v = null;
     var f = TW[key];
-    if (!f){ TW[key] = {cur: v, target: v, fmt: fmt, active: false}; return; }
+    if (!f){
+      if (v === null || v === undefined || TW_REDUCED){
+        TW[key] = {cur: v, target: v, fmt: fmt, active: false};
+      } else {
+        TW[key] = {cur: 0, target: v, from: 0, t0: performance.now(),
+                   fmt: fmt, active: true};
+        if (!twRaf) twRaf = requestAnimationFrame(twTick);
+      }
+      return;
+    }
     f.fmt = fmt;
     if (v === null || v === undefined){ f.cur = null; f.target = null; f.active = false; return; }
-    if (f.cur === null || f.cur === undefined){ f.cur = v; f.target = v; f.active = false; return; }
+    if (f.cur === null || f.cur === undefined){
+      if (TW_REDUCED){ f.cur = v; f.target = v; f.active = false; return; }
+      f.cur = 0; f.from = 0; f.target = v; f.t0 = performance.now();
+      f.active = true;
+      if (!twRaf) twRaf = requestAnimationFrame(twTick);
+      return;
+    }
     if (f.target === v) return;
     f.from = f.cur; f.target = v; f.t0 = performance.now(); f.active = true;
     if (TW_REDUCED){ f.cur = v; f.active = false; return; }
@@ -555,7 +571,7 @@
       err = p.err || 0;
     } else {
       var s = SYS;
-      mode = (s.curr == null) ? "-" : (s.curr < -0.05 ? "Đang xả" : (s.curr > 0.05 ? "Đang sạc" : "Nghỉ"));
+      mode = (s.curr == null) ? "-" : (s.curr < 0 ? "Đang xả" : (s.curr > 0 ? "Đang sạc" : "Nghỉ"));
       power = s.power;
       kwh = s.kwhRemain;
       temp = s.tempMax;

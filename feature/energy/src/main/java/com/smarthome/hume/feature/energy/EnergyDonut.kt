@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.EnergyDonutSlice
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.cardTapObserve
@@ -114,6 +116,8 @@ private data class SliceGeom(
     val sweepDeg: Double,
     val lineWidthPx: Float,
     val radiusPx: Float,
+    // v80 iOS: cham ve sau cac cung (2-pass) de hat nam tren vanh.
+    val isDot: Boolean = false,
 )
 
 /**
@@ -143,6 +147,11 @@ private fun adjustedFractions(norm: List<Double>, sel: Int?, expand: Float): Lis
     // tren 360 do — slot cua cung chon dai them dung 2*pushDeg, 2 ke ngan
     // lai dung pushDeg moi phia (tru cham duoc mien, xem duoi). iOS :425
     // chia cho 360 vi slot iOS = f*360; o day slot = f*budget.
+    // v78 iOS: cham duoc chon (slot GOC <= 20 do) KHONG noi/bop — vien
+    // nang 30 do thay lengthening +9 do/phia, tam vien nang = tam slot
+    // goc. Ban cu noi slot cham 14->32 do nen nhan dien capsule bang
+    // dSweep<=0.05 khong bao gio kich hoat (loi v77 ca Android).
+    if (norm[safeSel] * sweepBudgetDeg(n) <= DOT_SLOT_DEG) return norm
     val push = PUSH_DEG * expand.toDouble() / sweepBudgetDeg(n)
     val prev = (safeSel + n - 1) % n
     val next = (safeSel + 1) % n
@@ -227,13 +236,14 @@ private fun sliceGeometry(
     // san trong slotStart, xem leftPullback/rightPullback ben duoi).
     var capsuleIdx: Int? = null
     var capsuleSpill = 0.0
-    if (safeSel != null && n > 1) {
-        val sw = slotSweep[safeSel] - 2 * pullback(safeSel)
-        if (sw <= 0.05) {
-            capsuleIdx = safeSel
-            val ohC = capOverhangDeg(lineBasePx * (1 + 0.55f * expand), rPx)
-            capsuleSpill = max(0.0, 15.0 + ohC - slotSweep[safeSel] / 2)
-        }
+    // v78 iOS: nhan dien cham bang slot GOC (norm chua noi/bop) <= 20 do;
+    // ohC tinh theo ban kinh THUC cua vien nang r + swell*expand.
+    if (safeSel != null && n > 1 && norm[safeSel] * budget <= DOT_SLOT_DEG) {
+        capsuleIdx = safeSel
+        val ohC = capOverhangDeg(
+            lineBasePx * (1 + 0.55f * expand), rPx + swellPx * expand,
+        )
+        capsuleSpill = max(0.0, 15.0 + ohC - slotSweep[safeSel] / 2)
     }
     fun leftPullback(i: Int): Double {
         var p = pullback(i)
@@ -265,30 +275,67 @@ private fun sliceGeometry(
             val dSweep = slotSweep[i] - leftPullback(i) - rightPullback(i)
             val isDot = dSweep <= 0.05
             when {
-                isSel && isDot -> {
+                isSel && capsuleIdx == i -> {
                     // Cham duoc chon no thanh vien nang: quet 30 do quanh
-                    // tam slot, day +55%.
+                    // tam slot goc, day +55%, ban kinh +swell*expand nhu
+                    // cung chon thuong (v78 iOS; truoc day rPx thap hon 3dp).
+                    // Dieu kien capsuleIdx (slot goc) chu khong isDot:
+                    // isDot phu thuoc expand nen nhanh ve lat giua chung.
                     out += SliceGeom(
                         startDeg = slotStart[i] + slotSweep[i] / 2 - 15.0,
                         sweepDeg = CAPSULE_SWEEP_DEG * local,
                         lineWidthPx = lineBasePx * (1 + 0.55f * expand),
-                        radiusPx = rPx,
+                        radiusPx = rPx + swellPx * expand,
                     )
                 }
                 isDot -> {
-                    // Cham: duong kinh vua tron slot — khong bao gio rong
-                    // hon slot nen khong de len cung ke. Khong tru them
-                    // gap/2 nhu iOS :529 (slot iOS noi nhau nen cham phai
-                    // lui gap/2 moi ben; o day khe gapEff toi arc ke da
-                    // nam trong slotStart).
-                    val dotHalf = max(0.0, slotSweep[i] / 2)
-                    val dotDia = min(lineBasePx, 2 * rPx * sin(dotHalf * PI / 180).toFloat())
-                    out += SliceGeom(
-                        startDeg = slotStart[i] + slotSweep[i] / 2 - 0.05,
-                        sweepDeg = 0.1,
-                        lineWidthPx = dotDia,
-                        radiusPx = rPx,
-                    )
+                    if (norm[i] * budget <= DOT_SLOT_DEG) {
+                        // v80 iOS — CHAM THAT (slot goc <= 20 do): tron day
+                        // duong kinh dung net co ban 16dp, tam tai tam
+                        // slot, kich thuoc BANG cac cung con lai (user
+                        // 06:28 18/11). Ban cu dotDia vua slot nen cham
+                        // be hon cung ke. Ve sau cung (isDot, 2-pass).
+                        out += SliceGeom(
+                            startDeg = slotStart[i] + slotSweep[i] / 2 - 0.05,
+                            sweepDeg = 0.1,
+                            lineWidthPx = lineBasePx,
+                            radiusPx = rPx,
+                            isDot = true,
+                        )
+                    } else {
+                        // Cung thuong bi vien nang bop toi dSweep<=0.05
+                        // (slot goc > 20 do): co vua khoang trong sau
+                        // spill, bam mep xa vien nang; het cho thi bo
+                        // qua khong ve (sweep 0, hien lai khi bo chon).
+                        val spillL = if (capsuleIdx != null &&
+                            i == (capsuleIdx!! + 1) % n) capsuleSpill else 0.0
+                        val spillR = if (capsuleIdx != null &&
+                            i == (capsuleIdx!! + n - 1) % n) capsuleSpill else 0.0
+                        val freeStart = slotStart[i] + spillL
+                        val freeWidth = slotSweep[i] - spillL - spillR
+                        if (freeWidth <= 0) {
+                            out += SliceGeom(
+                                startDeg = slotStart[i] + slotSweep[i] / 2 - 0.05,
+                                sweepDeg = 0.0,
+                                lineWidthPx = 0f,
+                                radiusPx = rPx,
+                                isDot = true,
+                            )
+                        } else {
+                            val dotHalf = max(0.0, freeWidth / 2)
+                            val dotDia = min(
+                                lineBasePx,
+                                2 * rPx * sin(dotHalf * PI / 180).toFloat(),
+                            )
+                            out += SliceGeom(
+                                startDeg = freeStart + freeWidth / 2 - 0.05,
+                                sweepDeg = 0.1,
+                                lineWidthPx = dotDia,
+                                radiusPx = rPx,
+                                isDot = true,
+                            )
+                        }
+                    }
                 }
                 else -> {
                     val (wMul, rad) = arcStyle(i)
@@ -416,26 +463,92 @@ fun EnergyDonut(
                 var rel = ang - (-90f)
                 while (rel < 0) rel += 360f
                 while (rel >= 360) rel -= 360f
-                // Vung cham theo fractions da noi/bop nhu luc ve —
-                // iOS adjustedFractions(sel: selected). Doc expandAnim.value
-                // truc tiep (khong qua `expand` da chup) de khong dung gia
-                // tri cu khi pointerInput chua tao lai.
-                val hitFracs = adjustedFractions(normFractions, selected, expandAnim.value)
-                // Vung cham theo dung slot ve: sweep = f*budget, tich luy
-                // sweep + gapEff. Khe sau slice i tinh vao vung cham cua
-                // chinh slice i (khong co vung chet — nhu iOS :717-723,
-                // slot iOS noi nhau nen moi goc deu thuoc 1 slot).
-                val hitGap = effectiveGapDeg(hitFracs.size)
-                val hitBudget = sweepBudgetDeg(hitFracs.size)
-                var acc = 0.0
+                // v79 iOS: khi vien nang dang hien (cham duoc chon) hoac
+                // dang morph A->B, vung cham theo hinh hoc NHIN THAY:
+                // span ve duoc +- nua khe, ranh gioi giua khe, phu kin
+                // 360 do; slice khong ve duoc (sweep 0) khong co vung
+                // cham. Hinh hoc enter=1, noi suy selT khi morph, doc
+                // expandAnim/selTAnim truc tiep de theo dung frame.
+                // Con lai giu duong slot v77.
+                val morphing = fromSel != null && selected != null &&
+                    fromSel != selected && selTAnim.value < 1f
+                val dotSelected = selected?.let { i ->
+                    normFractions.size > 1 && i in normFractions.indices &&
+                        normFractions[i] * sweepBudgetDeg(normFractions.size) <= DOT_SLOT_DEG
+                } ?: false
                 var idx: Int? = null
-                for ((i, f) in hitFracs.withIndex()) {
-                    val sweep = f * hitBudget
-                    if (rel >= acc && rel < acc + sweep + hitGap) {
-                        idx = i
-                        break
+                if (morphing || dotSelected) {
+                    val lineBasePx = with(density) { 16.dp.toPx() }
+                    val swellPx = with(density) { 3.dp.toPx() }
+                    val locals = List(normFractions.size) { 1f }
+                    val geomTo = sliceGeometry(
+                        normFractions, selected, expandAnim.value,
+                        rPx, lineBasePx, swellPx, locals,
+                    )
+                    val geom = if (morphing) {
+                        val geomFrom = sliceGeometry(
+                            normFractions, fromSel, expandAnim.value,
+                            rPx, lineBasePx, swellPx, locals,
+                        )
+                        val t = selTAnim.value
+                        List(geomTo.size) { i ->
+                            val a = geomFrom[i]; val b = geomTo[i]
+                            SliceGeom(
+                                startDeg = a.startDeg + (b.startDeg - a.startDeg) * t,
+                                sweepDeg = a.sweepDeg + (b.sweepDeg - a.sweepDeg) * t,
+                                lineWidthPx = a.lineWidthPx + (b.lineWidthPx - a.lineWidthPx) * t,
+                                radiusPx = a.radiusPx + (b.radiusPx - a.radiusPx) * t,
+                                isDot = b.isDot,
+                            )
+                        }
+                    } else geomTo
+                    // Span nhin thay (he draw degrees, 0 = 3h).
+                    // Triple(idx, start, end) — span nhin thay.
+                    val spans = geom.mapIndexedNotNull { i, g ->
+                        if (g.sweepDeg <= 0.05) null else {
+                            val oh = capOverhangDeg(g.lineWidthPx, g.radiusPx)
+                            Triple(i, g.startDeg - oh, g.startDeg + g.sweepDeg + oh)
+                        }
+                    }.sortedBy { it.second }
+                    if (spans.size == 1) {
+                        idx = spans[0].first
+                    } else if (spans.isNotEmpty()) {
+                        val k = spans.size
+                        val bounds = List(k) { j ->
+                            val cur = spans[j]
+                            val nxt = spans[(j + 1) % k]
+                            val nxtStart = if (j == k - 1) nxt.second + 360 else nxt.second
+                            (cur.third + nxtStart) / 2
+                        }
+                        var d = rel.toDouble() - 90
+                        val top = bounds[k - 1]
+                        if (d < top - 360) d += 360 else if (d >= top) d -= 360
+                        for (j in 0 until k) {
+                            val lo = if (j == 0) top - 360 else bounds[j - 1]
+                            if (d >= lo && d < bounds[j]) { idx = spans[j].first; break }
+                        }
                     }
-                    acc += sweep + hitGap
+                } else {
+                    // Vung cham theo fractions da noi/bop nhu luc ve —
+                    // iOS adjustedFractions(sel: selected). Doc expandAnim.value
+                    // truc tiep (khong qua `expand` da chup) de khong dung gia
+                    // tri cu khi pointerInput chua tao lai.
+                    val hitFracs = adjustedFractions(normFractions, selected, expandAnim.value)
+                    // Vung cham theo dung slot ve: sweep = f*budget, tich luy
+                    // sweep + gapEff. Khe sau slice i tinh vao vung cham cua
+                    // chinh slice i (khong co vung chet — nhu iOS :717-723,
+                    // slot iOS noi nhau nen moi goc deu thuoc 1 slot).
+                    val hitGap = effectiveGapDeg(hitFracs.size)
+                    val hitBudget = sweepBudgetDeg(hitFracs.size)
+                    var acc = 0.0
+                    for ((i, f) in hitFracs.withIndex()) {
+                        val sweep = f * hitBudget
+                        if (rel >= acc && rel < acc + sweep + hitGap) {
+                            idx = i
+                            break
+                        }
+                        acc += sweep + hitGap
+                    }
                 }
                 idx?.let { applySelection(if (selected == it) null else it) }
         },
@@ -497,6 +610,7 @@ fun EnergyDonut(
                             sweepDeg = a.sweepDeg + (b.sweepDeg - a.sweepDeg) * selT.toDouble(),
                             lineWidthPx = a.lineWidthPx + (b.lineWidthPx - a.lineWidthPx) * selT,
                             radiusPx = a.radiusPx + (b.radiusPx - a.radiusPx) * selT,
+                            isDot = b.isDot,
                         )
                     }
                 } else {
@@ -515,8 +629,11 @@ fun EnergyDonut(
                 }
                 return if (s != i) expand else 0f
             }
-            for (i in 0 until n) {
+            // v80 iOS: 2-pass — cham (isDot) ve SAU cac cung de hat
+            // 16dp nam tren vanh, khong bi cung ke ve sau de len.
+            for (pass in 0..1) for (i in 0 until n) {
                 val g = geom[i]
+                if ((pass == 1) != g.isDot) continue
                 if (g.sweepDeg > 0.05) {
                     val topLeft = Offset(cx - g.radiusPx, cy - g.radiusPx)
                     val arcSize = Size(g.radiusPx * 2f, g.radiusPx * 2f)
@@ -548,6 +665,8 @@ fun EnergyDonut(
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
+            // iOS VStack spacing 2 giua so va ten.
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.padding(horizontal = M3ETokens.Spacing.Sm),
         ) {
             // Giua donut: slice duoc chon (gia tri + ten), mac dinh la TONG.
@@ -570,8 +689,9 @@ fun EnergyDonut(
                 selSlice?.name ?: "kWh",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    // labelSmall tran: LH M3 mac dinh 16 -> token 13,4 (audit muc 3).
-                    lineHeight = M3ETokens.Text.Caption.lineHeight,
+                    // iOS labelSmall 12pt (StatLabel), m3eLineHeight(11).
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    lineHeight = 11.sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

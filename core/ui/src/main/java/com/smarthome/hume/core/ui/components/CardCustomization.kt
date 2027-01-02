@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,9 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -428,14 +425,22 @@ private fun CardCustomIcon(
 @Composable
 private fun GlassCapsuleButton(
     text: String,
+    iconGlyph: String? = null,
+    contentColor: androidx.compose.ui.graphics.Color? = null,
     enabled: Boolean = true,
     bold: Boolean = false,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val fg = when {
+        !enabled -> cs.onSurfaceVariant
+        contentColor != null -> contentColor
+        else -> cs.primary
+    }
     Box(
         modifier = Modifier
             .height(36.dp)
+            .widthIn(min = 64.dp)
             .clip(CircleShape)
             .background(cs.surfaceContainerHigh)
             .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
@@ -443,17 +448,21 @@ private fun GlassCapsuleButton(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = M3ETokens.Text.Body.fontSize,
-                lineHeight = M3ETokens.Text.Body.lineHeight,
-            ),
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            color = if (enabled) cs.primary
-            else cs.onSurfaceVariant.copy(alpha = 0.4f),
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (iconGlyph != null) {
+                MsIcon(iconGlyph, null, tint = fg, modifier = Modifier.size(13.dp))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge, // iOS labelLarge 14
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -477,13 +486,15 @@ private fun CardCustomSheetContainer(
         ),
         containerColor = LocalHumeExtraColors.current.pageBackground,
     ) {
+        val isForm = headerAction != null
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 760.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
+                // iOS form: content ngang 18, day 24; thu vien: pad 20.
+                .padding(horizontal = if (isForm) 18.dp else 20.dp)
+                .padding(bottom = if (isForm) 24.dp else 20.dp),
         ) {
             // Header kieu iOS toolbar: Huy | title | Luu (form sua)
             // hoac title | X (thu vien). Khong chu thua.
@@ -492,14 +503,22 @@ private fun CardCustomSheetContainer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (headerAction != null) {
-                    GlassCapsuleButton("Hủy", onClick = onDismiss)
+                    GlassCapsuleButton(
+                        "Hủy", iconGlyph = Ms.close,
+                        contentColor = cs.onSurfaceVariant,
+                        onClick = onDismiss,
+                    )
                 }
                 Text(
                     title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = M3ETokens.Text.SheetTitle.fontSize,
-                        lineHeight = M3ETokens.Text.SheetTitle.lineHeight,
-                    ),
+                    // iOS form title titleMedium 16; thu vien nav inline ~17.
+                    style = if (isForm) {
+                        MaterialTheme.typography.titleMedium
+                    } else {
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp, lineHeight = 20.7.sp,
+                        )
+                    },
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -529,7 +548,7 @@ private fun CardCustomSheetContainer(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (isForm) 6.dp else 16.dp))
             content()
         }
     }
@@ -545,55 +564,42 @@ private fun CardCustomSheetContainer(
 @Composable
 private fun CardCustomSectionCard(
     title: String? = null,
-    trailing: String? = null,
+    iconGlyph: String? = null,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(M3ETokens.Corner.Card))
+            // iOS editSection: bo popup 24, padding 14, spacing 10.
+            .clip(RoundedCornerShape(24.dp))
             .background(cs.surfaceContainer)
-            .padding(16.dp),
+            .padding(14.dp),
     ) {
         if (title != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = M3ETokens.Text.BodySmall.fontSize,
-                        lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!trailing.isNullOrBlank()) {
-                    Text(
-                        trailing,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = M3ETokens.Text.BodySmall.fontSize,
-                            lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
+                if (iconGlyph != null) {
+                    MsIcon(
+                        iconGlyph, null, tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelLarge, // iOS 14
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
         }
         content()
     }
 }
-
-/** Nhan muc entity ngan: bo tien to "Entity " thua ("Entity ID" -> "Entity"). */
-private fun shortFieldLabel(label: String): String =
-    label.removePrefix("Entity ").ifBlank { "Entity" }
-        .replaceFirstChar { it.uppercase() }
 
 /**
  * Sheet sửa một thẻ, cấu trúc Form iOS v119: header Hủy | title |
@@ -647,6 +653,7 @@ fun CardEditSheet(
         headerAction = {
             GlassCapsuleButton(
                 "Lưu",
+                iconGlyph = Ms.check,
                 enabled = entitiesValid,
                 bold = true,
             ) {
@@ -661,7 +668,7 @@ fun CardEditSheet(
             }
         },
     ) {
-        CardCustomSectionCard(title = "Tên") {
+        CardCustomSectionCard(title = "Tên hiển thị", iconGlyph = Ms.edit) {
             M3ETextField(
                 value = name,
                 onValueChange = { name = it },
@@ -672,8 +679,8 @@ fun CardEditSheet(
         }
 
         if (shownIconKeys.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            CardCustomSectionCard(title = "Icon") {
+            Spacer(Modifier.height(12.dp)) // iOS VStack spacing 12
+            CardCustomSectionCard(title = "Icon", iconGlyph = Ms.grid_view) {
                 shownIconKeys.chunked(6).forEachIndexed { rowIndex, rowKeys ->
                     if (rowIndex > 0) Spacer(Modifier.height(10.dp))
                     Row(
@@ -684,12 +691,18 @@ fun CardEditSheet(
                             val selected = key == iconKey
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1f)
+                                    .size(44.dp) // iOS o icon 44
                                     .clip(CircleShape)
                                     .background(
                                         if (selected) cs.primaryContainer
-                                        else cs.surfaceContainerHighest
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(1.5.dp, cs.primary, CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
                                     )
                                     .clickable {
                                         iconKey = if (selected) null else key
@@ -698,14 +711,14 @@ fun CardEditSheet(
                             ) {
                                 CardCustomIcon(
                                     iconKey = key,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = if (selected) cs.onPrimaryContainer
+                                    modifier = Modifier.size(23.dp), // iOS 23
+                                    tint = if (selected) cs.primary
                                     else cs.onSurfaceVariant,
                                 )
                             }
                         }
                         // Ô đệm giữ icon cùng khổ ở hàng cuối thiếu cột.
-                        repeat(6 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(6 - rowKeys.size) { Spacer(Modifier.size(44.dp)) }
                     }
                 }
             }
@@ -713,25 +726,41 @@ fun CardEditSheet(
 
         fields.forEach { field ->
             val value = bindings[field.key] ?: field.entityId
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             CardCustomSectionCard(
-                title = shortFieldLabel(field.label),
-                trailing = field.valueText.ifBlank { null },
+                title = field.label,
+                iconGlyph = Ms.sensors,
             ) {
                 M3ETextField(
                     value = value,
                     onValueChange = { bindings = bindings + (field.key to it) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "vd sensor.phong_khach",
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                    placeholder = "vd light.phong_khach",
+                    textStyle = MaterialTheme.typography.bodyMedium, // iOS 14
                     containerColor = cs.surfaceContainerHighest,
                 )
+                // iOS currentValueRow duoi o nhap.
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Giá trị hiện tại",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        field.valueText.ifBlank { "Không rõ" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
                 if (!isValidEntityId(value)) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     // Icon + chu nhu iOS Label exclamationmark.circle.fill.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MsIcon(
@@ -741,7 +770,7 @@ fun CardEditSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "Sai định dạng domain.tên",
+                            "Entity ID chưa đúng định dạng domain.tên",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = M3ETokens.Text.BodySmall.fontSize,
                                 lineHeight = M3ETokens.Text.BodySmall.lineHeight,
@@ -751,8 +780,7 @@ fun CardEditSheet(
                     }
                 }
                 if (field.knownEntities.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(Modifier.height(10.dp))
                     var menuOpen by remember(stateKey, field.key) {
                         mutableStateOf(false)
                     }
@@ -760,25 +788,25 @@ fun CardEditSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                                .clickable { menuOpen = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .heightIn(min = 44.dp) // iOS minHeight 44
+                                .clickable { menuOpen = true },
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            MsIcon(
+                                Ms.edit_note, null, tint = cs.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
                             Text(
-                                "Chọn entity",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = M3ETokens.Text.Body.fontSize,
-                                    lineHeight = M3ETokens.Text.Body.lineHeight,
-                                ),
-                                fontWeight = FontWeight.Medium,
+                                "Chọn entity đã biết",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = cs.primary,
                                 modifier = Modifier.weight(1f),
                             )
                             MsIcon(
                                 M3EIcons.ChevronDown, null,
-                                modifier = Modifier.size(20.dp),
-                                tint = cs.primary,
+                                modifier = Modifier.size(13.dp),
+                                tint = cs.onSurfaceVariant,
                             )
                         }
                         DropdownMenu(
@@ -830,37 +858,30 @@ fun CardEditSheet(
         }
 
         if (onChangeTemplate != null || onRestore != null) {
-            Spacer(Modifier.height(16.dp))
-            CardCustomSectionCard {
+            Spacer(Modifier.height(12.dp))
+            CardCustomSectionCard(
+                title = if (onRestore != null) "Khôi phục" else null,
+                iconGlyph = Ms.archive,
+            ) {
                 if (onChangeTemplate != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
-                            .clickable(onClick = onChangeTemplate)
-                            .padding(vertical = 12.dp),
+                            .heightIn(min = 44.dp)
+                            .clickable(onClick = onChangeTemplate),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        MsIcon(
-                            Ms.palette, null,
-                            modifier = Modifier.size(22.dp),
-                            tint = cs.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(12.dp))
                         Text(
                             "Đổi mẫu thẻ",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = M3ETokens.Text.Body.fontSize,
-                                lineHeight = M3ETokens.Text.Body.lineHeight,
-                            ),
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         MsIcon(
-                            M3EIcons.ChevronRight, null,
-                            modifier = Modifier.size(20.dp),
-                            tint = cs.onSurfaceVariant,
+                            Ms.palette, null,
+                            modifier = Modifier.size(16.dp),
+                            tint = cs.primary,
                         )
                     }
                 }
@@ -871,29 +892,24 @@ fun CardEditSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(M3ETokens.Corner.SheetInner))
+                            .heightIn(min = 44.dp)
                             .clickable {
                                 onRestore()
                                 onDismiss()
-                            }
-                            .padding(vertical = 12.dp),
+                            },
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        MsIcon(
-                            Ms.archive, null,
-                            modifier = Modifier.size(22.dp),
-                            tint = cs.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(12.dp))
                         Text(
                             "Khôi phục mặc định",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = M3ETokens.Text.Body.fontSize,
-                                lineHeight = M3ETokens.Text.Body.lineHeight,
-                            ),
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurface,
                             modifier = Modifier.weight(1f),
+                        )
+                        MsIcon(
+                            Ms.archive, null,
+                            modifier = Modifier.size(16.dp),
+                            tint = cs.primary,
                         )
                     }
                 }
@@ -948,7 +964,7 @@ fun TemplateLibrarySheet(
             )
         }
 
-        templates.forEach { template ->
+        templates.forEachIndexed { templateIndex, template ->
             val isCurrent = template.id == CardTemplates.normalizeId(currentTemplateId)
             Column(
                 modifier = Modifier
@@ -992,37 +1008,42 @@ fun TemplateLibrarySheet(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
                         template.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = M3ETokens.Text.Body.fontSize,
-                            lineHeight = M3ETokens.Text.Body.lineHeight,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge, // iOS 14
                         color = cs.onSurface,
-                        modifier = Modifier.weight(1f),
                     )
                     if (isCurrent) {
                         MsIcon(
                             M3EIcons.Check, null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = cs.primary,
                         )
-                        Spacer(Modifier.size(4.dp))
                         Text(
                             "Đang dùng",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = M3ETokens.Text.BodySmall.fontSize,
-                                lineHeight = M3ETokens.Text.BodySmall.lineHeight,
-                            ),
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodySmall,
                             color = cs.primary,
                         )
                     }
+                    Spacer(Modifier.weight(1f))
+                }
+                if (template.desc.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp)) // iOS VStack spacing 12
+                    Text(
+                        template.desc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if (templateIndex < templates.lastIndex) {
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }
@@ -1196,21 +1217,24 @@ private fun GaugeTemplateChart(
         modifier = modifier.fillMaxWidth().height(140.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // iOS GaugeTemplateChart: khung 180x120, Circle noi tiep
+        // duong kinh 120 o giua, net 16; ban cu cung duong kinh 180
+        // cao 104 + cham dau cung (iOS khong co).
         Box(
-            modifier = Modifier.size(width = 180.dp, height = 104.dp),
-            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier.size(width = 180.dp, height = 120.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(width = 180.dp, height = 104.dp)) {
+            Canvas(Modifier.size(width = 180.dp, height = 120.dp)) {
                 val stroke = 16.dp.toPx()
-                val inset = stroke / 2
-                // Cung nua tren: duong kinh 180, tam o day khung.
-                val arcSize = Size(size.width - stroke, (size.width - stroke))
+                val dia = size.height - stroke
+                val topLeft = Offset((size.width - dia) / 2, stroke / 2)
+                val arcSize = Size(dia, dia)
                 drawArc(
                     color = cs.primaryContainer,
                     startAngle = 180f,
                     sweepAngle = 180f,
                     useCenter = false,
-                    topLeft = Offset(inset, inset),
+                    topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
@@ -1219,31 +1243,21 @@ private fun GaugeTemplateChart(
                     startAngle = 180f,
                     sweepAngle = 180f * frac,
                     useCenter = false,
-                    topLeft = Offset(inset, inset),
+                    topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
-                // Cham dau cung theo frac (kiem chung hinh hoc bang
-                // toa do, khong chi dua vao sweep).
-                val angle = PI * (1.0 - frac)
-                val radius = (size.width - stroke) / 2
-                val center = Offset(size.width / 2, inset + radius)
-                drawCircle(
-                    color = cs.primary,
-                    radius = 5.dp.toPx(),
-                    center = Offset(
-                        center.x + (radius * cos(angle)).toFloat(),
-                        center.y - (radius * sin(angle)).toFloat(),
-                    ),
-                )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                // iOS cot so offset y 18 tu tam khung.
+                modifier = Modifier.offset(y = 18.dp),
+            ) {
                 Text(
                     "%.1f".format(today),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 28.sp,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
+                    // iOS headlineMedium 24 medium (ban cu 28 semibold).
+                    style = MaterialTheme.typography.headlineMedium,
                     color = cs.onSurface,
                 )
                 Text(
@@ -1342,7 +1356,11 @@ private fun ChartDayLabels(labels: List<String>) {
         labels.forEach { label ->
             Text(
                 label,
-                style = MaterialTheme.typography.labelSmall,
+                // iOS labelSmall 12pt (StatLabel 12/14,6).
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = M3ETokens.Text.StatLabel.fontSize,
+                    lineHeight = M3ETokens.Text.StatLabel.lineHeight,
+                ),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1386,11 +1404,8 @@ private fun AreaTemplateChart(
                     cap = StrokeCap.Round,
                 )
             }
-            // Dinh noi bat (iOS desc "dinh noi bat").
-            val peak = points.maxByOrNull { values[points.indexOf(it)] }
-            if (peak != null) {
-                drawCircle(cs.primary, radius = 4.dp.toPx(), center = peak)
-            }
+            // iOS AreaTemplateChart khong co cham dinh — ban cu tu
+            // them drawCircle radius 4, da bo.
         }
         Spacer(Modifier.height(8.dp))
         ChartDayLabels(labels)

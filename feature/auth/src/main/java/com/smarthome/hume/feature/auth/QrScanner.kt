@@ -267,9 +267,9 @@ private fun processImageProxy(
 @Composable
 fun QrScanHint(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
-            text = "Hướng camera vào mã QR chứa địa chỉ + token",
+            text = "Quét bằng camera hoặc chọn ảnh mã QR có sẵn — cả hai đều điền địa chỉ và token để đăng nhập.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

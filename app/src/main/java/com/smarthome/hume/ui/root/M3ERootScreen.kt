@@ -804,7 +804,7 @@ private fun M3ENavBar(
                 // = 14dp, lon hon khe canh = 10dp (Row ngang). Giam de
                 // khe tren/duoi = 6 + 4 = 10dp = khe canh. Chieu cao
                 // navbar 86 -> 78dp. Padding ngang giu 10dp.
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp), // tong cao 64dp (chuan navbar)
             content = {
             navItems.forEachIndexed { i, item ->
                 val isSel = i == selected
@@ -881,7 +881,7 @@ private fun M3ENavBar(
                         ) {
                             MsIcon(
                                 item.icon, item.tab.label,
-                                tint = if (isSel) cs.onPrimaryContainer
+                                tint = if (isSel) cs.primary // iOS tint primary
                                 else cs.onSurfaceVariant,
                                 filled = isSel,
                                 // IconSelected == Standard (24dp): animateDp cu la no-op
@@ -902,7 +902,7 @@ private fun M3ENavBar(
                                 maxLines = 1,
                                 softWrap = false,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isSel) cs.onSurface
+                                color = if (isSel) cs.primary // iOS tint primary
                                 else cs.onSurfaceVariant,
                             )
                         }
