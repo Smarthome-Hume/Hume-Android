@@ -229,9 +229,13 @@ fun EnergyFlowCard(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Nguyen tac baseline: don vi "kWh" thang chan voi gia tri
+                // (alignByBaseline, khong CenterVertically — don vi nho hon
+                // se lech chan). Cham xanh giu can giua doc rieng.
+                Row {
                     Box(
                         Modifier
+                            .align(Alignment.CenterVertically)
                             .size(M3ETokens.Spacing.Sm)
                             .clip(CircleShape)
                             .background(M3ETokens.StatusColors.Connection.Connected)
@@ -249,6 +253,7 @@ fun EnergyFlowCard(
                             fontFeatureSettings = "tnum",
                             lineHeight = M3ETokens.naturalLineHeight(22.sp),
                         ),
+                        modifier = Modifier.alignByBaseline(),
                     )
                     Text(
                         " kWh",
@@ -256,6 +261,7 @@ fun EnergyFlowCard(
                             lineHeight = M3ETokens.Text.Body.lineHeight,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.alignByBaseline(),
                     )
                 }
             }
