@@ -187,7 +187,8 @@ private fun consCustomizeInfo(
         "power" -> com.smarthome.hume.core.ui.components.CardCustomizeInfo(
             name = "Công suất hoạt động", iconKey = "plug", kind = "section",
             fields = listOf(
-                field("main", "Entity công suất pin", "sensor.battery_power_flow"),
+                // v122: hang Pin lay cong suat ESP qua BatteryStateStore
+                // — khong con entity pin de rebind.
                 field(
                     "pvNow", "Entity công suất mặt trời",
                     "sensor.solis_s6_eh1p_total_pv_power_2",

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.smarthome.hume.core.model.BatteryFlowState
 import com.smarthome.hume.core.model.EnergyFlowState
 import com.smarthome.hume.core.ui.theme.LocalHumeExtraColors
 import com.smarthome.hume.core.ui.theme.M3ETokens
@@ -175,7 +176,8 @@ fun EnergyFlowCard(
     /** Bam node pin -> mo popup pin tai cho (muc 14). */
     onBatteryClick: () -> Unit = {},
 ) {
-    val charging = flow.battCharging
+    // v122: trang thai pin ESP (nhan giu 3s tu BatteryStateStore).
+    val battState = flow.battState
     val soc = flow.soc
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
@@ -260,7 +262,7 @@ fun EnergyFlowCard(
             Spacer(Modifier.height(6.dp))
             FlowArea(
                 flow = flow,
-                charging = charging,
+                battState = battState,
                 soc = soc,
                 onBatteryClick = onBatteryClick,
             )
@@ -271,7 +273,7 @@ fun EnergyFlowCard(
 @Composable
 private fun FlowArea(
     flow: EnergyFlowState,
-    charging: Boolean,
+    battState: BatteryFlowState,
     soc: Double,
     onBatteryClick: () -> Unit,
 ) {
@@ -378,15 +380,15 @@ private fun FlowArea(
         }
         }
         val battM = subcompose("batt") {
-        // v122 iOS: dung 0W = Nghi, mau trung tinh, khong to mau
-        // sac/xa (ban cu 0W van "Dang xa" cam vi charging = current>0).
-        // 1W cung tinh sac/xa — chi nghi khi W hien thi tron = 0.
-        // (Nguon ESP + nhan giu 3s cua v122 chua port o data layer.)
-        val battResting = (flow.battKw * 1000).roundToInt() == 0
-        val battFg = when {
-            battResting -> MaterialTheme.colorScheme.onSurfaceVariant
-            charging -> LocalHumeExtraColors.current.success
-            else -> Color(0xFFF97316)
+        // v122: trang thai tu BatteryStateStore (ESP, nhan giu 3s):
+        // duong Sac / am Xa / dung 0 Nghi, 1W cung tinh sac/xa — bo
+        // nguong lam tron 0W cu. Nghi khong to mau (trung tinh).
+        val battResting = battState == BatteryFlowState.RESTING
+        val battFg = when (battState) {
+            BatteryFlowState.RESTING ->
+                MaterialTheme.colorScheme.onSurfaceVariant
+            BatteryFlowState.CHARGING -> LocalHumeExtraColors.current.success
+            BatteryFlowState.DISCHARGING -> Color(0xFFF97316)
         }
         FlowNode(
             icon = {
@@ -401,17 +403,18 @@ private fun FlowArea(
                     ),
                 )
             },
-            tintBg = if (battResting) MaterialTheme.colorScheme.secondaryContainer // disc nghi tonal nhat, nhin thay tren node
+            // Nghi khong to mau (v122 iOS tintBg trong suot).
+            tintBg = if (battResting) Color.Transparent
                 else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = battFg,
             label = "Pin", valueKw = flow.battKw,
             // Pin: 2 dong kWh rieng sac/xa (port iOS commit 46c365f, muc 25)
             energyKwh = flow.battChgKwh, energyLabel = "Sạc",
             energyKwh2 = flow.battDisKwh, energyLabel2 = "Xả",
-            badge = when {
-                battResting -> "Nghỉ"
-                charging -> "Đang sạc"
-                else -> "Đang xả"
+            badge = when (battState) {
+                BatteryFlowState.RESTING -> "Nghỉ"
+                BatteryFlowState.CHARGING -> "Đang sạc"
+                BatteryFlowState.DISCHARGING -> "Đang xả"
             },
             badgeBg = if (battResting) Color.Transparent
                 else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
@@ -512,16 +515,17 @@ private fun FlowArea(
         val homeP = homeM.map { it.measure(fixed) }
         val battP = battM.map { it.measure(fixed) }
         val tracksP = subcompose("tracks") {
-            FlowTracks(flow = flow, charging = charging, vbH = dynVbH, delta = delta)
+            FlowTracks(flow = flow, battState = battState, vbH = dynVbH, delta = delta)
         }.map { it.measure(Constraints.fixed(maxW, totalH)) }
         val hubDp = hubPx.toDp()
         val hubP = subcompose("hub") {
         val hub = hubDp
         val primary = MaterialTheme.colorScheme.primary
-        // v122: 1W cung tinh co dong (truoc day nguong 5W); nghi dung
-        // khi W hien thi tron = 0, khop hasPowerFlow cua track.
-        val hasFlow = listOf(flow.prodKw, flow.gridKw, flow.consKw, flow.battKw)
-            .any { (it * 1000).roundToInt() != 0 }
+        // v122: nhanh pin tinh theo trang thai ESP (1W van sac/xa
+        // that), khong theo nguong W nhu 3 nhanh con lai.
+        val hasFlow = listOf(flow.prodKw, flow.gridKw, flow.consKw)
+            .any { (it * 1000).roundToInt() != 0 } ||
+            battState != BatteryFlowState.RESTING
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -592,7 +596,7 @@ private fun FlowArea(
 }
 
 @Composable
-private fun FlowTracks(flow: EnergyFlowState, charging: Boolean, vbH: Float, delta: Float) {
+private fun FlowTracks(flow: EnergyFlowState, battState: BatteryFlowState, vbH: Float, delta: Float) {
     val primary = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant
     val transition = rememberInfiniteTransition(label = "flsweep")
@@ -602,7 +606,16 @@ private fun FlowTracks(flow: EnergyFlowState, charging: Boolean, vbH: Float, del
         // gridPath huong hub->node; khi grid > 0 (mua dien) dong chay nguoc lai node->hub
         Track(gridPath(delta), flow.gridKw * 1000, (flow.gridKw * 1000).roundToInt() > 0),
         Track(consPath(delta), flow.consKw * 1000, false),
-        Track(battPath(delta), flow.battKw * 1000, !charging),
+        // Chieu dong pin theo trang thai ESP: xa = node->hub (nguoc),
+        // sac/nghi = hub->node (nghi thi battKw = 0, track tinh).
+        Track(
+            battPath(delta),
+            // Sac/xa duoi 0,5W van phai chay track (bo deadband v122):
+            // san 1W cho cong hasPowerFlow, toc do sweep khong doi dang ke.
+            if (battState == BatteryFlowState.RESTING) 0.0
+            else maxOf(flow.battKw * 1000, 1.0),
+            battState == BatteryFlowState.DISCHARGING,
+        ),
     )
     val phases = tracks.mapIndexed { idx, t ->
         // Khong co dong nang luong (hien thi "0 W") -> phase tinh 0, khong chay

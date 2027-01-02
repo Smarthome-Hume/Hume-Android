@@ -241,11 +241,8 @@ private fun solarCustomizeInfo(
                 field("t1", "Entity tầng 1", "sensor.aptomat_t1_power"),
                 field("t2", "Entity tầng 2", "sensor.aptomat_t2_power"),
                 field("t3", "Entity tầng 3", "sensor.aptomat_t3_power"),
-                field("battFlow", "Entity công suất pin", "sensor.battery_power_flow"),
-                field(
-                    "battSoc", "Entity SOC pin",
-                    "sensor.solis_s6_eh1p_battery_soc_2",
-                ),
+                // v122: node Pin (SOC/cong suat/trang thai) lay tu ESP
+                // qua BatteryStateStore — khong con entity pin de rebind.
                 field(
                     "gridStatus", "Entity trạng thái lưới",
                     "sensor.solis_s6_eh1p_status_string_3",
@@ -259,11 +256,8 @@ private fun solarCustomizeInfo(
                 field("t1", "Entity tầng 1", "sensor.aptomat_t1_power"),
                 field("t2", "Entity tầng 2", "sensor.aptomat_t2_power"),
                 field("t3", "Entity tầng 3", "sensor.aptomat_t3_power"),
-                field(
-                    "battSoc", "Entity SOC pin",
-                    "sensor.solis_s6_eh1p_battery_soc_2",
-                ),
-                field("battFlow", "Entity công suất pin", "sensor.battery_power_flow"),
+                // v122: muc Pin (SOC/cong suat/dong/ap/gioi han) tu ESP
+                // qua BatteryStateStore — khong con entity pin de rebind.
             ),
         )
     }

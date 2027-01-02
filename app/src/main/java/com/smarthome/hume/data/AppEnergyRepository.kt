@@ -7,6 +7,7 @@ import com.smarthome.hume.core.ha.UpdatePolicy
 import com.smarthome.hume.core.model.BatteryControl
 import com.smarthome.hume.core.model.BatteryControlKind
 import com.smarthome.hume.core.model.BatteryInfo
+import com.smarthome.hume.core.model.BatterySnapshot
 import com.smarthome.hume.core.model.EnergyCost
 import com.smarthome.hume.core.model.EnergyDevice
 import com.smarthome.hume.core.model.EnergyDonutSlice
@@ -48,6 +49,12 @@ class AppEnergyRepository(
     private val _state = MutableStateFlow(EnergyUiState())
     override val energyState: StateFlow<EnergyUiState> = _state.asStateFlow()
 
+    // v122: pin hien thi (node Pin, hang Pin, BatteryInfo, Powerwall)
+    // lay tu BatteryStateStore (ESP BMS) — cung nguon the pin Nha.
+    // Solis chi con kWh ngay/hieu suat/dieu khien inverter/backup.
+    override val batterySnapshot: StateFlow<BatterySnapshot> =
+        BatteryStateStore.snapshot
+
     private val weekCache = mutableMapOf<Long, Double>()
 
     /**
@@ -69,8 +76,11 @@ class AppEnergyRepository(
 
     init {
         scope.launch(buildDispatcher) {
-            combine(ha.entities, ha.registry, ha.labels, ha.deviceLabels) { e, r, l, dl ->
-                buildState(e, r, l, dl)
+            combine(
+                ha.entities, ha.registry, ha.labels, ha.deviceLabels,
+                BatteryStateStore.snapshot,
+            ) { e, r, l, dl, batt ->
+                buildState(e, r, l, dl, batt)
             }.collect { _state.value = it }
         }
         scope.launch {
@@ -110,6 +120,7 @@ class AppEnergyRepository(
             _state.value = buildState(
                 ha.entities.value, ha.registry.value,
                 ha.labels.value, ha.deviceLabels.value,
+                BatteryStateStore.snapshot.value,
             )
         }
     }
@@ -126,6 +137,7 @@ class AppEnergyRepository(
         registry: Map<String, com.smarthome.hume.core.ha.RegistryEntry>,
         labelNames: Map<String, String>,
         deviceLabels: Map<String, Set<String>>,
+        batt: BatterySnapshot,
     ): EnergyUiState {
         fun v(id: String): Double = entities[id]?.numericState ?: 0.0
 
@@ -150,13 +162,12 @@ class AppEnergyRepository(
             savedKwh = pvToday,
         )
 
-        val battW = v(HumeConfig.BATTERY_POWER)
-
-        val soc = v(HumeConfig.BATTERY_SOC)
-        // Hume goc: charging khi battery_power_flow > 0. User yeu cau dung sensor.battery_current_flow:
-        // > 0 = dang sac, < 0 = dang xa (cung dau voi power vi P = V * I, V luon duong)
-        val battCurrent = v("sensor.battery_current_flow")
-        val charging = battCurrent > 0
+        // v122: cong suat/SOC/trang thai pin tu ESP qua BatteryStateStore
+        // (duong Sac / am Xa / dung 0 Nghi, bo deadband, nhan giu 3s).
+        // Truoc day: sensor.battery_power_flow + SOC Solis +
+        // sensor.battery_current_flow > 0 suy chieu (0W ra "Dang xa").
+        val battW = batt.powerW ?: 0.0
+        val soc = batt.soc ?: 0.0
         // Trang thai luoi dien — port iOS d8df5d3: doc TRUC TIEP tu
         // sensor.solis_s6_eh1p_status_string_3 (bo sensor.grid_status cu).
         // "No Grid" -> mat dien; con lai -> co dien.
@@ -204,7 +215,7 @@ class AppEnergyRepository(
             consKw = consKw,
             cb1Kw = cb1, cb2Kw = cb2, cb3Kw = cb3,
             battKw = kotlin.math.abs(battW) / 1000.0,
-            battCharging = charging,
+            battState = batt.state,
             soc = soc,
             todayKwh = pvToday,
             selfUsePct = selfUse,
@@ -222,13 +233,16 @@ class AppEnergyRepository(
         val tiers = listOf(
             EnergyTier("Tầng 1", cb1), EnergyTier("Tầng 2", cb2), EnergyTier("Tầng 3", cb3),
         )
+        // v122: dong/ap/gioi han cung tu ESP (tong 4 pack) thay sensor
+        // Solis battery_voltage/limitation_bms.
         val battery = BatteryInfo(
             soc = soc,
             powerW = battW,
-            currentA = v("sensor.battery_current_flow"),
-            voltageV = v("sensor.solis_s6_eh1p_battery_voltage_2"),
-            chargeLimitA = v("sensor.solis_s6_eh1p_battery_charge_current_limitation_bms_2"),
-            dischargeLimitA = v("sensor.solis_s6_eh1p_battery_discharge_current_limitation_bms_2"),
+            currentA = batt.currentA ?: 0.0,
+            voltageV = batt.voltageV ?: 0.0,
+            chargeLimitA = batt.chargeLimitA ?: 0.0,
+            dischargeLimitA = batt.dischargeLimitA ?: 0.0,
+            state = batt.state,
         )
 
         val (powerDevices, energyDevices) = buildDevices(entities, registry, rate)

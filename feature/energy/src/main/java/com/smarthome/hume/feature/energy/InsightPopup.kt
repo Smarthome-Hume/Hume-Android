@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.smarthome.hume.core.model.BatteryFlowState
 import com.smarthome.hume.core.model.BatteryInfo
 import com.smarthome.hume.core.model.EnergyCost
 import com.smarthome.hume.core.model.EntityToggleState
@@ -297,10 +298,14 @@ private fun InsightBatteryCard(
             color = cs.onSurface,
         )
         Text(
-            when {
-                battW > 0 -> "Đang sạc ${battW.toInt()}W"
-                battW < 0 -> "Đang xả ${(-battW).toInt()}W"
-                else -> "Đứng yên"
+            // v122: nhan tu BatteryStateStore (ESP, giu 3s), so W
+            // realtime; Nghi khong kem so.
+            when (battery.state) {
+                BatteryFlowState.CHARGING ->
+                    "Đang sạc ${kotlin.math.abs(battW).toInt()}W"
+                BatteryFlowState.DISCHARGING ->
+                    "Đang xả ${kotlin.math.abs(battW).toInt()}W"
+                BatteryFlowState.RESTING -> "Nghỉ"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,

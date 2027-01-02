@@ -42,7 +42,12 @@ data class EnergyFlowState(
     val cb2Kw: Double = 0.0,
     val cb3Kw: Double = 0.0,
     val battKw: Double = 0.0,
-    val battCharging: Boolean = true,
+    /**
+     * Trang thai pin ESP (v122, BatteryStateStore): duong Sac / am Xa /
+     * dung 0 Nghi, nhan da giu 3s. Thay battCharging Boolean cu — 0W
+     * khong con bi suy thanh "Dang xa".
+     */
+    val battState: BatteryFlowState = BatteryFlowState.RESTING,
     val soc: Double = 0.0,
     val todayKwh: Double = 0.0,
     val selfUsePct: Double = 0.0,
@@ -94,6 +99,11 @@ data class EnergyTier(
     val kw: Double,
 )
 
+/**
+ * Thong tin pin hien thi (hang Pin tab Dien + InsightPopup) — v122 lay
+ * toan bo tu BatteryStateStore (ESP BMS), khong con sensor Solis.
+ * [state] la nhan da giu 3s; so lieu realtime.
+ */
 @Immutable
 data class BatteryInfo(
     val soc: Double = 0.0,
@@ -102,6 +112,7 @@ data class BatteryInfo(
     val voltageV: Double = 0.0,
     val chargeLimitA: Double = 0.0,
     val dischargeLimitA: Double = 0.0,
+    val state: BatteryFlowState = BatteryFlowState.RESTING,
 )
 
 enum class BatteryControlKind { Switch, Number, Time }

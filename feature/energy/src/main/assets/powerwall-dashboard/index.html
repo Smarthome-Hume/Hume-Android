@@ -541,9 +541,9 @@
 
   /* v74 (lệnh 4): hàng chip trên thẻ 3D — trạng thái sạc/xả, lỗi, công
      suất, năng lượng còn lại, nhiệt độ cao nhất. Nguồn = đúng dữ liệu live
-     đang push (SYS / packs[selectedKey]): mode pack có sẵn trong payload,
-     mode hệ thống suy từ SYS.curr với cùng ngưỡng ±0.05 A như
-     PowerwallLiveData; lỗi = pack err / SYS.err (error_id — đúng nguồn
+     đang push (SYS / packs[selectedKey]): mode pack + mode hệ thống đều
+     có sẵn trong payload (v122: BatteryStateStore, nhãn giữ 3s, dương
+     Sạc/âm Xả/0 Nghỉ, bỏ deadband ±0.05 A); lỗi = pack err / SYS.err (error_id — đúng nguồn
      trang pack sheet dùng; protection/alarm flags KHÔNG có trong payload
      nên chip không bịa thêm). Chip cập nhật mỗi lần live push + mỗi lần
      đổi pack chọn, không snapshot lúc mở trang. */
@@ -571,7 +571,9 @@
       err = p.err || 0;
     } else {
       var s = SYS;
-      mode = (s.curr == null) ? "-" : (s.curr < 0 ? "Đang xả" : (s.curr > 0 ? "Đang sạc" : "Nghỉ"));
+      /* v122: ưu tiên mode hệ từ payload (nhãn giữ 3s); fallback suy
+         theo dấu dòng, không deadband. */
+      mode = s.mode || ((s.curr == null) ? "-" : (s.curr < 0 ? "Đang xả" : (s.curr > 0 ? "Đang sạc" : "Nghỉ")));
       power = s.power;
       kwh = s.kwhRemain;
       temp = s.tempMax;

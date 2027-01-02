@@ -7,6 +7,7 @@ import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.HumeTab
 import com.smarthome.hume.core.model.RoomBubbleConfig
 import com.smarthome.hume.core.model.toHomeEntity
+import com.smarthome.hume.data.BatteryStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -678,6 +679,10 @@ class HomeAssistantRepository(
     }
 
     private fun onIncomingState(entity: HomeEntity) {
+        // v122: nguon pin ESP duy nhat — nuoi BatteryStateStore ngay
+        // khi WS ve (T0), truoc bucket render. Entity ngoai danh
+        // sach ESP store tu bo qua.
+        BatteryStateStore.ingest(entity.id, entity.state)
         // Background logging runs for every entity, frozen or not.
         logToSink(entity)
         if (bucketFor(entity.id) != UpdateBucket.REALTIME) {
@@ -829,6 +834,11 @@ class HomeAssistantRepository(
             }
         }
         if (changed.isEmpty()) return
+        // v122: diem chung moi duong entity ve (REST don, seed
+        // watched tu cache, flush bucket; WS da ingest o
+        // onIncomingState — ingest lai cung gia tri vo hai vi store
+        // chi nhan mau ESP va nhan giu nhip theo trang thai tho).
+        changed.forEach { (id, entity) -> BatteryStateStore.ingest(id, entity.state) }
         _entities.value = current + changed
         // (v81) Ghi ca vao entityCache (tap day du, khong bi cat khi doi tab).
         synchronized(entityCache) { changed.forEach { (id, entity) -> entityCache[id] = entity } }
@@ -1271,6 +1281,9 @@ class HomeAssistantRepository(
             // (v81) Snapshot dia cung la cache day du (de doi tab seed ngay
             // ca khi REST/WS chua ve).
             synchronized(entityCache) { entityCache.putAll(seeded) }
+            // v122: seed pin ESP tu snapshot dia, UI co trang thai
+            // sac/xa ngay khi mo app (WS/REST de len sau).
+            BatteryStateStore.seed(seeded.mapValues { it.value.state })
             Log.i(TAG, "Seeded ${_entities.value.size} entities from $STATES_SNAPSHOT_FILE")
         }.onFailure { Log.w(TAG, "loadStatesSnapshot failed: ${it.message}") }
     }
@@ -1303,6 +1316,8 @@ class HomeAssistantRepository(
                 // (v81) REST snapshot day du -> cache day du (watched set
                 // cat _entities sau do khong lam mat seed).
                 synchronized(entityCache) { entityCache.putAll(merged) }
+                // v122: seed pin ESP tu REST snapshot (truoc WS).
+                BatteryStateStore.seed(merged.mapValues { it.value.state })
                 _lastError.value = null
                 Log.i(TAG, "Loaded ${arr.size} entities")
             }

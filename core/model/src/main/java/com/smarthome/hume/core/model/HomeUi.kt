@@ -9,12 +9,18 @@ data class SolarDay(
     val kwh: Float,
 )
 
-/** Trang thai pin (Solis) — cong thuc giong Hume goc (EnergyDetect): */
+/**
+ * Trang thai pin the hieu nang pin trang Nha — nguon ESP Powerwall
+ * qua BatteryStateStore (v122, xem BatteryFlowState): SOC/cong
+ * suat/trang thai realtime T0, duong Sac / am Xa / dung 0 Nghi,
+ * nhan giu toi thieu 3 s. Solis chi con backupSoc/overdischarge
+ * (limit hieu dung) o day.
+ */
 @Immutable
 data class BatteryUi(
-    val soc: Int = 0,
+    val soc: Int = 0, // SOC he ESP (py_system_soc), lam tron
     val powerKw: Double = 0.0,
-    val powerW: Double = 0.0, // cong suat W de xac dinh 3 trang thai
+    val powerW: Double = 0.0, // cong suat he ESP co dau (ap x dong), W
     val backupSoc: Int = 20, // number.solis_s6_eh1p_backup_soc_2, mac dinh 20
     val timeText: String? = null, // thoi gian sac/xa con lai theo BatteryTimeCalc v70 (N-03), vd "3h12m" / "—" / "Đã đầy"
     val endTime: String? = null, // "14:30" - gio ket thuc sac/xa
@@ -27,26 +33,17 @@ data class BatteryUi(
     /** Nguong ep xa khi mat dien (sensor.solis_s6_eh1p_overdischarge_soc_2). */
     val overdischargeSoc: Int = 5,
     /**
-     * Huong sac/xa da debounce: 1 = sac, -1 = xa, 0 = nghi; null = chua
-     * debounce, dung powerW nhu cu. Sensor sensor.battery_power_flow doi
-     * dau moi 10-30s (history HA 18/11: -599..+193W) nen pill chay theo dau
-     * tuc thoi lat SAC/XA lien tuc — AppHomeRepository chi truyen huong moi
-     * vao day sau khi no duy tri lien tuc 30s (user 10:54 18/11).
-     * powerW/powerKw giu nguyen raw, chi pill + huong tinh gio doi theo nay.
+     * Trang thai sac/xa/nghi chung toan app (v122): enum ESP da qua
+     * nhip giu nhan 3 s trong BatteryStateStore. Bo debounce 30 s +
+     * vung chet 0-5 W cua nguon Solis cu — sac/xa 1 W la sac/xa.
+     * powerW/powerKw realtime khong giu nhip.
      */
-    val debouncedDir: Int? = null,
+    val flowState: BatteryFlowState = BatteryFlowState.RESTING,
 ) {
-    // Hume goc: resting = power 0..5W, discharging = power < 0, charging = power > 5W
-    // Khi co debouncedDir thi dung no (da on dinh 30s); khi null giu nguyen logic cu.
-    val isResting: Boolean get() = debouncedDir?.let { it == 0 } ?: (powerW in 0.0..5.0)
-    val isDischarging: Boolean get() = debouncedDir?.let { it < 0 } ?: (powerW < 0.0)
-    val isCharging: Boolean get() = debouncedDir?.let { it > 0 } ?: (!isResting && !isDischarging)
-    val statusText: String
-        get() = when {
-            isResting -> "NGHỈ"
-            isDischarging -> "ĐANG XẢ"
-            else -> "ĐANG SẠC"
-        }
+    val isResting: Boolean get() = flowState.isResting
+    val isDischarging: Boolean get() = flowState.isDischarging
+    val isCharging: Boolean get() = flowState.isCharging
+    val statusText: String get() = flowState.pillLabel
     val reservePct: Int get() = minOf(soc, effectiveLimit)
     val usagePct: Int get() = maxOf(0, soc - effectiveLimit)
     /**

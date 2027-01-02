@@ -823,13 +823,15 @@ private fun homeSectionCustomizeInfo(
             .CardCustomizeInfo(
                 name = "Hiệu năng pin", iconKey = "plug", kind = "section",
                 fields = listOf(
+                    // v122: SOC/dong pin nguon ESP Powerwall
+                    // (BatteryStateStore), khong con Solis.
                     field(
                         "main", "Entity SOC pin",
-                        "sensor.solis_s6_eh1p_battery_soc_2",
+                        "sensor.powerwall_bms_master_py_system_soc",
                     ),
                     field(
-                        "battFlow", "Entity công suất pin",
-                        "sensor.battery_power_flow",
+                        "battFlow", "Entity dòng pin ESP",
+                        "sensor.powerwall_bms_master_py_system_current",
                     ),
                     field(
                         "backup", "Entity pin dự trữ",

@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.smarthome.hume.core.data.EnergyRepository
 import com.smarthome.hume.core.data.HomeRepository
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.model.HomeEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -60,6 +62,9 @@ import kotlinx.coroutines.launch
  */
 class PowerwallViewModel(
     private val repo: HomeRepository,
+    // v122: snapshot pin ESP dung chung (BatteryStateStore qua
+    // EnergyRepository) cho state/soc/current/voltage/power he+pack.
+    private val energyRepo: EnergyRepository,
 ) : ViewModel() {
 
     /** Trang thai tho HA theo entityId (nhu iOS GroupEntityReader). */
@@ -76,12 +81,16 @@ class PowerwallViewModel(
     init {
         seedFromCache()
         viewModelScope.launch {
-            entityStates
-                // Chỉ quan tâm 205 entity BMS: emission nào không chạm tới
-                // tập này thì dừng ngay tại đây, khỏi build payload.
-                .map { states -> states.filterKeys { it in PowerwallLiveData.entityIdsSet } }
-                .distinctUntilChanged(::powerwallStatesEqual)
-                .map { PowerwallLiveData.buildPayloadFromEntities(it) }
+            combine(
+                entityStates
+                    // Chỉ quan tâm 205 entity BMS: emission nào không chạm tới
+                    // tập này thì dừng ngay tại đây, khỏi build payload.
+                    .map { states -> states.filterKeys { it in PowerwallLiveData.entityIdsSet } }
+                    .distinctUntilChanged(::powerwallStatesEqual),
+                energyRepo.batterySnapshot,
+            ) { states, battery ->
+                PowerwallLiveData.buildPayloadFromEntities(states, battery)
+            }
                 .distinctUntilChanged()
                 // Sheet native: tươi ngay, không theo nhịp webview.
                 .onEach { _payload.value = it }
@@ -105,7 +114,9 @@ class PowerwallViewModel(
         val states = repo.entityStates.value
             .filterKeys { it in PowerwallLiveData.entityIdsSet }
         if (states.isEmpty()) return
-        val built = PowerwallLiveData.buildPayloadFromEntities(states)
+        val built = PowerwallLiveData.buildPayloadFromEntities(
+            states, energyRepo.batterySnapshot.value,
+        )
         if (built.isEmpty) return
         _payload.value = built
         _payloadJson.value = PowerwallLiveData.payloadJson(built)
@@ -131,7 +142,12 @@ class PowerwallViewModel(
         const val DATA_THROTTLE_MS = PAYLOAD_CADENCE_MS
 
         fun factory(): ViewModelProvider.Factory = viewModelFactory {
-            initializer { PowerwallViewModel(HumeGraph.get().homeRepository) }
+            initializer {
+                PowerwallViewModel(
+                    HumeGraph.get().homeRepository,
+                    HumeGraph.get().energyRepository,
+                )
+            }
         }
 
         /**

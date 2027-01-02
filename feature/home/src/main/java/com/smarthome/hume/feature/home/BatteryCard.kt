@@ -139,8 +139,11 @@ fun BatteryCard(
         // Token hoa 18/11: khe title->pill 10dp = Spacing.CardGap
         // (0,60 x title 17 = 10,2 -> 10dp, dung ti le Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
-        // Trang thai 3 che do theo entity: DANG SAC / DANG XA / NGHI.
-        // Pill dung mau theme (khong hardcode xanh/cam) de dong bo voi seed dang chon.
+        // Trang thai 3 che do theo BatteryFlowState ESP (v122: duong
+        // Sac / am Xa / dung 0 Nghi, nhan giu 3s trong
+        // BatteryStateStore; BatteryUi.flowState): DANG SAC / DANG
+        // XA / NGHI. Pill dung mau theme (khong hardcode xanh/cam)
+        // de dong bo voi seed dang chon.
         // Nghi khong to mau (iOS v120 muc 2): pill trong suot, chu
         // trung tinh nhu the thuong; chi sac/xa giu mau phan biet.
         val (pillBg, pillFg) = when {
@@ -150,8 +153,9 @@ fun BatteryCard(
         }
         // Pill trang thai + cong suat sac/xa W/kW (iOS
         // HomeBatteryCard.swift:160-182): dang sac/xa luon co chi so
-        // that |flowW| NumberFlow smartPower canh pill (spacing 10),
-        // ke ca khi gio lon khong uoc luong duoc; nghi thi an.
+        // that |powerW| ESP (ap x dong BMS, v122) NumberFlow
+        // smartPower canh pill (spacing 10), ke ca khi gio lon
+        // khong uoc luong duoc; nghi thi an.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
@@ -141,31 +143,32 @@ class AppHomeRepository(
     private var battCurrentEma: Double? = null
     private var lastBmsCurr: Double? = null
 
-    /**
-     * Debounce huong sac/xa pin 30s (user 10:54 18/11: pill lat SAC/XA lien
-     * tuc). sensor.battery_power_flow dao dong du doi, doi dau moi 10-30s
-     * (history HA 18/11: -599..+193W) — pill chi doi sau khi huong moi duy
-     * tri lien tuc 30s. Khai bao truoc init nhu battCurrentEma (buildState
-     * goi dong bo tu combine trong init). battDirStable: huong dang hien
-     * (1 = sac, -1 = xa, 0 = nghi); battDirCandidate: huong moi dang cho
-     * du 30s moi nhan.
-     */
-    private var battDirStable: Int = 0
-    private var battDirCandidate: Int = 0
-    private var battDirCandidateSinceMs: Long = 0L
-    private var battDirInitialized: Boolean = false
+    // Huong sac/xa/nghi: v122 bo debounce 30s cua nguon Solis cu —
+    // BatteryStateStore (ESP) giu nhan toi thieu 3s, buildState chi
+    // doc snapshot.state. Khong con field debounce o day.
 
     // Dung state ngoai UI thread (2027-01-02, dao lop state): appScope
     // la Main.immediate nen truoc day moi tick entity buildState +
     // enrich + updateWatched chay tren UI thread, tranh frame voi
     // animation. limitedParallelism(1) giu thu tu tuan tu cho cac
-    // field dung chung (EMA/debounce pin, lastWatched, activeTab...)
+    // field dung chung (EMA pin, lastWatched, activeTab...)
     // nhu khi chay Main, chi doi thread.
     private val buildDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     init {
         scope.launch(buildDispatcher) {
-            combine(ha.entities, ha.connected, _roomConfigs) { e, c, _ -> e to c }
+            // v122: them nhan pin ESP (da giu nhip 3s) lam nguon kich
+            // rebuild — timer giu nhan het nhip thi state lat ma
+            // khong co event entity nao ve, the pin van phai doi
+            // pill dung luc. distinctUntilChanged: so lieu ESP tick
+            // da rebuild qua ha.entities (REALTIME T0), khong build
+            // trung.
+            combine(
+                ha.entities,
+                ha.connected,
+                _roomConfigs,
+                BatteryStateStore.snapshot.map { it.state }.distinctUntilChanged(),
+            ) { e, c, _, _ -> e to c }
                 .collect { (entities, connected) ->
                     val connState = when {
                         connected -> ConnectionState.Connected
@@ -253,7 +256,15 @@ class AppHomeRepository(
     /** Ghep watched set tu cac scope (xem buildAlwaysOnIds/buildEnergyIds). */
     private fun buildWatchedSet(s: HomeUiState): Set<String> {
         val alwaysOn = buildAlwaysOnIds(s)
-        if (backgrounded) return buildCriticalOnlyIds(alwaysOn)
+        // v122: entity ESP pin LUON watched realtime T0, ke ca
+        // background critical-only — BatteryStateStore la nguon
+        // trang thai pin chung toan app, cat watched la nhan
+        // sac/xa/nghi dong bang. (Bucket REALTIME + tier T0 da co
+        // san qua UpdatePolicy.isBatteryRealtime: prefix
+        // sensor.powerwall_bms_.)
+        if (backgrounded) {
+            return buildCriticalOnlyIds(alwaysOn) + BatteryStateStore.WATCHED_IDS
+        }
         val ids = HashSet(alwaysOn)
         if (activeTab == HumeTab.Energy) ids.addAll(buildEnergyIds())
         if (powerwallOpen) ids.addAll(PowerwallLiveData.entityIds)
@@ -294,6 +305,10 @@ class AppHomeRepository(
         // dung grid_status nua. Trang thai inverter Solis — bao mat dien
         // phai realtime (port iOS 65fe551).
         ids.addAll(HomeBatteryWatchedIds.all)
+        // v122: toan bo entity ESP cua BatteryStateStore (he + 4
+        // pack soc/dong/ap/gioi han) luon watched realtime T0 o moi
+        // tab — nguon SOC/cong suat/trang thai pin chung toan app.
+        ids.addAll(BatteryStateStore.WATCHED_IDS)
         // Nguong ep xa khi mat dien, BAN SENSOR (port iOS f251d8e):
         // buildState doc sensor.solis_s6_eh1p_overdischarge_soc_2 lam
         // limit hieu dung khi mat dien. KHAC voi ban NUMBER cung ten
@@ -454,8 +469,13 @@ class AppHomeRepository(
         val pvToday = entities[HumeConfig.PV_TODAY]?.numericState
         val solarNowKw = (entities[HumeConfig.PV_POWER]?.numericState ?: 0.0) / 1000.0
 
-        val soc = (entities[HumeConfig.BATTERY_SOC]?.numericState ?: 0.0).toInt()
-        val battPowerW = entities[HumeConfig.BATTERY_POWER]?.numericState ?: 0.0
+        // v122: SOC/cong suat/trang thai pin tu BatteryStateStore
+        // (ESP Powerwall realtime T0) — khong con Solis
+        // battery_soc/battery_power_flow. Solis chi con backupSoc/
+        // overdischarge (limit hieu dung) + trang thai luoi duoi day.
+        val battSnap = BatteryStateStore.snapshot.value
+        val soc = (battSnap.soc ?: 0.0).roundToInt()
+        val battPowerW = battSnap.powerW ?: 0.0
         val battPowerKw = battPowerW / 1000.0
         // Cong thuc Hume goc: backupSoc tu number.solis_s6_eh1p_backup_soc_2, mac dinh 20
         val backupSoc = (entities[HumeConfig.BACKUP_SOC]?.numericState ?: 20.0).toInt()
@@ -474,43 +494,13 @@ class AppHomeRepository(
             "outage" in gridStatusRaw || "mất" in gridStatusRaw || "mat dien" in gridStatusRaw)
         // Limit hieu dung: co dien -> backupSoc; mat dien -> overdischarge_soc
         val effectiveLimit = if (gridOn) backupSoc else overdischargeSoc
-        // Hume goc: resting = power 0..5W -> khong hien thoi gian
-        val instResting = battPowerW in 0.0..5.0
-        val instDischarging = battPowerW < 0.0
-        // Debounce huong sac/xa 30s (user 10:54 18/11): sensor
-        // battery_power_flow doi dau moi 10-30s (history HA 18/11:
-        // -599..+193W) nen pill chay theo dau tuc thoi lat SAC/XA lien tuc
-        // — chi nhan huong moi khi no duy tri lien tuc >= 30s. Lan dau nhan
-        // ngay (khong de pill khoi dong o NGHI khi pin dang sac/xa).
-        // So lieu powerW/powerKw giu nguyen raw; chi 3 boolean duoi (dua vao
-        // batteryTimeCalc + runtimeText) va BatteryUi.debouncedDir dung huong
-        // da debounce.
-        val instDir = when {
-            instDischarging -> -1
-            instResting -> 0
-            else -> 1
-        }
-        val nowMs = System.currentTimeMillis()
-        if (!battDirInitialized) {
-            battDirStable = instDir
-            battDirCandidate = instDir
-            battDirCandidateSinceMs = nowMs
-            battDirInitialized = true
-        } else if (instDir == battDirStable) {
-            // Huong tuc thoi tro ve huong on dinh -> xoa candidate.
-            battDirCandidate = battDirStable
-            battDirCandidateSinceMs = nowMs
-        } else if (instDir == battDirCandidate) {
-            if (nowMs - battDirCandidateSinceMs >= 30_000L) {
-                battDirStable = battDirCandidate
-            }
-        } else {
-            battDirCandidate = instDir
-            battDirCandidateSinceMs = nowMs
-        }
-        val resting = battDirStable == 0
-        val discharging = battDirStable < 0
-        val charging = battDirStable > 0
+        // v122 nguyen tac chung: duong Sac / am Xa / dung 0 Nghi,
+        // nhan da giu toi thieu 3s trong BatteryStateStore. Bo
+        // debounce 30s + vung chet 0-5W cua nguon Solis cu.
+        val flowState = battSnap.state
+        val resting = flowState.isResting
+        val discharging = flowState.isDischarging
+        val charging = flowState.isCharging
         // (N-03, v70 — port iOS Hume/M3E/Tabs/BatteryTimeCalc.swift +
         // HomeBatteryCard.swift:55-63,88-101) Thoi gian sac/xa tinh local tu
         // BMS (Ah/A), KHONG dung sensor Solis nua: sensor.battery_time_to_full_2
@@ -532,8 +522,13 @@ class AppHomeRepository(
         //   6. Bien: dong ≈ 0 / thieu du lieu -> "—"; sac >= 97% -> "Đã đầy";
         //      xa <= 5% -> "Đã cạn".
         fun bms(id: String): Double? = entities[id]?.numericState
-        val bmsSoc = bms("sensor.powerwall_bms_master_py_system_soc") ?: soc.toDouble()
-        val bmsCurr = bms("sensor.powerwall_bms_master_py_system_current")
+        // SOC/dong he tu store ESP (cung nguon voi trang thai);
+        // entity truc tiep chi la du phong khi store chua co mau.
+        val bmsSoc = battSnap.soc
+            ?: bms("sensor.powerwall_bms_master_py_system_soc")
+            ?: soc.toDouble()
+        val bmsCurr = battSnap.currentA
+            ?: bms("sensor.powerwall_bms_master_py_system_current")
         val bmsCellMax = bms("sensor.powerwall_bms_master_cell_max")
         // Tong dung luong Ah + gioi han dong he thong = tong 4 pack (iOS
         // PowerwallLiveData.payload: master chi bao gioi han cua rieng no,
@@ -555,10 +550,8 @@ class AppHomeRepository(
             lastBmsCurr = bmsCurr
         }
         val emaCurr = battCurrentEma ?: (bmsCurr ?: 0.0)
-        // Chieu sac/xa lay theo Solis flowW nhu iOS (resting 0..5W,
-        // discharging < 0) NHUNG da debounce 30s o tren (charging /
-        // discharging o day la huong on dinh, khong phai tuc thoi); chi dong
-        // + SOC + Ah + setting lay tu BMS.
+        // Chieu sac/xa theo enum ESP da giu nhan 3s (v122); dong +
+        // SOC + Ah + setting cung tu BMS/ESP.
         val battTime = batteryTimeCalc(
             soc = bmsSoc,
             currentEma = emaCurr,
@@ -634,7 +627,7 @@ class AppHomeRepository(
                 endTime = endTime,
                 effectiveLimit = effectiveLimit,
                 overdischargeSoc = overdischargeSoc,
-                debouncedDir = battDirStable,
+                flowState = flowState,
             ),
             alarm = alarm,
             lightsOn = lightsOn,

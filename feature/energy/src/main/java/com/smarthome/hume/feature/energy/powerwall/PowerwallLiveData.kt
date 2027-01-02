@@ -3,6 +3,8 @@ package com.smarthome.hume.feature.energy.powerwall
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.smarthome.hume.core.model.BatteryFlowState
+import com.smarthome.hume.core.model.BatterySnapshot
 import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.ui.theme.HumeExtraColors
 import org.json.JSONArray
@@ -117,8 +119,21 @@ object PowerwallLiveData {
         val isEmpty: Boolean get() = sys.isEmpty() && packs.isEmpty()
     }
 
-    /** Build payload tu map entityId -> state tho HA. */
-    fun buildPayload(states: Map<String, String>): PowerwallPayload {
+    /**
+     * Build payload tu map entityId -> state tho HA.
+     *
+     * v122: [battery] (BatteryStateStore, ESP) la nguon cho
+     * state/soc/current/voltage/power cua he + tung pack (nhan giu 3s,
+     * duong Sac / am Xa / dung 0 Nghi, bo deadband) — ghi de len gia
+     * tri suy tu entity o cuoi ham. Cell/temp/flags/stat/setting van
+     * doc tu [states]. battery null (hoac snapshot chua co du lieu:
+     * soc/ap 0 va khong pack nao) thi giu duong entity cu, mode suy
+     * theo dau dong khong deadband.
+     */
+    fun buildPayload(
+        states: Map<String, String>,
+        battery: BatterySnapshot? = null,
+    ): PowerwallPayload {
         fun num(state: String?): Double? {
             if (state.isNullOrEmpty() || state == "unknown" || state == "unavailable") return null
             return state.toDoubleOrNull()
@@ -141,8 +156,10 @@ object PowerwallLiveData {
             n("voltage")?.let { pack["volt"] = it }
             n("current")?.let { curr ->
                 pack["curr"] = curr
-                // v122 iOS: duong Sac / am Xa / dung 0 Nghi, bo vung chet +-0,05A.
-                pack["mode"] = if (curr < 0) "Đang xả" else if (curr > 0) "Đang sạc" else "Nghỉ"
+                // v122: duong Sac / am Xa / dung 0 Nghi, bo vung chet
+                // +-0,05A. Co store thi overlay o cuoi ham ghi de bang
+                // nhan giu 3s cua pack.
+                pack["mode"] = BatteryFlowState.fromCurrentA(curr).label
                 // Cong suat pack = ap × dong (khop snapshot: 52.25 × -1.4 = -73.15).
                 n("voltage")?.let { volt -> pack["power"] = round2(volt * curr) }
             }
@@ -260,12 +277,46 @@ object PowerwallLiveData {
         // la bitmask rieng, trang khong hien thi dang ma nen khong gop vao day.
         num(states[mp + "error_id"])?.toInt()?.let { sys["err"] = it }
 
+        // v122: overlay he + pack tu BatteryStateStore (xem doc ham).
+        // Chi ghi de field store da co so (null = chua ve, giu so
+        // entity); mode chi ghi khi da co dong — state mac dinh
+        // RESTING cua snapshot rong khong duoc de mode that.
+        if (battery != null) {
+            battery.soc?.let { sys["soc"] = it }
+            battery.voltageV?.let { sys["volt"] = it }
+            battery.currentA?.let {
+                sys["curr"] = it
+                sys["mode"] = battery.state.label
+            }
+            battery.powerW?.let { sys["power"] = round1(it) }
+            for ((key, _, _) in unitPrefixes) {
+                val reading = battery.packs[key] ?: continue
+                val pack = LinkedHashMap(packs[key] ?: emptyMap())
+                reading.soc?.let { pack["soc"] = it }
+                reading.voltageV?.let { pack["volt"] = it }
+                reading.currentA?.let {
+                    pack["curr"] = it
+                    pack["mode"] = reading.state.label
+                }
+                reading.powerW?.let { pack["power"] = round2(it) }
+                if (pack.isNotEmpty()) packs[key] = pack
+            }
+        }
+        if ("mode" !in sys && sysCurr != null) {
+            // Store chua co dong: mode he suy theo dau dong entity,
+            // khong deadband (truoc day sys khong co mode, chi pack co).
+            sys["mode"] = BatteryFlowState.fromCurrentA(sysCurr).label
+        }
+
         return PowerwallPayload(sys = sys, packs = packs)
     }
 
     /** Tien ich: build payload truc tiep tu map HomeEntity (nhu GroupEntityReader). */
-    fun buildPayloadFromEntities(entities: Map<String, HomeEntity>): PowerwallPayload =
-        buildPayload(entities.mapValues { (_, e) -> e.state })
+    fun buildPayloadFromEntities(
+        entities: Map<String, HomeEntity>,
+        battery: BatterySnapshot? = null,
+    ): PowerwallPayload =
+        buildPayload(entities.mapValues { (_, e) -> e.state }, battery)
 
     /** Serialize payload thanh JSON cho window.__humePowerwallLive (chi field co mat). */
     fun payloadJson(payload: PowerwallPayload): String {
