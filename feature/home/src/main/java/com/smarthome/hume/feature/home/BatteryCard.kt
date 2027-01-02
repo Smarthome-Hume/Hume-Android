@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,13 +18,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,15 +73,6 @@ fun BatteryCard(
     // bigTime, HomeBatteryCard.swift:203); null khi bigTime la
     // chuoi khong so ("—"/"Đã đầy"/"Đã cạn") -> giu Text thuong.
     val bigMinutes = parseDurationMinutes(battery.timeText)
-    // iOS minimumScaleFactor 0.45 (v124): thoi gian hang
-    // tram/nghin gio chu dai, thu font theo do dai de khong
-    // tran the/de cot "Ket thuc luc".
-    val bigFontSize = when {
-        bigTime.length <= 7 -> 45.sp
-        bigTime.length == 8 -> 40.sp
-        bigTime.length == 9 -> 36.sp
-        else -> 32.sp
-    }
 
     // lineHeight: iOS KHONG dat lineHeight o dau ca (M3EType chi co
     // Font.custom(size, weight) — M3ETheme.swift; grep 0 hit "lineHeight"
@@ -188,11 +185,64 @@ fun BatteryCard(
         // nghi SOC% (v124) — luon hien.
         run {
         Spacer(Modifier.height(2.dp))
-        // Thoi gian lon + ket thuc luc (layout anh mau)
+        // Thoi gian lon + ket thuc luc (layout anh mau).
+        // Auto-fit nhu iOS minimumScaleFactor 0.45: do be rong
+        // that cua chuoi so lon o 45sp va cua cot "Ket thuc luc"
+        // (khoa be rong cot theo chu dai nhat trong 2 dong), thu
+        // font so lon theo phan be rong con lai — ban cu thu theo
+        // so ky tu nen "575h 0m" (7 ky tu, 45sp) de len cot ket
+        // thuc. Hop so lon weight(1f)+clipToBounds: du chuoi dai
+        // den dau cung khong cham cot phai.
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val bigBaseStyle = MaterialTheme.typography.displayMedium.copy(
+            fontSize = 45.sp,
+            lineHeight = TextUnit.Unspecified,
+            letterSpacing = (-0.5).sp,
+            fontWeight = FontWeight.Light,
+            fontFeatureSettings = "tnum",
+        )
+        val endLabelStyle = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 12.sp, // iOS labelSmall 12 semibold
+            lineHeight = TextUnit.Unspecified,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+        )
+        val endValueStyle = MaterialTheme.typography.headlineSmall.copy(
+            lineHeight = TextUnit.Unspecified,
+            fontWeight = FontWeight.SemiBold,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val endTimeText = battery.endTime
+        val endWidthPx = remember(endTimeText, endLabelStyle, endValueStyle) {
+            if (endTimeText == null) 0 else maxOf(
+                textMeasurer.measure(
+                    AnnotatedString("KẾT THÚC LÚC"), endLabelStyle,
+                    maxLines = 1, softWrap = false,
+                ).size.width,
+                textMeasurer.measure(
+                    AnnotatedString(endTimeText), endValueStyle,
+                    maxLines = 1, softWrap = false,
+                ).size.width,
+            )
+        }
+        val gapPx = if (endTimeText == null) 0 else with(density) { 12.dp.roundToPx() }
+        val bigWidthPx = remember(bigTime, bigBaseStyle) {
+            textMeasurer.measure(
+                AnnotatedString(bigTime), bigBaseStyle,
+                maxLines = 1, softWrap = false,
+            ).size.width
+        }
+        val availPx = (constraints.maxWidth - endWidthPx - gapPx).coerceAtLeast(0)
+        val bigScale = if (bigWidthPx > 0) {
+            (availPx.toFloat() / bigWidthPx).coerceIn(0.45f, 1f)
+        } else 1f
+        val bigFontSize = (45f * bigScale).sp
         Row(
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            Box(Modifier.weight(1f).clipToBounds()) {
             if (bigMinutes != null) {
                 // Dot 2B: gio lon NumberFlow theo tong phut, format
                 // lai dung "Hh Mm"/"Mm" nhu parseDurationBig; style
@@ -224,19 +274,19 @@ fun BatteryCard(
                     maxLines = 1,
                 )
             }
-            Spacer(Modifier.weight(1f))
+            }
+            if (endTimeText != null) Spacer(Modifier.width(12.dp))
             battery.endTime?.let { et ->
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.width(with(density) { (endWidthPx + 2).toDp() }),
+                ) {
                     Text(
                         "KẾT THÚC LÚC",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp, // iOS labelSmall 12 semibold
-                            lineHeight = TextUnit.Unspecified,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp,
+                        style = endLabelStyle,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
+                        softWrap = false,
                     )
                     // Dot 2B: gio ket thuc NumberFlow (iOS
                     // .numberFlow tren endTime, HomeBatteryCard
@@ -250,8 +300,7 @@ fun BatteryCard(
                         NumberFlowText(
                             value = endMinutes.toDouble(),
                             format = { formatClockMinutes(it.toInt()) },
-                            style = MaterialTheme.typography.headlineSmall.copy(lineHeight = TextUnit.Unspecified),
-                            fontWeight = FontWeight.SemiBold,
+                            style = endValueStyle,
                             color = cs.onSurface,
                             modifier = Modifier.padding(top = 2.dp),
                             throttleMs = 0,
@@ -259,16 +308,17 @@ fun BatteryCard(
                     } else {
                         Text(
                             et,
-                            style = MaterialTheme.typography.headlineSmall.copy(lineHeight = TextUnit.Unspecified),
-                            fontWeight = FontWeight.SemiBold,
+                            style = endValueStyle,
                             color = cs.onSurface,
                             modifier = Modifier.padding(top = 2.dp),
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
             }
         }
+        } // BoxWithConstraints
         }
         // Token hoa 18/11: khe gio lon->bar 10dp = Spacing.CardGap (khong doi so).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
