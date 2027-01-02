@@ -369,7 +369,7 @@ fun EnergyScreen(
  * (M3EShape.small), nut bo 12 (extraSmall) padding 12x8, thut them
  * 16dp hai ben trong le trang. Icon tam giac canh bao iOS
  * (exclamationmark.triangle.fill) khong co glyph tuong duong trong
- * font Ms -> dung Ms.error (tron cham than) filled.
+ * font Ms -> dung Ms.error (tron cham than), stroke dong nhat.
  */
 @Composable
 private fun EnergyAlertBanner(
@@ -395,7 +395,6 @@ private fun EnergyAlertBanner(
         MsIcon(
             icon, null,
             tint = Color.White,
-            filled = true,
             modifier = Modifier.size(20.dp),
         )
         Column(

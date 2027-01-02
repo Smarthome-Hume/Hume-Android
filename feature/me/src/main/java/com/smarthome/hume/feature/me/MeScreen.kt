@@ -770,7 +770,7 @@ private fun FontCard(vm: MeViewModel, onOpen: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(36.dp) // iOS MeFontCard: disc 36pt
+                .size(40.dp) // disc 40 / glyph 20 = 0.5 (iOS 36/20 lech ti le)
                 .clip(RoundedCornerShape(14.dp)) // iOS inner 14
                 .background(cs.primaryContainer),
             contentAlignment = Alignment.Center,
@@ -932,11 +932,11 @@ private fun FontRow(font: GoogleFontInfo, selected: Boolean, onSelect: () -> Uni
                 )
                 if (font.supportsVietnamese) {
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        "✓",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                    MsIcon(
+                        Ms.check,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1467,7 +1467,7 @@ private fun SeedDot(
                 contentDescription = seedNames[seed],
                 tint = Color.White,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp) // glyph/disc = 18/36 = 0.5
                     .graphicsLayer {
                         scaleX = checkScale.value
                         scaleY = checkScale.value
@@ -1504,7 +1504,7 @@ private fun RoomManagementCard(onOpen: () -> Unit) {
             MsIcon(
                 com.smarthome.hume.core.ui.components.Ms.home,
                 contentDescription = null,
-                tint = cs.onSurface,
+                tint = cs.primary,
                 modifier = Modifier.size(20.dp),
             )
         }

@@ -137,6 +137,7 @@ fun HomeHeader(
             .padding(top = M3ETokens.Spacing.Sm, bottom = 2.dp, start = 2.dp, end = 2.dp),
     ) {
         // .hava 55px surfaceContainerHighest + .pdot 16px + vien ngoai 3px = 22px
+        // Ngoai le avatar (chuan icon 02/01): disc 55/glyph 27.5 dung ti le 0.5.
         // Nhan vao avatar -> phong to kieu kinh lup (giong trang Thong tin).
         // KHONG clip tron o Box ngoai: cham trang thai o TopEnd tran ra ngoai
         // vien tron, bi clip cat mat mot phan. Box anh ben trong tu clip tron.
@@ -922,23 +923,26 @@ private fun SuggestTipRow(
         // iOS row can giua doc trong khung pager 60, padding ngang 2.
         modifier = Modifier.height(60.dp).padding(horizontal = 2.dp),
     ) {
-        // Tip pin yeu: icon pin theo muc % (2026-09-30, user yeu cau).
-        // iOS SuggestTipRow: khung icon 40x40, glyph 32 (pin 32x18), mau onSurface.
+        // Chuan icon 02/01: disc tron 40 primaryContainer tren the
+        // Highest, glyph 20 onPrimaryContainer (pin ngang 20x12).
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(cs.primaryContainer),
         ) {
             if (tip.key == "battery" && batterySoc != null) {
                 MsIcon(
                     M3EIcons.batteryLevel(batterySoc), null,
-                    tint = cs.onSurface,
-                    modifier = Modifier.size(width = 32.dp, height = 18.dp),
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(width = 20.dp, height = 12.dp),
                 )
             } else {
                 MsIcon(
                     Ms.auto_awesome, null,
-                    tint = cs.onSurface,
-                    modifier = Modifier.size(32.dp),
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

@@ -295,7 +295,8 @@ fun LoginScreen(
                             MsIcon(
                                 M3EIcons.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
@@ -333,7 +334,11 @@ fun LoginScreen(
                             MsIcon(
                                 Ms.error,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                // Nen the surfaceContainerHighest (khong phai
+                                // errorContainer) -> tint error tuong phan
+                                // ro ca sang/toi.
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
@@ -398,12 +403,13 @@ private fun ManualTokenField(
         onValueChange = viewModel::onTokenChange,
         label = "Token",
         placeholder = "Dán token vào đây",
-        leadingIcon = { MsIcon(Ms.key, null) },
+        leadingIcon = { MsIcon(Ms.key, null, modifier = Modifier.size(20.dp)) },
         trailingIcon = {
             IconButton(onClick = viewModel::onToggleTokenVisibility) {
                 MsIcon(
                     if (state.tokenVisible) Ms.visibility_off else Ms.visibility,
                     contentDescription = if (state.tokenVisible) "Ẩn token" else "Hiện token",
+                    modifier = Modifier.size(20.dp),
                 )
             }
         },
@@ -439,7 +445,7 @@ private fun UrlField(
         onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
-        leadingIcon = { MsIcon(Ms.link, null) },
+        leadingIcon = { MsIcon(Ms.link, null, modifier = Modifier.size(20.dp)) },
         textStyle = MaterialTheme.typography.bodyMedium,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Uri,

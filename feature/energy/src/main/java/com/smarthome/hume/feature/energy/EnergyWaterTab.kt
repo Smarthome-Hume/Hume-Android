@@ -515,7 +515,7 @@ private fun WaterSensorCard(
         spec, label = "waterPillBg",
     )
     val discBg by animateColorAsState(
-        if (active) Color.White.copy(alpha = 0.55f) else cs.surfaceContainer,
+        if (active) cs.primary else cs.secondaryContainer, // disc bat/tat tonal tuong phan ro, khong trung nen the
         spec, label = "waterDiscBg",
     )
     Column(
@@ -538,8 +538,8 @@ private fun WaterSensorCard(
                 MsIcon(
                     glyph,
                     contentDescription = null,
-                    tint = if (active) containerOn else cs.onSurfaceVariant,
-                    modifier = Modifier.size(M3ETokens.Icon.Standard),
+                    tint = if (active) cs.onPrimary else cs.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp), // disc 44 -> glyph 22
                 )
             }
             Column(

@@ -298,7 +298,7 @@ private fun FlowArea(
 
         val pvM = subcompose("pv") {
         FlowNode(
-            icon = { MsIcon(M3EIcons.SolarPower, null, tint = M3ETokens.StatusColors.Battery, modifier = Modifier.size(20.dp)) },
+            icon = { MsIcon(M3EIcons.SolarPower, null, tint = M3ETokens.StatusColors.Battery, modifier = Modifier.size(18.dp)) },
             tintBg = Color(0xFFF59E0B).copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = M3ETokens.StatusColors.Battery,
             label = "Sản xuất", valueKw = flow.prodKw,
@@ -319,7 +319,7 @@ private fun FlowArea(
         val gridM = subcompose("grid") {
         val gridBadgeFg = if (flow.gridOn) LocalHumeExtraColors.current.success else Color(0xFFBA1A1A)
         FlowNode(
-            icon = { MsIcon(M3EIcons.ElectricMeter, null, tint = Color(0xFF2F6EA3), modifier = Modifier.size(20.dp)) },
+            icon = { MsIcon(M3EIcons.ElectricMeter, null, tint = Color(0xFF2F6EA3), modifier = Modifier.size(18.dp)) },
             tintBg = Color(0xFF2F6EA3).copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = Color(0xFF2F6EA3),
             label = "Lưới điện", valueKw = flow.gridKw,
@@ -355,7 +355,7 @@ private fun FlowArea(
                     if (flow.gridOn) M3EIcons.Home else M3EIcons.Plug,
                     null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             },
             tintBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
@@ -393,14 +393,15 @@ private fun FlowArea(
                 HorizontalBatteryIcon(
                     soc = soc.roundToInt(),
                     color = battFg,
-                    // Icon pin thu theo node (30x18 -> 26x16dp, 2026-11-18).
+                    // Glyph pin ngang: rong 24 (hinh ngang, ngoai le ti le
+                    // 0,5 cua disc 36), cao 14.
                     modifier = Modifier.size(
-                        width = 26.dp,
-                        height = 16.dp,
+                        width = 24.dp,
+                        height = 14.dp,
                     ),
                 )
             },
-            tintBg = if (battResting) Color.Transparent
+            tintBg = if (battResting) MaterialTheme.colorScheme.surfaceContainerHighest // disc nghi khong trong suot/trung nen node
                 else battFg.copy(alpha = M3ETokens.Alpha.TintBg),
             tintFg = battFg,
             label = "Pin", valueKw = flow.battKw,
@@ -697,9 +698,8 @@ private fun FlowNode(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // 2026-11-18: box icon 44 -> 36dp, icon 24 -> 20dp
-                    // (ti le icon/box 0,55 -> 0,56, giu nguyen) de ha
-                    // chieu cao node; box trong 28 -> 24dp theo.
+                    // Disc node 36dp, glyph 18dp (ti le 0,5); box trong
+                    // 24dp chua glyph pin ngang 24x14.
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(tintBg),

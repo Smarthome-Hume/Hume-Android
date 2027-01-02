@@ -453,7 +453,7 @@ private fun GlassCapsuleButton(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (iconGlyph != null) {
-                MsIcon(iconGlyph, null, tint = fg, modifier = Modifier.size(13.dp))
+                MsIcon(iconGlyph, null, tint = fg, modifier = Modifier.size(16.dp)) // chuan menu/form 16dp
             }
             Text(
                 text,
@@ -694,8 +694,11 @@ fun CardEditSheet(
                                     .size(44.dp) // iOS o icon 44
                                     .clip(CircleShape)
                                     .background(
+                                        // Disc tonal ca khi chua chon: highest
+                                        // tren the muc surfaceContainer, tuong
+                                        // phan ro sang/toi (truoc trong suot).
                                         if (selected) cs.primaryContainer
-                                        else androidx.compose.ui.graphics.Color.Transparent
+                                        else cs.surfaceContainerHighest
                                     )
                                     .then(
                                         if (selected) {
@@ -711,7 +714,7 @@ fun CardEditSheet(
                             ) {
                                 CardCustomIcon(
                                     iconKey = key,
-                                    modifier = Modifier.size(23.dp), // iOS 23
+                                    modifier = Modifier.size(22.dp), // glyph/disc = 22/44 = 0.5
                                     tint = if (selected) cs.primary
                                     else cs.onSurfaceVariant,
                                 )
@@ -795,7 +798,7 @@ fun CardEditSheet(
                         ) {
                             MsIcon(
                                 Ms.edit_note, null, tint = cs.primary,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(16.dp), // chuan menu/form 16dp
                             )
                             Text(
                                 "Chọn entity đã biết",
@@ -805,7 +808,7 @@ fun CardEditSheet(
                             )
                             MsIcon(
                                 M3EIcons.ChevronDown, null,
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier.size(16.dp), // chuan menu/form 16dp
                                 tint = cs.onSurfaceVariant,
                             )
                         }
@@ -821,7 +824,7 @@ fun CardEditSheet(
                                     leadingIcon = {
                                         MsIcon(
                                             Ms.sensors, null,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(16.dp), // chuan menu/form 16dp
                                             tint = if (entity == value) {
                                                 cs.primary
                                             } else {

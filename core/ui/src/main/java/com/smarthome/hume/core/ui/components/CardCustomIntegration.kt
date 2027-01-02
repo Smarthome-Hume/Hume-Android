@@ -650,7 +650,7 @@ fun CardDeleteBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
         MsIcon(
             Ms.remove, contentDescription = "Xóa thẻ",
             tint = cs.onError,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(12.dp), // glyph/disc = 12/24 = 0.5
         )
     }
 }
@@ -682,8 +682,8 @@ fun AddCardTile(
         ) {
             MsIcon(
                 Ms.add, contentDescription = null,
-                tint = cs.onSurface,
-                modifier = Modifier.size(20.dp),
+                tint = cs.onPrimaryContainer,
+                modifier = Modifier.size(16.dp), // glyph/disc = 16/32 = 0.5
             )
         }
         Spacer(Modifier.size(10.dp))
@@ -952,7 +952,7 @@ fun AddedCardTile(
                                     ),
                                 )
                             }
-                            tileIcon(30.dp)
+                            tileIcon(30.dp) // hero ring/dial: glyph giua vong 82dp, ngoai tier chrome
                         }
                         if (layout == "badge") {
                             Text(
@@ -1095,7 +1095,7 @@ fun AddedCardTile(
                         .background(cs.onSurfaceVariant.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    tileIcon(38.dp)
+                    tileIcon(38.dp) // hero viewfinder 16:9, ngoai tier chrome
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -1330,8 +1330,8 @@ fun PageEditControls(
         ) {
             MsIcon(
                 Ms.add, "Thêm thẻ",
-                tint = cs.onSurface, // iOS plus 15 onSurface
-                modifier = Modifier.size(15.dp),
+                tint = cs.onSurface,
+                modifier = Modifier.size(16.dp), // chuan menu/form 16dp
             )
         }
         Box(

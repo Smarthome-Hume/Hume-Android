@@ -50,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -886,8 +885,11 @@ private fun RoomCard(
                             .size(discDp.dp)
                             .clip(CircleShape)
                             .background(
+                                // Tat: Low lech ro khoi the Highest;
+                                // bat: primary/onPrimary (the da la
+                                // primaryContainer) — chuan 02/01.
                                 if (room.lightOn) cs.primary
-                                else cs.surfaceContainer,
+                                else cs.surfaceContainerLow,
                             )
                             .pressMorph(pressedScale = 0.85f) {
                                 lastLightTapMs =
@@ -948,9 +950,10 @@ private fun RoomCard(
                             (10f * s).dp,
                         ),
                     ) {
+                        // Disc/glyph 0.5: 32/16 hep, 44/22 chuan.
                         roomDisc(
-                            if (cardMaxWidth < 110.dp) 34f else 42f * s,
-                            if (cardMaxWidth < 110.dp) 18f else 21f * s,
+                            if (cardMaxWidth < 110.dp) 32f else 44f * s,
+                            if (cardMaxWidth < 110.dp) 16f else 22f * s,
                         )
                         Column(Modifier.weight(1f)) {
                             roomName(if (cardMaxWidth < 110.dp) 12f else 14f * s)
@@ -989,7 +992,7 @@ private fun RoomCard(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            roomDisc(34f * s, 18f * s)
+                            roomDisc(36f * s, 18f * s) // disc 36/glyph 18
                             Spacer(Modifier.weight(1f))
                             Box(
                                 Modifier
@@ -1050,7 +1053,7 @@ private fun RoomCard(
                                     .clip(CircleShape)
                                     .background(
                                         if (room.lightOn) cs.primary
-                                        else cs.surfaceContainer,
+                                        else cs.surfaceContainerLow,
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1101,9 +1104,10 @@ private fun RoomCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        // Disc/glyph 0.5: 44/22 hep, 48/24 chuan.
                         roomDisc(
-                            if (cardMaxWidth < 110.dp) 46f else 58f * s,
-                            if (cardMaxWidth < 110.dp) 24f else 29f * s,
+                            if (cardMaxWidth < 110.dp) 44f else 48f * s,
+                            if (cardMaxWidth < 110.dp) 22f else 24f * s,
                         )
                         roomName(
                             if (cardMaxWidth < 110.dp) 12f else 14f * s,
@@ -1136,14 +1140,15 @@ private fun RoomCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Nut den 48px (icon phong): tat = surfaceContainer, bat = primary
+                    // Nut den disc 48/glyph 24: tat = Low (lech the
+                    // Highest), bat = primary/onPrimary (chuan 02/01).
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size((48f * s).dp)
                             .clip(CircleShape)
                             .background(
-                                if (room.lightOn) cs.primary else cs.surfaceContainer,
+                                if (room.lightOn) cs.primary else cs.surfaceContainerLow,
                             )
                             .pressMorph(pressedScale = 0.85f) {
                                 lastLightTapMs = SystemClock.uptimeMillis()
@@ -1612,7 +1617,7 @@ fun RoomSheet(
         val s = estScale
         val fs = sheetDensity.fontScale
         val padV = (12f * s).coerceAtLeast(7f)
-        val disc = (48f * s).coerceAtLeast(26f)
+        val disc = (48f * s).coerceAtLeast(32f) // san disc 32/glyph 16
         val nameTop = (10f * s).coerceAtLeast(6f)
         val nameLH = (14f * s).coerceAtLeast(11f) * 1.219f * fs
         val statusTop = (2f * s).coerceAtLeast(2f)
@@ -1939,11 +1944,21 @@ fun RoomSheet(
                             .padding(horizontal = M3ETokens.Spacing.Xl),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MsIcon(
-                                M3EIcons.room(effRoom.iconKey), null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(30.dp),
-                            )
+                            // Chuan icon 02/01: icon phong header trong
+                            // disc 48 primaryContainer, glyph 24.
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.primaryContainer),
+                            ) {
+                                MsIcon(
+                                    M3EIcons.room(effRoom.iconKey), null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                             Spacer(Modifier.width(M3ETokens.Spacing.RowGap))
                             Text(
                                 effRoom.name,
@@ -2300,12 +2315,11 @@ private fun EnvTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // (2026-11-18) Giam 6dp: vong tron icon EnvTile 48->44dp, icon 24->22dp (token).
-                    .size(48.dp) // iOS disc 48
+                    .size(48.dp) // disc 48/glyph 24 (chuan icon 02/01)
                     .clip(CircleShape)
                     .background(container),
             ) {
-                Icon(icon, null, tint = onContainer, modifier = Modifier.size(24.dp)) // iOS glyph 24
+                Icon(icon, null, tint = onContainer, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(M3ETokens.Spacing.Md))
             Column {
@@ -2363,7 +2377,8 @@ private val hvacLabels = mapOf(
 
 /**
  * The dieu hoa theo demo rev12: .ac-top (stepper + nut nguon, khong title)
- * + .ac-modes chua cum .rmm. Tat dieu hoa -> stepper + modes mo di (opacity .35).
+ * + .ac-modes chua cum .rmm. Tat dieu hoa: disc Low/onSurfaceVariant,
+ * khong alpha lam nhat glyph (chuan icon 02/01).
  */
 @Composable
 private fun ClimateCard(
@@ -2376,7 +2391,8 @@ private fun ClimateCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val target = c.targetTemp ?: 26.0
-    val dim = if (c.isOn) 1f else 0.35f
+    // Chuan icon 02/01: khong alpha lam nhat glyph khi tat; trang
+    // thai tat doc qua disc nguon/stepper Low + onSurfaceVariant.
     val haptic = rememberHaptic()
     // Hai khoi dieu hoa (stepper + segment che do) PHAI xep doc trong
     // Column rieng: ClimateCard phat nhieu node anh em, caller boc Box
@@ -2387,7 +2403,6 @@ private fun ClimateCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(dim)
             .clip(RoundedCornerShape(M3ETokens.Corner.ClimateBox))
             .background(cs.surfaceContainerHighest)
             // (2026-11-18) Khoi phuc: padding doc 8->14dp, ngang 12->16dp (iOS 14/16pt).
@@ -2436,14 +2451,14 @@ private fun ClimateCard(
                     onTemp(c.entityId, (target + 1).coerceIn(16.0, 31.0))
                 }
             }
-            // Nut nguon tron 54px: bat = primaryContainer, tat = surfaceContainer
+            // Nut nguon disc 48/glyph 24: bat primaryContainer/
+            // onPrimaryContainer, tat Low/onSurfaceVariant (02/01).
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // (2026-11-18) Giam 6dp: nut nguon dieu hoa 54->48dp, icon 26->24dp (token).
-                    .size(54.dp) // iOS nut nguon 54
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (c.isOn) cs.primaryContainer else cs.surfaceContainer)
+                    .background(if (c.isOn) cs.primaryContainer else cs.surfaceContainerLow)
                     .pressMorph(pressedScale = 0.88f) {
                         haptic()
                         onToggle(c.entityId)
@@ -2451,8 +2466,8 @@ private fun ClimateCard(
             ) {
                 Icon(
                     LucideIcons.get("circle-power"), null,
-                    tint = if (c.isOn) cs.primary else cs.onSurfaceVariant, // iOS icon primary khi bat
-                    modifier = Modifier.size(26.dp), // iOS glyph 26
+                    tint = if (c.isOn) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -2467,7 +2482,6 @@ private fun ClimateCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(dim)
             .clip(RoundedCornerShape(M3ETokens.Corner.ClimateBox))
             .background(cs.surfaceContainerHighest)
             .padding(14.dp), // iOS ac-modes padding 14
@@ -2488,17 +2502,21 @@ private fun StepperButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            // (GAP-28) Port iOS HomeRooms.swift:580-592: nut stepper tron 42pt, icon 22.
-            // (2026-11-18) Giam 6dp: nut 42->36dp, icon 22->20dp (token); padding cum 6dp giu -> cum 36+12 = 48dp.
-            .size(42.dp) // iOS nut stepper 42
+            // Disc 40/glyph 20 (chuan 02/01); bat primaryContainer,
+            // tat Low — khong trung nen the Highest, khong alpha.
+            .size(40.dp)
             .clip(CircleShape)
-            .background(cs.surfaceContainerHighest)
+            .background(
+                if (enabled) cs.primaryContainer
+                else cs.surfaceContainerLow,
+            )
             .pressMorph(pressedScale = 0.85f, onClick = if (enabled) onClick else null),
     ) {
         Icon(
             icon, null,
-            tint = cs.onSurface,
-            modifier = Modifier.size(22.dp), // iOS glyph 22
+            tint = if (enabled) cs.onPrimaryContainer
+            else cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -2656,10 +2674,12 @@ fun DeviceRow(
             val narrow = maxWidth < 110.dp
             val templateCompact = templateId.isCompactTemplate()
             val templateMinimal = templateId.isMinimalTemplate()
-            val disc = ((if (templateCompact) 32f else 48f) * s) // iOS disc rong 48
-                .coerceAtLeast(26f).dp
-            val glyph = ((if (templateCompact) 18f else 24f) * s) // iOS glyph 24
-                .coerceAtLeast(15f).dp
+            // Disc/glyph luon 0.5 ke ca o san: disc toi thieu 32,
+            // glyph = disc/2 (gon 32/16, chuan 48/24 o s=1).
+            val discDp = ((if (templateCompact) 32f else 48f) * s)
+                .coerceAtLeast(32f)
+            val disc = discDp.dp
+            val glyph = (discDp / 2f).dp
             val padH = ((if (templateCompact) 12f else 14f) * s) // iOS pad ngang 14
                 .coerceAtLeast(9f).dp
             val padV = ((if (templateCompact) 10f else 12f) * s) // iOS pad doc 12
@@ -2711,7 +2731,8 @@ fun DeviceRow(
                             .size(disc)
                             .clip(CircleShape)
                             .background(
-                                if (d.isOn) cs.primaryContainer else cs.surfaceContainer,
+                                if (d.isOn) cs.primaryContainer
+                                else cs.surfaceContainerLow,
                             )
                             .clickable(enabled = onToggleExpand != null) {
                                 onToggleExpand?.invoke()
@@ -2882,14 +2903,14 @@ fun DeviceRow(
                         .clip(CircleShape)
                         .background(
                             if (d.isOn) cs.primaryContainer
-                            else cs.surfaceContainer, // iOS HomeRooms.swift:556 (extra.surfaceHigh fallback Cam = nau khi seed Indigo/Lime)
+                            else cs.surfaceContainerLow,
                         ),
                 ) {
                     DeviceIcon(
                         d.iconKey, null,
                         tint = if (d.isOn) cs.onPrimaryContainer
                         else cs.onSurfaceVariant,
-                        modifier = Modifier.size(if (templateId.isCompactTemplate()) 20.dp else 24.dp), // iOS glyph 24 (trung 20)
+                        modifier = Modifier.size(if (templateId.isCompactTemplate()) 18.dp else 24.dp), // disc 36/48 -> glyph 18/24
                     )
                 }
                 Spacer(Modifier.width(13.dp))
@@ -2933,7 +2954,7 @@ fun DeviceRow(
                         .clip(CircleShape)
                         .background(
                             if (contactOpen) cs.errorContainer
-                            else cs.surfaceContainer,
+                            else cs.surfaceContainerLow,
                         )
                         // (2026-11-18) Giam 6dp: padding doc chip 7->4dp (chip 21,4dp; token MinHeight.OpenCloseChip 27,4->21,4dp).
                         .heightIn(min = M3ETokens.MinHeight.OpenCloseChip)

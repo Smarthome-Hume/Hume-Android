@@ -709,11 +709,21 @@ private fun EcoDialog(
                     .offset(y = (-60).dp),
             ) {
                 Column(Modifier.padding(M3ETokens.Dialog.Padding)) {
-                    MsIcon(
-                        Ms.bolt, null,
-                        tint = cs.secondary,
-                        modifier = Modifier.size(M3ETokens.Icon.Dialog),
-                    )
+                    // Chuan icon 02/01: disc 44 primaryContainer,
+                    // glyph 22 onPrimaryContainer.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(cs.primaryContainer),
+                    ) {
+                        MsIcon(
+                            Ms.bolt, null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     Spacer(Modifier.height(M3ETokens.Spacing.Lg))
                     Text(
                         "Bật tiết kiệm điện?",

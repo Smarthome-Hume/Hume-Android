@@ -127,13 +127,12 @@ fun BatteryCard(
                     .clip(CircleShape)
                     .background(cs.primaryContainer),
             ) {
+                // Chuan icon 02/01: disc 48 -> glyph rong = disc/2 = 24,
+                // cao 14 theo ti le than pin ngang (ngoai le glyph ngang).
                 HorizontalBatteryIcon(
                     soc = soc,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.size(
-                        width = M3ETokens.Icon.BatteryIconWidth,
-                        height = M3ETokens.Icon.BatteryIconHeight,
-                    ),
+                    modifier = Modifier.size(width = 24.dp, height = 14.dp),
                 )
             }
         }

@@ -46,7 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -454,7 +453,7 @@ fun DishwasherExpandedView(
                         Icon(
                             selectedProgram.icon, null,
                             tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.size(6.dp))
                     }
@@ -474,13 +473,12 @@ fun DishwasherExpandedView(
                     )
                 }
                 Spacer(Modifier.size(M3ETokens.Spacing.Sm))
-                // iOS RoomExpandedCards.swift:200 chevron
-                // .font(.system(size: 12)) — Android cu: 14dp.
+                // Chevron chrome tier 16 (chuan icon 02/01).
                 Icon(
                     LucideIcons.get("chevron-down"), null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(16.dp)
                         .graphicsLayer { rotationZ = chevronRot.value },
                 )
             }
@@ -506,7 +504,6 @@ fun DishwasherExpandedView(
                             // (2026-11-18) Khoi phuc: khe icon-nhan chuong trinh 2->4dp (iOS 4pt).
                             verticalArrangement = Arrangement.spacedBy(M3ETokens.RoomSheet.DishwasherProgramItemGap),
                             modifier = Modifier
-                                .alpha(if (known) 1f else 0.4f)
                                 .clickable {
                                     programOpen = false
                                     // Chi gui ma da biet; ma chua ro thi
@@ -519,19 +516,28 @@ fun DishwasherExpandedView(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    // (2026-11-18) Khoi phuc: vong tron chuong trinh 44->56dp, icon 20->26dp (iOS 56/26pt).
-                                    .size(M3ETokens.RoomSheet.DishwasherProgramCircle)
+                                    // Disc 48/glyph 24 (chuan 02/01; token
+                                    // DishwasherProgramCircle/Icon 56/26
+                                    // o core lech, parent sua core).
+                                    // Dang chon primaryContainer; biet ma
+                                    // chua chon primaryContainer alpha;
+                                    // chua biet ma Low — glyph khong alpha.
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isCurrent) cs.primaryContainer
-                                        else cs.surfaceContainerHigh,
+                                        when {
+                                            isCurrent -> cs.primaryContainer
+                                            known -> cs.primaryContainer
+                                                .copy(alpha = 0.45f)
+                                            else -> cs.surfaceContainerLow
+                                        },
                                     ),
                             ) {
                                 Icon(
                                     prog.icon, null,
-                                    tint = if (isCurrent) cs.onPrimaryContainer
+                                    tint = if (known) cs.onPrimaryContainer
                                     else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(M3ETokens.RoomSheet.DishwasherProgramIcon),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                             Text(
@@ -737,12 +743,12 @@ fun DishwasherExpandedView(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // (2026-11-18) Khoi phuc: nut nguon rua bat 44->56dp (iOS 56pt; icon 24 giu).
-                    .size(M3ETokens.RoomSheet.DishwasherPower)
+                    // Disc 48/glyph 24; tat Low lech the Highest.
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(
                         if (statusRaw != "Power_off") cs.primaryContainer
-                        else cs.surfaceContainerHigh,
+                        else cs.surfaceContainerLow,
                     )
                     .clickable { actions.onToggle(p.powerSwitch) },
             ) {
@@ -759,14 +765,13 @@ fun DishwasherExpandedView(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // (2026-11-18) Khoi phuc: nut Dung 44->60dp (iOS 60pt; icon 24 giu).
-                    .size(M3ETokens.RoomSheet.DishwasherStop)
+                    // Disc 48/glyph 24; khong chay Low, khong alpha.
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(
                         if (running) cs.errorContainer
-                        else cs.surfaceContainerHigh,
-                    )
-                    .alpha(if (running) 1f else 0.5f),
+                        else cs.surfaceContainerLow,
+                    ),
             ) {
                 Icon(
                     LucideIcons.get("square"), null,
@@ -854,18 +859,19 @@ private fun DishwasherSegmentFlow(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(M3ETokens.RoomSheet.DishwasherSegmentNode)
+                            // Disc 32/glyph 16; chua toi Low (02/01).
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(
                                 if (done) cs.primary
-                                else cs.surfaceContainerHigh,
+                                else cs.surfaceContainerLow,
                             ),
                     ) {
                         Icon(
                             icon, null,
                             tint = if (done) cs.onPrimary
                             else cs.onSurfaceVariant,
-                            modifier = Modifier.size(11.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                     Text(
@@ -894,10 +900,10 @@ private fun DishwasherMetaPill(icon: ImageVector, value: String) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .clip(CircleShape)
-            .background(cs.surfaceContainerHigh)
+            .background(cs.surfaceContainerLow)
             .padding(horizontal = M3ETokens.Spacing.Md, vertical = M3ETokens.RoomSheet.DishwasherMetaPillPaddingV),
     ) {
-        Icon(icon, null, tint = cs.primary, modifier = Modifier.size(12.dp))
+        Icon(icon, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
         Text(
             value,
             // (Viec 5) lineHeight tu nhien 17,1 thay vi M3 20sp (-2,9dp):
@@ -925,7 +931,6 @@ private fun RowScope.DishwasherBoostButton(
     val cs = MaterialTheme.colorScheme
     val state = states[entity]?.state ?: "unavailable"
     val isOn = state == "on"
-    val known = state == "on" || state == "off"
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -933,23 +938,28 @@ private fun RowScope.DishwasherBoostButton(
             // (2026-11-18) Giam 6dp: o tang cuong 76->70dp (vong trong 40dp/icon 18dp giu; ca 2 trang thai dong/mo deu -6dp).
             .height(M3ETokens.RoomSheet.DishwasherBoost)
             .clip(RoundedCornerShape(M3ETokens.Corner.Card))
-            .background(if (isOn) cs.primaryContainer else cs.surfaceContainerHigh)
-            .alpha(if (known) 1f else 0.5f)
+            // Tat/chua ro: Low; bat: primaryContainer. Khong alpha
+            // lam nhat glyph (chuan icon 02/01).
+            .background(if (isOn) cs.primaryContainer else cs.surfaceContainerLow)
             .clickable { onToggle(entity) },
     ) {
-        // Vong tron trang trong o nhu HTML.
+        // Disc trong 40/glyph 20: bat primary/onPrimary tren o
+        // primaryContainer; tat Highest/onSurfaceVariant tren o Low
+        // (lech bac ro ca sang/toi, khong disc trang cung).
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                // (2026-11-18) Khoi phuc: vong tron trong 32->40dp, icon 16->18dp (iOS 40/18pt).
-                .size(M3ETokens.RoomSheet.DishwasherBoostCircle)
+                .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.White),
+                .background(
+                    if (isOn) cs.primary
+                    else cs.surfaceContainerHighest,
+                ),
         ) {
             Icon(
                 icon, label,
-                tint = if (isOn) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.size(M3ETokens.RoomSheet.DishwasherBoostIcon),
+                tint = if (isOn) cs.onPrimary else cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -965,14 +975,23 @@ private fun DishwasherStepperButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            // (2026-11-18) Khoi phuc: nut stepper rua bat 44->56dp, icon 18->20dp (iOS 56/20pt).
-            .size(M3ETokens.RoomSheet.DishwasherStepper)
+            // Disc 48/glyph 24; enabled primaryContainer/
+            // onPrimaryContainer, disabled Low/onSurfaceVariant,
+            // khong alpha (chuan icon 02/01).
+            .size(48.dp)
             .clip(CircleShape)
-            .background(cs.surfaceContainerHigh)
-            .alpha(if (enabled) 1f else 0.4f)
+            .background(
+                if (enabled) cs.primaryContainer
+                else cs.surfaceContainerLow,
+            )
             .clickable(enabled = enabled) { onClick() },
     ) {
-        Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(M3ETokens.RoomSheet.DishwasherStepperIcon))
+        Icon(
+            icon, null,
+            tint = if (enabled) cs.onPrimaryContainer
+            else cs.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
@@ -1126,7 +1145,7 @@ fun LightExpandedView(
             Icon(
                 LucideIcons.get("sun"), null,
                 tint = cs.primary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.size(M3ETokens.Spacing.Md))
             // (2026-11-19, BOM 2026.11.01 / M3 1.5.0): Slider value-based
@@ -1269,7 +1288,7 @@ fun LightExpandedView(
                                 .clip(CircleShape)
                                 .background(
                                     if (selected) cs.primaryContainer
-                                    else cs.surfaceContainerHigh,
+                                    else cs.surfaceContainerLow,
                                 )
                                 .clickable {
                                     actions.onSetLightEffect(entityId, eff)

@@ -140,9 +140,8 @@ private fun BatteryControlsCard(
             HorizontalBatteryIcon(
                 soc = soc,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
-                // (ti le theo box icon 44->40dp).
-                modifier = Modifier.size(width = 26.dp, height = 15.dp),
+                // Glyph pin ngang trong disc 40: 24x14 (hinh ngang).
+                modifier = Modifier.size(width = 24.dp, height = 14.dp),
             )
         },
         title = if (isCharge) "Sạc pin" else "Xả pin",
@@ -628,7 +627,7 @@ private fun Expander(
                     .background(MaterialTheme.colorScheme.primaryContainer),
             ) {
                 Box(
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     icon()
@@ -664,20 +663,20 @@ private fun Expander(
             // truoc do tren box 36dp gan nhu tron (tron han la 18dp)
             // nen user nhin anh khong phan biet duoc voi tron; ha xuong
             // 8dp de nhin ro la vuong bo tron goc. Box 36dp,
-            // surfaceContainer, Chevron 26dp, animation xoay 180 do giu
+            // secondaryContainer, glyph 18dp, animation xoay 180 do giu
             // nguyen; ca 2 Expander Sac/Xa dung chung cho nay.
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(M3ETokens.Corner.Tiny))
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
             ) {
                 MsIcon(
                     M3EIcons.ChevronDown, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
-                        .size(M3ETokens.Icon.Chevron)
+                        .size(18.dp) // box 36 -> glyph 18
                         .graphicsLayer { rotationZ = chev.value },
                 )
             }

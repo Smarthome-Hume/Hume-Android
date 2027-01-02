@@ -236,7 +236,7 @@ private fun PackHeader(
                 .clip(RoundedCornerShape(M3ETokens.Corner.Small))
                 .background(cs.primaryContainer),
         ) {
-            MsIcon(M3EIcons.Battery, null, tint = cs.primary, modifier = Modifier.size(M3ETokens.Icon.PackHeader))
+            MsIcon(M3EIcons.Battery, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // box 44 -> glyph 22
         }
         Spacer(Modifier.width(M3ETokens.Spacing.Md))
         Text(
@@ -412,7 +412,7 @@ private fun ValueCellNum(
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MsIcon(icon, null, tint = cs.primary, modifier = Modifier.size(M3ETokens.Icon.ValueCell))
+            MsIcon(icon, null, tint = cs.primary, modifier = Modifier.size(16.dp))
             Text(
                 label,
                 style = MaterialTheme.typography.bodySmall.copy(
@@ -636,7 +636,7 @@ private fun ParamsCard(
                 if (err == 0) M3EIcons.Check else Ms.error,
                 null,
                 tint = if (err == 0) extra.success else cs.error,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 if (err == 0) "Không có lỗi" else "Mã lỗi $err",
@@ -674,18 +674,18 @@ private fun InnerCard(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(RoundedCornerShape(50))
                     .background(cs.primaryContainer),
             ) {
-                MsIcon(icon, null, tint = cs.primary, modifier = Modifier.size(M3ETokens.Icon.InnerCard))
+                MsIcon(icon, null, tint = cs.primary, modifier = Modifier.size(16.dp)) // disc 32 -> glyph 16
             }
             Text(
                 title,
                 // (18/11) Title the 17pt theo lenh user — nhu title the
                 // trong vong nay (headlineSmall 17sp/20.7sp); iOS dung
                 // M3EType.cardTitle cho title the con. Chieu cao hang
-                // title khong doi (o icon 30dp ap dao).
+                // title khong doi (o icon 32dp ap dao).
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontSize = M3ETokens.Text.CardTitle.fontSize,
                     lineHeight = M3ETokens.Text.CardTitle.lineHeight,

@@ -389,7 +389,8 @@ private fun SecPill(
             M3EIcons.Bedtime, cs.secondaryContainer,
             cs.onSecondaryContainer, "Ban đêm · giám sát")
         SecurityMode.Off -> Quad(
-            M3EIcons.Shield, cs.surfaceContainer,
+            // Disc tat Low lech ro khoi pill Highest (chuan 02/01).
+            M3EIcons.Shield, cs.surfaceContainerLow,
             cs.onSurfaceVariant, "Đã tắt")
     }
     val interaction = remember { MutableInteractionSource() }
@@ -472,7 +473,8 @@ private fun PillContent(
                 .clip(CircleShape)
                 .background(iconBackground),
         ) {
-            MsIcon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
+            // Disc 44 -> glyph 22 (chuan icon 02/01).
+            MsIcon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -616,8 +618,12 @@ private fun BulbPill(
         title = if (count > 0) "$count bóng" else "Không có",
         status = if (count > 0) "Đang sáng" else "Đèn tắt",
         icon = Ms.lightbulb,
-        iconBackground = cs.tertiaryContainer,
-        iconTint = cs.onTertiaryContainer,
+        // Den tat: disc Low/onSurfaceVariant, khong giu mau bat
+        // (chuan icon 02/01); pill nen Highest nen Low lech ro.
+        iconBackground = if (count > 0) cs.tertiaryContainer
+        else cs.surfaceContainerLow,
+        iconTint = if (count > 0) cs.onTertiaryContainer
+        else cs.onSurfaceVariant,
         modifier = cardModifier,
     )
 }

@@ -131,19 +131,30 @@ fun ChartDetailSheet(
                     ) {
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (type == ChartDetailType.Battery) {
-                                    HorizontalBatteryIcon(
-                                        soc = 100,
-                                        color = cs.primary,
-                                        modifier = Modifier.size(width = 34.dp, height = 20.dp),
-                                    )
-                                } else {
-                                    MsIcon(
-                                        M3EIcons.SolarPower,
-                                        null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(30.dp),
-                                    )
+                                // Chuan icon 02/01: icon header trong disc
+                                // tron 44 primaryContainer, glyph 22
+                                // onPrimaryContainer (pin ngang 22x13).
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.primaryContainer),
+                                ) {
+                                    if (type == ChartDetailType.Battery) {
+                                        HorizontalBatteryIcon(
+                                            soc = 100,
+                                            color = cs.onPrimaryContainer,
+                                            modifier = Modifier.size(width = 22.dp, height = 13.dp),
+                                        )
+                                    } else {
+                                        MsIcon(
+                                            M3EIcons.SolarPower,
+                                            null,
+                                            tint = cs.onPrimaryContainer,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Column {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -370,11 +371,21 @@ fun LightsSheet(
                                 .padding(top = 10.dp, start = 8.dp)
                                 .padding(horizontal = 20.dp),
                         ) {
-                            MsIcon(
-                                Ms.lightbulb, null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(28.dp),
-                            )
+                            // Chuan icon 02/01: disc 44 primaryContainer,
+                            // glyph 22 onPrimaryContainer.
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.primaryContainer),
+                            ) {
+                                MsIcon(
+                                    Ms.lightbulb, null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                             Spacer(Modifier.width(10.dp))
                             // Dot 2B: dem den title NumberFlow (iOS
                             // .numberFlow tren onDevices.count,

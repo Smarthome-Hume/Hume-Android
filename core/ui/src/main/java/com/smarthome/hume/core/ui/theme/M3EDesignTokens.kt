@@ -326,18 +326,18 @@ object M3ETokens {
         val Standard: Dp = 24.dp
 
         /** Icon PackHeader (box 44dp, bo 14dp). */
-        val PackHeader: Dp = 26.dp
+        val PackHeader: Dp = 22.dp // disc/box44 -> glyph22 (ti le 0.5, audit icon 02/01/2027)
 
         /** Icon InnerCard (box 30dp) / ValueCell (13dp). */
-        val InnerCard: Dp = 15.dp
-        val ValueCell: Dp = 13.dp
+        val InnerCard: Dp = 16.dp // tier nho chuan (audit icon 02/01/2027)
+        val ValueCell: Dp = 16.dp // tier nho chuan (audit icon 02/01/2027)
 
         /** Icon pin ngang 30x18dp (BatteryCard / FlowNode). */
         val BatteryIconWidth: Dp = 30.dp
         val BatteryIconHeight: Dp = 18.dp
 
         /** Chevron Expander (Android MsIcon 26dp; iOS box 40 + icon 24 — khac kieu). */
-        val Chevron: Dp = 26.dp
+        val Chevron: Dp = 24.dp // tier chuan (audit icon 02/01/2027)
 
         /** Icon banner / dialog. */
         val Banner: Dp = 20.dp

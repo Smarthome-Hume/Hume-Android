@@ -700,14 +700,14 @@ private fun DonutCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(M3ETokens.Icon.IconBoxDonut)
+                    .size(48.dp) // disc chuan 48 (token IconBoxDonut 52 le ti le)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.tertiaryContainer),
             ) {
                 MsIcon(
                     Ms.donut_large, null,
                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -1075,7 +1075,7 @@ private fun LowBatteryCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) 
                         soc = b.pct.roundToInt(),
                         color = if (b.pct <= 20) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(width = 28.dp, height = 17.dp),
+                        modifier = Modifier.size(width = 24.dp, height = 14.dp) // glyph pin ngang chuan 24x14,
                     )
                     Spacer(Modifier.width(M3ETokens.Spacing.Md))
                     Text(

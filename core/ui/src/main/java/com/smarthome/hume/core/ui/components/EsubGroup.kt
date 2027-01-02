@@ -200,7 +200,7 @@ fun EsubGroup(
                         MsIcon(
                             iconKey,
                             contentDescription = label,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp), // chuan chrome tran 20dp
                             tint = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -220,7 +221,7 @@ fun RoomMgmtHeader(
                 Ms.arrow_back,
                 contentDescription = "Quay lại",
                 modifier = Modifier.size(20.dp),
-                tint = cs.onSurface,
+                tint = cs.onSurfaceVariant,
             )
         }
         Box(
@@ -258,7 +259,7 @@ fun RoomMgmtHeader(
                 MsIcon(
                     Ms.add,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = cs.onPrimaryContainer,
                 )
                 Spacer(Modifier.width(6.dp))
@@ -433,7 +434,7 @@ private fun EditButton(onClick: () -> Unit) {
     }
 }
 
-/** Cum nut len/xuong gon trong the: icon 18dp trong container nho 28dp. */
+/** Cum nut len/xuong gon trong the: disc 32/glyph 16. */
 @Composable
 private fun ReorderButtons(
     canMoveUp: Boolean,
@@ -443,36 +444,44 @@ private fun ReorderButtons(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Disc 32/glyph 16; disabled = Low/onSurfaceVariant, khong
+        // alpha lam nhat glyph (chuan icon 02/01).
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
-                .background(cs.primaryContainer)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(
+                    if (canMoveUp) cs.primaryContainer
+                    else cs.surfaceContainerLow,
+                )
                 .pressMorph(pressedScale = 0.88f) { if (canMoveUp) onMoveUp() },
             contentAlignment = Alignment.Center,
         ) {
             MsIcon(
                 Ms.keyboard_arrow_up,
                 contentDescription = "Lên",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = if (canMoveUp) cs.onPrimaryContainer
-                else cs.onPrimaryContainer.copy(alpha = 0.3f),
+                else cs.onSurfaceVariant,
             )
         }
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
-                .background(cs.primaryContainer)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(
+                    if (canMoveDown) cs.primaryContainer
+                    else cs.surfaceContainerLow,
+                )
                 .pressMorph(pressedScale = 0.88f) { if (canMoveDown) onMoveDown() },
             contentAlignment = Alignment.Center,
         ) {
             MsIcon(
                 Ms.keyboard_arrow_down,
                 contentDescription = "Xuống",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = if (canMoveDown) cs.onPrimaryContainer
-                else cs.onPrimaryContainer.copy(alpha = 0.3f),
+                else cs.onSurfaceVariant,
             )
         }
     }
@@ -494,7 +503,7 @@ private fun SwipeDeleteBackground() {
             Ms.delete,
             contentDescription = "Xoá",
             modifier = Modifier.size(24.dp),
-            tint = cs.error,
+            tint = cs.onErrorContainer,
         )
     }
 }
@@ -655,7 +664,7 @@ private fun roomSensorCountText(room: DynRoom): String {
 /**
  * RoomRow theo nguyen tac M3E Hume:
  * - The 28dp surfaceContainerHighest, padding 16x14dp, khong shadow
- * - Icon 48dp bo 16dp primaryContainer, nam giua icon-background
+ * - Disc tron 48/glyph 24 primaryContainer (chuan icon 02/01)
  * - Reorder gom trong the, nut Sua dang Box 40dp
  * - Entrance animation staggered (riseIn)
  */
@@ -685,13 +694,13 @@ private fun RoomRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                .clip(CircleShape)
                 .background(cs.primaryContainer),
         ) {
             MsIcon(
                 M3EIcons.room(room.icon),
                 null,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
                 tint = cs.onPrimaryContainer,
             )
         }
@@ -943,18 +952,25 @@ private fun RoomSensorRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Disc 48/24: da chon sensor = primaryContainer/
+            // onPrimaryContainer, chua chon = Low/onSurfaceVariant
+            // (lech ro khoi the Highest, chuan icon 02/01).
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                    .background(cs.surfaceContainer),
+                    .clip(CircleShape)
+                    .background(
+                        if (entity.isNotBlank()) cs.primaryContainer
+                        else cs.surfaceContainerLow,
+                    ),
             ) {
                 MsIcon(
                     icon,
                     null,
                     modifier = Modifier.size(24.dp),
-                    tint = cs.onSurfaceVariant,
+                    tint = if (entity.isNotBlank()) cs.onPrimaryContainer
+                    else cs.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(14.dp))
@@ -986,8 +1002,8 @@ private fun RoomSensorRow(
 }
 
 /**
- * DeviceRow theo M3E: the 28dp surfaceContainerHighest, icon 48dp bo 16dp
- * surfaceContainer/onSurfaceVariant, reorder gom trong the, nut Sua Box 40dp.
+ * DeviceRow theo M3E: the 28dp surfaceContainerHighest, disc tron
+ * 48/glyph 24 Low/onSurfaceVariant, reorder gom trong the, nut Sua 40dp.
  */
 @Composable
 private fun DeviceRow(
@@ -1014,8 +1030,8 @@ private fun DeviceRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
-                .background(cs.surfaceContainer),
+                .clip(CircleShape)
+                .background(cs.surfaceContainerLow),
         ) {
             MsIcon(
                 deviceGlyph(device),

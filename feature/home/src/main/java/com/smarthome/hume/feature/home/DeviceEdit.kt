@@ -124,7 +124,7 @@ private val DEVICE_PICKER_DOMAINS: List<String> = listOf(
 // PickerField — o chon entity/sensor chuan M3E (gop SensorPickerField +
 // EntityField cu): nhan Bold bodySmall ngoai-tren nhu M3ETextField, hop
 // bo 20dp surfaceContainer vien outlineVariant 1dp, value bodyMedium,
-// cuoi co Box 28dp bo 10dp + chevron_right 18dp.
+// cuoi co disc 32dp + chevron_right 16dp (chuan icon 02/01).
 // ---------------------------------------------------------------------------
 
 /**
@@ -172,17 +172,19 @@ fun PickerField(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            // Disc 32/glyph 16; nen Highest lech ro khoi o
+            // surfaceContainer ca sang/toi (chuan icon 02/01).
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
-                    .background(cs.surfaceContainerHigh),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(cs.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 MsIcon(
                     Ms.chevron_right,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = cs.onSurfaceVariant,
                 )
             }
@@ -486,7 +488,7 @@ fun EntityPickerScreen(
                         MsIcon(
                             Ms.close,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = cs.onErrorContainer,
                         )
                         Spacer(Modifier.width(8.dp))
@@ -557,9 +559,10 @@ fun EntityPickerScreen(
                             )
                         }
                         if (selected) {
+                            // Disc check 32/glyph 16 (chuan icon 02/01).
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
                                     .background(cs.primary),
                                 contentAlignment = Alignment.Center,

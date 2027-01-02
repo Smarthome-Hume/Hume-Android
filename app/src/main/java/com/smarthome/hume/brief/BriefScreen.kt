@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -455,7 +456,7 @@ private fun AiPill() {
             .background(cs.primaryContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        MsIcon(Ms.auto_awesome, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(14.dp))
+        MsIcon(Ms.auto_awesome, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Text("AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
     }
@@ -555,7 +556,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val (icon, tint) = when (d.weather.kind) {
-                            "sunny" -> Ms.wb_sunny to M3ETokens.StatusColors.Weather.Sunny
+                            "sunny" -> Ms.wb_sunny to M3ETokens.StatusColors.Weather.Rank0 // Sunny F9A825 qua nhat tren the sang
                             "rain" -> Ms.water_drop to M3ETokens.StatusColors.Weather.Rain
                             else -> Ms.wb_sunny to cs.onSurfaceVariant
                         }
@@ -702,7 +703,7 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
                             .background(cs.surfaceContainer)
                             .padding(20.dp), // iOS cardPadding 20
                     ) {
-                        MsIcon(Ms.lightbulb, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                        MsIcon(Ms.lightbulb, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(
                             d.aiTip, style = MaterialTheme.typography.bodySmall, lineHeight = M3ETokens.Text.BodySmall.lineHeight,
@@ -1018,10 +1019,10 @@ private fun DeviceRow(dev: BriefDeviceStat, max: Double, index: Int, tabKey: Any
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Small))
-                .background(cs.surfaceContainer),
+                .clip(CircleShape)
+                .background(cs.secondaryContainer),
         ) {
-            MsIcon(briefIcon(dev.iconKey), contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            MsIcon(briefIcon(dev.iconKey), contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -1056,21 +1057,21 @@ private fun UnmeasuredRow(kwh: Double, max: Double, tabKey: Any) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
-                .background(cs.surfaceContainerHigh),
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(cs.secondaryContainer),
         ) {
-            MsIcon(Ms.info, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(14.dp))
+            MsIcon(Ms.info, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(16.dp))
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(0.dp)) // 32+0+40 = 22+10+40, cot chu khong dich
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Small))
-                .background(cs.surfaceContainer),
+                .clip(CircleShape)
+                .background(cs.secondaryContainer),
         ) {
-            MsIcon(Ms.power, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            MsIcon(Ms.power, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

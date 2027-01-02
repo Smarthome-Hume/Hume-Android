@@ -126,7 +126,9 @@ fun HomeFabMenu(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(M3ETokens.Height.Fab)
+                // Chuan icon 02/01: trigger disc 48/glyph 24 (token
+                // Height.Fab 56 o core lech ti le, parent sua core).
+                .size(48.dp)
                 .graphicsLayer {
                     shape = RoundedCornerShape(radius.value)
                     clip = true
@@ -147,7 +149,7 @@ fun HomeFabMenu(
                 if (open) M3EIcons.Close else M3EIcons.Add,
                 contentDescription = null,
                 tint = if (open) cs.onPrimary else cs.onPrimaryContainer,
-                modifier = Modifier.size(if (open) M3ETokens.Icon.Small else M3ETokens.Icon.Standard),
+                modifier = Modifier.size(M3ETokens.Icon.Standard),
             )
         }
     }

@@ -168,7 +168,7 @@ private fun SettingsHeader(
             // iOS dung SF Symbol "slider.horizontal.3"; font Material
             // Symbols subset da pin khong co glyph tune — dung bolt (da
             // co trong subset, cung nhom nang luong) thay the.
-            MsIcon(Ms.bolt, null, tint = cs.primary, modifier = Modifier.size(26.dp))
+            MsIcon(Ms.bolt, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // box 44 -> glyph 22
         }
         Spacer(Modifier.width(12.dp))
         Text(

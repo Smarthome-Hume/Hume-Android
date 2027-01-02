@@ -8,10 +8,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * Icon Lucide stroke 1.75 (net manh mem, dau tron) — thay toan bo
- * Material Symbols font + Font Awesome + material-icons-extended
- * (user chot 02/01/2027). [filled] = stroke 2.25 cho trang thai chon.
- * Kich thuoc theo modifier (thuong Modifier.size), mac dinh 24dp.
+ * Icon Lucide stroke 1.75 dong nhat (net manh mem, dau tron) — thay
+ * toan bo Material Symbols font + Font Awesome + material-icons-
+ * extended (user chot 02/01/2027). [filled] khong con doi stroke:
+ * chon phan biet bang mau/pill (user phan dam/nhat 02/01/2027).
+ * CHUAN CO (audit 02/01/2027): glyph/disc = 0.5 (disc48->24, 44->22,
+ * 40->20, 36->18, 32->16); icon tran tier 16/20/24dp; disc tron nen
+ * tonal lech bac ro voi nen the sang/toi, bat/tat. Kich thuoc theo
+ * modifier (thuong Modifier.size), mac dinh 24dp.
  */
 @Composable
 fun MsIcon(

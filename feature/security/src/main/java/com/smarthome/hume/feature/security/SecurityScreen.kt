@@ -626,13 +626,13 @@ private fun RecCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                // iOS: play_circle 34 trang 0,75 LUON hien ke ca co
+                // play_circle 34 (hero overlay) trang dac LUON hien ke ca co
                 // thumb (tru dang tai thi spinner thay cho).
                 if (!downloading) {
                     MsIcon(
                         M3EIcons.PlayCircle,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.75f),
+                        tint = Color.White,
                         modifier = Modifier.size(34.dp),
                     )
                 }
@@ -640,7 +640,7 @@ private fun RecCard(
                 MsIcon(
                     M3EIcons.PlayCircle,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = M3ETokens.Alpha.SecondaryText),
+                    tint = Color.White,
                     modifier = Modifier.size(34.dp),
                 )
             }
@@ -660,7 +660,7 @@ private fun RecCard(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .size(28.dp)
+                        .size(32.dp) // disc 32 -> glyph 16
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f))
                         .clickable(onClick = onShare),
@@ -678,7 +678,7 @@ private fun RecCard(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .size(28.dp)
+                        .size(32.dp) // disc 32 -> glyph 16
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f)),
                     contentAlignment = Alignment.Center,
@@ -686,7 +686,7 @@ private fun RecCard(
                     MsIcon(
                         M3EIcons.Download,
                         contentDescription = "Bấm để tải",
-                        tint = Color.White.copy(alpha = 0.6f),
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -1171,13 +1171,13 @@ private fun SensorCard(
         colorSpec, label = "sensorCardBg",
     )
     val iconBg by animateColorAsState(
-        if (on) Color.White.copy(alpha = 0.55f) else cs.surfaceContainer,
+        when { on && s.warn -> cs.tertiary; on -> cs.primary; else -> cs.secondaryContainer }, // disc tonal tuong phan ro bat/tat
         colorSpec, label = "sensorIconBg",
     )
     val iconTint = when {
-        on && s.warn -> cs.onTertiaryContainer
-        on -> cs.onPrimaryContainer
-        else -> cs.onSurfaceVariant
+        on && s.warn -> cs.onTertiary
+        on -> cs.onPrimary
+        else -> cs.onSecondaryContainer
     }
     val nameColor = when {
         on && s.warn -> cs.onTertiaryContainer
@@ -1233,7 +1233,7 @@ private fun SensorCard(
         }
         val narrow = templateMinimal || cardWidth < 110.dp
         val disc = (44f * sc).coerceAtLeast(32f).dp
-        val glyph = (24f * sc).coerceAtLeast(18f).dp
+        val glyph = disc / 2 // glyph/disc = 0,5 moi tier (44/22 -> 32/16)
         val pad = (14f * sc).coerceAtLeast(10f).dp
         val corner = (28f * sc).coerceAtLeast(18f).dp
         val rowGap = (10f * sc).coerceAtLeast(6f).dp
@@ -1851,15 +1851,15 @@ private fun LivePlayerOverlay(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(Color.Black.copy(alpha = 0.45f))
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     MsIcon(
                         M3EIcons.Close,
                         contentDescription = "Đóng",
-                        tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.size(22.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp), // disc 40 -> glyph 20
                     )
                 }
             }

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +56,8 @@ fun IconPicker(
     val previewVector = vectorByName[trimmed]
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
-        // Mode 1: o go ten (M3ETextField) + preview 48dp bo 16dp primaryContainer
+        // Mode 1: o go ten (M3ETextField) + preview disc tron 48
+        // primaryContainer/glyph 24 (chuan icon 02/01)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -79,7 +80,7 @@ fun IconPicker(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                        .clip(CircleShape)
                         .background(cs.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -102,14 +103,14 @@ fun IconPicker(
                             text = "?",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = cs.onSurfaceVariant,
+                            color = cs.onPrimaryContainer,
                         )
                     }
                 }
             }
         }
 
-        // Mode 2: luoi phan nhom — o 52dp bo 16dp, gap 12dp;
+        // Mode 2: luoi phan nhom — disc tron 48/glyph 24, gap 12dp;
         // dang chon = primaryContainer, chua chon = surfaceContainerHighest.
         iconSections.forEach { (title, names) ->
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -137,8 +138,8 @@ fun IconPicker(
                         val isSelected = trimmed == name
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(M3ETokens.Corner.Cell))
+                                .size(48.dp)
+                                .clip(CircleShape)
                                 .background(
                                     if (isSelected) cs.primaryContainer
                                     else cs.surfaceContainerHighest,
@@ -150,7 +151,7 @@ fun IconPicker(
                                 MsIcon(
                                     glyph = glyph,
                                     contentDescription = name,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(24.dp),
                                     tint = if (isSelected) cs.onPrimaryContainer
                                     else cs.onSurfaceVariant,
                                 )
@@ -158,7 +159,7 @@ fun IconPicker(
                                 Icon(
                                     imageVector = vector!!,
                                     contentDescription = name,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(24.dp),
                                     tint = if (isSelected) cs.onPrimaryContainer
                                     else cs.onSurfaceVariant,
                                 )

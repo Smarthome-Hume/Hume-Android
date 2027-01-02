@@ -89,7 +89,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsIcon(Ms.videocam, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // iOS icon header 22
+            MsIcon(Ms.videocam, null, tint = cs.primary, modifier = Modifier.size(20.dp)) // chuan chrome tran 20dp
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -127,7 +127,7 @@ fun FrigateRemoteCard(vm: MeViewModel) {
                     Ms.expand_more, null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(20.dp)
                         .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
                 )
             }

@@ -102,7 +102,7 @@ fun ProfileAvatar(
         if (edit != null) {
             Box(
                 Modifier
-                    .size(22.dp)
+                    .size(24.dp) // disc 24 / glyph 12 = 0.5
                     .offset(x = 2.dp, y = 2.dp)
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)

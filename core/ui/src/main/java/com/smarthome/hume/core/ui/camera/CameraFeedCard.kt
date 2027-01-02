@@ -178,12 +178,14 @@ fun CameraFeedCard(
                 ),
         ) {
             val url = snapshotUrl
-            // demo .scview .ms: placeholder videocam 64px trang 35%, luon render duoi anh
+            // Placeholder videocam hero 64dp (empty-state, ngoai tier
+            // chrome), tint trang dac dong nhat icon overlay, luon render
+            // duoi anh.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 MsIcon(
                     M3EIcons.Videocam,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.35f),
+                    tint = Color.White,
                     modifier = Modifier.size(64.dp),
                 )
             }
@@ -297,9 +299,8 @@ fun CameraFeedCard(
                             M3EIcons.Fullscreen,
                             contentDescription = "Xem toàn màn hình",
                             tint = Color.White,
-                            // B-20: icon fullscreen 18dp -> Icon.XSmall 16dp
-                            // (icon nho trong nut tron 36dp; DOI GIA TRI 18 -> 16dp).
-                            modifier = Modifier.size(M3ETokens.Icon.XSmall),
+                            // glyph/disc = 18/36 = 0.5.
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -319,6 +320,7 @@ fun CameraFeedCard(
                         M3EIcons.Lock,
                         contentDescription = null,
                         tint = Color.White,
+                        // Hero trang thai khoa tren overlay, ngoai tier chrome.
                         modifier = Modifier.size(34.dp),
                     )
                     Spacer(Modifier.height(8.dp))

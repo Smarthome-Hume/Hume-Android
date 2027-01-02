@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,7 +104,7 @@ fun AiSettingsCard(vm: MeViewModel) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MsIcon(Ms.auto_awesome, null, tint = cs.primary, modifier = Modifier.size(22.dp)) // iOS icon header 22
+            MsIcon(Ms.auto_awesome, null, tint = cs.primary, modifier = Modifier.size(20.dp)) // chuan chrome tran 20dp
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -151,7 +150,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                     Ms.expand_more, null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(20.dp)
                         .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
                 )
             }
@@ -204,7 +203,7 @@ fun AiSettingsCard(vm: MeViewModel) {
                     onValueChange = { baseUrl = it; dirty = true },
                     label = "Base URL (OpenAI-compatible)",
                     placeholder = "https://example.com/v1",
-                    leadingIcon = { MsIcon(Ms.link, null) },
+                    leadingIcon = { MsIcon(Ms.link, null, modifier = Modifier.size(20.dp)) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Next,
@@ -348,7 +347,17 @@ private fun RowScope.AiDropdown(
             onValueChange = {},
             readOnly = true,
             label = label,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            trailingIcon = {
+                // Chevron Lucide 20dp dong tier form (thay TrailingIcon
+                // Material mac dinh 24dp khong phai Lucide).
+                MsIcon(
+                    Ms.expand_more, null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            },
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),

@@ -279,7 +279,7 @@ fun QrScanHint(modifier: Modifier = Modifier) {
 
 /**
  * Nut "Chon anh ma QR tu thu vien" (GAP-43, port iOS M3ELoginView:410-423):
- * icon Ms.photo_library 22 + labelLarge, full width, padding doc 14,
+ * icon Ms.photo_library 20 + labelLarge, full width, padding doc 14,
  * nen primaryContainer, bo 20 — giong nut "Mo camera quet ma QR" tren iOS.
  * [error] hien khi anh da chon khong co ma QR (iOS: error = "Không tìm
  * thấy mã QR trong ảnh đã chọn.").
@@ -311,7 +311,7 @@ private fun QrLibraryPickButton(
                 MsIcon(
                     glyph = Ms.photo_library,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp), // chuan chrome tran 20dp
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Text(

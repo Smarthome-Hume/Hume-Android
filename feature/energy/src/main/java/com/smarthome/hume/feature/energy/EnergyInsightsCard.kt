@@ -161,12 +161,12 @@ private fun InsightRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(M3ETokens.Corner.XSmall))
-                .background(sevColor.copy(alpha = M3ETokens.Alpha.SeverityBg)),
+                .background(sevColor.copy(alpha = 0.22f)), // disc tonal ro tren the tertiaryContainer
         ) {
             MsIcon(
                 insight.glyph.ifBlank { Ms.auto_awesome }, null,
                 tint = sevColor,
-                modifier = Modifier.size(M3ETokens.Icon.Standard),
+                modifier = Modifier.size(20.dp), // disc 40 -> glyph 20
             )
         }
         Column(
@@ -298,7 +298,7 @@ private fun InsightSecondaryChip(
             MsIcon(
                 act.glyph, null,
                 tint = cs.onTertiaryContainer,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
         }

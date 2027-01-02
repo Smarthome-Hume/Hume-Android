@@ -11,8 +11,10 @@ import androidx.compose.ui.unit.dp
 /**
  * Icon Lucide (https://lucide.dev) — ISC License, Copyright (c) 2026
  * Lucide Icons and Contributors. Ban day du license o cuoi file.
- * Net manh mem: stroke 1.75, dau/noi tron; trang thai chon (filled)
- * dung stroke 2.25 de phan biet ma khong doi bo icon.
+ * Net manh mem: stroke 1.75 DONG NHAT moi trang thai (user phan
+ * 02/01/2027: cho dam cho nhat). Trang thai chon phan biet bang
+ * mau/pill, KHONG doi stroke. [filled] giu de tuong thich call site
+ * cu nhung khong con tac dung.
  * Icon "custom-*" ve bo sung cung phong cach cho thiet bi Lucide thieu
  * (may rua bat, rem, lo nuong, cau thang, pin theo muc, remote, nhac,
  * phun nuoc, may bom).
@@ -20,10 +22,8 @@ import androidx.compose.ui.unit.dp
 object LucideIcons {
     private val cache = HashMap<String, ImageVector>()
 
-    fun get(name: String, filled: Boolean = false): ImageVector {
-        val key = if (filled) "$name#filled" else name
-        return cache.getOrPut(key) { build(name, if (filled) 2.25f else 1.75f) }
-    }
+    fun get(name: String, filled: Boolean = false): ImageVector =
+        cache.getOrPut(name) { build(name, 1.75f) }
 
     private fun build(name: String, sw: Float): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
