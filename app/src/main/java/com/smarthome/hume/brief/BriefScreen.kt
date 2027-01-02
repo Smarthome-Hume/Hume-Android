@@ -1127,6 +1127,7 @@ private fun AnimBar(fraction: Float, tabKey: Any, color: Color, modifier: Modifi
 @Composable
 private fun StaggerCard(index: Int, tabKey: Any, content: @Composable () -> Unit) {
     var visible by remember(tabKey) { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     LaunchedEffect(tabKey) { visible = true }
     AnimatedVisibility(
         visible = visible,
@@ -1135,7 +1136,7 @@ private fun StaggerCard(index: Int, tabKey: Any, content: @Composable () -> Unit
         ) +
             slideInVertically(
                 tween(450, delayMillis = index * 70, easing = M3EMotion.emphasized),
-            ) { with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() } },
+            ) { with(density) { 10.dp.roundToPx() } },
     ) {
         Column {
             content()
