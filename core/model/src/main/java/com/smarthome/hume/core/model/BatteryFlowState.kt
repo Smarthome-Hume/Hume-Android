@@ -76,7 +76,7 @@ enum class BatteryFlowState {
 
 /**
  * Entity nguon ESP + hang so chung cua nguyen tac pin v122.
- * Nam o core:model de moi module (feature/* khong import duoc app)
+ * Nam o core:model de moi module (feature modules khong import duoc app)
  * doc cung mot danh sach; BatteryStateStore (app/data) re-export
  * qua companion cua no.
  */
