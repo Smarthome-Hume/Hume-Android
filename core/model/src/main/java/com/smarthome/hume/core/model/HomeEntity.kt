@@ -1,5 +1,7 @@
 package com.smarthome.hume.core.model
 
+import androidx.compose.runtime.Immutable
+
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.JsonElement
  * hanh vi. `HAEntity` + `toHomeEntity()` van o Models.kt cua :app vi chi
  * :app dung (HomeAssistantRepository).
  */
+@Immutable
 data class HomeEntity(
     val id: String,
     val state: String,

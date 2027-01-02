@@ -59,8 +59,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -80,35 +85,342 @@ import com.smarthome.hume.core.ui.theme.M3ETokens
 private fun briefNum(v: Double, decimals: Int): String =
     String.format(Locale("vi"), "%.${decimals}f", v)
 
-/** Trang Brief sang: mo bang vuot phai tren navbar, dong bang vuot phai->trai / nut back he thong. */
+// List/lambda co dinh cho DragCardGrid: tao moi moi recompose (listOf +
+// { it } + { "section" }) lam tham so luoi khong bao gio bang nhau ->
+// luoi khong skip duoc khi muc cha recompose.
+private val briefDailyCards = listOf("insight", "weather", "energy", "topDevices")
+private val briefMonthlyCards = listOf("summary", "overview", "floors", "topDevices")
+private val briefKeyOf: (String) -> String = { it }
+private val briefSectionKind: (String) -> String? = { "section" }
+
+/** Trang Brief sang: mo bang vuot phai tren navbar, dong bang vuot phai->trai / nut back he thong.
+ *
+ * Nhan StateFlow thay vi gia tri: collect o DINH (host/man hinh) lam moi
+ * lan refreshing lat hoac cache thay recompose ca trang ke ca the khong
+ * lien quan. O day moi muc tu slice phan no can (map + distinctUntilChanged)
+ * va collect o la cua minh:
+ * - header: nhan ngay/thang + spinner refreshing;
+ * - than: chi co loading khi refreshing && chua co daily (Boolean slice);
+ * - tab ngay: chi daily; tab thang: chi cap monthly/monthlyLive;
+ * - segment: chi thang cua monthly; snackbar: tu collect refreshing.
+ * Cache chi doi khi refresh xong (khong tick dinh ky) nhung refreshing lat
+ * 2 lan moi refresh — truoc day 2 lan do recompose toan bo the. */
 @Composable
 fun BriefScreen(
-    cache: BriefCache?,
-    refreshing: Boolean,
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
+    onRequestLocation: () -> Unit,
+    onRefresh: (forceMonthly: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var tab by remember { mutableStateOf(0) }
+
+    Box(modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(LocalHumeExtraColors.current.pageBackground),
+    ) {
+        BriefHeader(tab = tab, cacheFlow = cacheFlow, refreshingFlow = refreshingFlow)
+        BriefBody(
+            tab = tab,
+            onSelectTab = { tab = it },
+            cacheFlow = cacheFlow,
+            refreshingFlow = refreshingFlow,
+            onRequestLocation = onRequestLocation,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    BriefSnack(
+        cacheFlow = cacheFlow,
+        refreshingFlow = refreshingFlow,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+    )
+    }
+}
+
+/** Nhan phu header theo tab: (ngay, thang) — slice nho de header khong
+ * recompose khi phan con lai cua cache doi. */
+private fun briefHeaderLabels(cache: BriefCache?): Pair<String?, String?> =
+    (cache?.daily?.let { "${it.weekdayVi} · ${it.dateLabel}" }) to
+        (cache?.monthly?.let { "Tháng ${it.monthLabel}" }
+            ?: cache?.monthlyLive?.let { "Tháng ${it.monthLabel}" })
+
+@Composable
+private fun BriefHeader(
+    tab: Int,
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
+) {
+    val cs = MaterialTheme.colorScheme
+    val labels by remember(cacheFlow) {
+        cacheFlow.map { briefHeaderLabels(it) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = briefHeaderLabels(cacheFlow.value))
+    val refreshing by refreshingFlow.collectAsStateWithLifecycle()
+    // ---- header ----
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                start = 16.dp, end = 16.dp, bottom = 4.dp,
+            ),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.smarthome.hume.core.ui.components.PageTitleOptions(
+                    target = com.smarthome.hume.core.ui.components
+                        .PageEditTarget.brief,
+                ) { pageTitle ->
+                Text(
+                    pageTitle,
+                    // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
+                    // (24 -> 20sp).
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = M3ETokens.Text.PageTitle.fontSize,
+                        lineHeight = M3ETokens.Text.PageTitle.lineHeight,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                }
+                Spacer(Modifier.width(8.dp))
+                AiPill()
+                // Spinner khi dang refresh (iOS header ProgressView small).
+                if (refreshing) {
+                    Spacer(Modifier.weight(1f))
+                    CircularProgressIndicator(
+                        color = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+            Text(
+                when (tab) {
+                    0 -> labels.first ?: "Chưa có dữ liệu"
+                    else -> labels.second ?: "Chưa có dữ liệu"
+                },
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Than trang: segment co dinh + fade + noi dung tab. Chi collect Boolean
+ * loading (refreshing && chua co daily) — cache doi ma Boolean khong lat
+ * thi than khong recompose, chi la cua tab dang mo nhan slice moi. */
+@Composable
+private fun BriefBody(
+    tab: Int,
+    onSelectTab: (Int) -> Unit,
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
     onRequestLocation: () -> Unit,
     onRefresh: (forceMonthly: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val daily = cache?.daily
-    val monthly = cache?.monthly
-    val monthlyLive = cache?.monthlyLive
-    var tab by remember { mutableStateOf(0) }
-    // Snackbar loi refresh (iOS M3EBriefView doRefresh/showSnack:
-    // "Khong lay duoc du lieu..." hien 2s). Android refresh() khong
-    // tra ket qua; suy tu cache: refresh thanh cong luon luu cache
-    // moi voi generatedAtMs = now (BriefRepository.refreshAll),
-    // that bai (daily null / exception) thi generatedAtMs giu nguyen.
+    // ---- tabs + content ----
+    // Box chung: tab co dinh ve SAU (tren) lop fade — fade chui xuong
+    // duoi tab, khong che tab; noi dung scroll mo dan khi chui xuong
+    // duoi. Giong scrim vung header trang Nha.
+    val density = LocalDensity.current
+    // Uoc luong chieu cao tab (64dp = segment 48 + padding doc 8x2) de frame dau khong nhay hinh;
+    // onSizeChanged se hieu chinh ve gia tri thuc.
+    var tabBarH by remember { mutableStateOf(64.dp) }
+    // Fade cao hon tab 14dp = dung khoang cach chuan giua cac the:
+    // the dau cach tab 14dp, nam ngay mep trong suot cua fade.
+    // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
+    val fadeH = tabBarH + 14.dp
+    val pageBg = LocalHumeExtraColors.current.pageBackground
+    val fadeStops = remember(pageBg) {
+        List(10) { i ->
+            val t = i / 9f
+            t to pageBg.copy(alpha = cos(t * PI / 2).toFloat())
+        }
+    }
+    val showLoading by remember(cacheFlow, refreshingFlow) {
+        combine(cacheFlow, refreshingFlow) { cache, refreshing ->
+            refreshing && cache?.daily == null
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = refreshingFlow.value && cacheFlow.value?.daily == null,
+    )
+    Box(
+        modifier.fillMaxWidth(),
+    ) {
+        if (showLoading) {
+            Box(Modifier.fillMaxSize().padding(top = tabBarH), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = cs.primary)
+            }
+        } else {
+            // Chuyen tab: fade + truot ngang nhe theo chieu tab (M3E emphasized).
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(tween(300, easing = M3EMotion.emphasized)) +
+                        slideInHorizontally(tween(300, easing = M3EMotion.emphasized)) { dir * it / 6 }) togetherWith
+                        (fadeOut(tween(220, easing = M3EMotion.emphasizedAcc)) +
+                            slideOutHorizontally(tween(220, easing = M3EMotion.emphasizedAcc)) { -dir * it / 6 })
+                },
+                label = "briefTabContent",
+            ) { t ->
+                // topPad = chieu cao tab + 14dp = khoang cach chuan giua
+                // cac the: tab -> the dau bang the -> the.
+                val topPad = tabBarH + 14.dp
+                if (t == 0) {
+                    BriefDailyTab(
+                        cacheFlow = cacheFlow,
+                        refreshingFlow = refreshingFlow,
+                        onRequestLocation = onRequestLocation,
+                        onRefresh = onRefresh,
+                        tabBarH = tabBarH,
+                        topPad = topPad,
+                    )
+                } else {
+                    BriefMonthlyTab(
+                        cacheFlow = cacheFlow,
+                        refreshingFlow = refreshingFlow,
+                        onRefresh = onRefresh,
+                        tabBarH = tabBarH,
+                        topPad = topPad,
+                    )
+                }
+            }
+        }
+        // Lop fade: 1 lop gradient duy nhat theo duong cong cosine —
+        // dinh dac nam SAU tab (bi tab che), mo dan xuong duoi.
+        // Tu trong suot -> mo o top lien mach nhu 1 lop.
+        // Khong chan touch (khong clickable).
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(fadeH)
+                .background(Brush.verticalGradient(*fadeStops.toTypedArray())),
+        )
+        // Tab segment ve SAU lop fade: fade nam duoi tab, khong che
+        // tab. Segment duy nhat EsubGroup (iOS M3EBriefView dung
+        // EsubGroup native 48pt, padding ngang 16 / doc 8) — bo
+        // BriefTab tu dung rieng.
+        BriefTabSegment(
+            tab = tab,
+            onSelectTab = onSelectTab,
+            cacheFlow = cacheFlow,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { tabBarH = with(density) { it.height.toDp() } }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** Segment tab: chi can thang cua monthly cho nhan tab 2 — slice rieng de
+ * cache doi phan khac khong recompose segment. */
+@Composable
+private fun BriefTabSegment(
+    tab: Int,
+    onSelectTab: (Int) -> Unit,
+    cacheFlow: StateFlow<BriefCache?>,
+    modifier: Modifier = Modifier,
+) {
+    val monthLabel by remember(cacheFlow) {
+        cacheFlow.map { it?.monthly?.monthLabel?.substringBefore('/') }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = cacheFlow.value?.monthly?.monthLabel?.substringBefore('/'),
+    )
+    val items = remember(monthLabel) {
+        listOf("Hôm qua", "Tháng ${monthLabel ?: ""}".trim())
+    }
+    EsubGroup(
+        items = items,
+        selectedIndex = tab,
+        onSelect = onSelectTab,
+        modifier = modifier,
+    )
+}
+
+/** Tab ngay: chi collect slice daily. */
+@Composable
+private fun BriefDailyTab(
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
+    onRequestLocation: () -> Unit,
+    onRefresh: (forceMonthly: Boolean) -> Unit,
+    tabBarH: Dp,
+    topPad: Dp,
+) {
+    val daily by remember(cacheFlow) {
+        cacheFlow.map { it?.daily }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = cacheFlow.value?.daily)
+    val d = daily
+    if (d == null) {
+        BriefEmpty({ onRefresh(false) }, refreshingFlow, Modifier.padding(top = tabBarH))
+    } else {
+        DailyContent(d, onRequestLocation, refreshingFlow, tabKey = "day", topPad = topPad)
+    }
+}
+
+/** Tab thang: chi collect cap monthly/monthlyLive. */
+@Composable
+private fun BriefMonthlyTab(
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
+    onRefresh: (forceMonthly: Boolean) -> Unit,
+    tabBarH: Dp,
+    topPad: Dp,
+) {
+    val pair by remember(cacheFlow) {
+        cacheFlow.map { it?.monthly to it?.monthlyLive }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = cacheFlow.value?.monthly to cacheFlow.value?.monthlyLive,
+    )
+    val (monthly, monthlyLive) = pair
+    if (monthly == null && monthlyLive == null) {
+        BriefEmpty({ onRefresh(true) }, refreshingFlow, Modifier.padding(top = tabBarH))
+    } else {
+        MonthlyTab(
+            monthly, monthlyLive, tabKey = "month",
+            onCreateLive = { onRefresh(true) },
+            refreshingFlow = refreshingFlow, topPad = topPad,
+        )
+    }
+}
+
+/** Snackbar loi refresh (iOS M3EBriefView doRefresh/showSnack:
+ * "Khong lay duoc du lieu..." hien 2s). Android refresh() khong tra ket
+ * qua; suy tu cache: refresh thanh cong luon luu cache moi voi
+ * generatedAtMs = now (BriefRepository.refreshAll), that bai (daily null /
+ * exception) thi generatedAtMs giu nguyen. Tu collect refreshing o la nay
+ * (doc generatedAtMs tu cacheFlow.value luc bat dau/ket thuc) de trang
+ * khong recompose theo tung lan refreshing lat. */
+@Composable
+private fun BriefSnack(
+    cacheFlow: StateFlow<BriefCache?>,
+    refreshingFlow: StateFlow<Boolean>,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
     var snack by remember { mutableStateOf<String?>(null) }
-    var refreshStartGen by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            refreshStartGen = cache?.generatedAtMs ?: 0L
-        } else if (refreshStartGen != null) {
-            val failed = (cache?.generatedAtMs ?: 0L) == refreshStartGen
-            refreshStartGen = null
-            if (failed) {
-                snack = "Không lấy được dữ liệu. Kiểm tra kết nối Home Assistant."
+    LaunchedEffect(cacheFlow, refreshingFlow) {
+        var refreshStartGen: Long? = null
+        refreshingFlow.collect { refreshing ->
+            if (refreshing) {
+                refreshStartGen = cacheFlow.value?.generatedAtMs ?: 0L
+            } else if (refreshStartGen != null) {
+                val failed = (cacheFlow.value?.generatedAtMs ?: 0L) == refreshStartGen
+                refreshStartGen = null
+                if (failed) {
+                    snack = "Không lấy được dữ liệu. Kiểm tra kết nối Home Assistant."
+                }
             }
         }
     }
@@ -118,147 +430,6 @@ fun BriefScreen(
             snack = null
         }
     }
-
-    Box(modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(LocalHumeExtraColors.current.pageBackground),
-    ) {
-        // ---- header ----
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                    start = 16.dp, end = 16.dp, bottom = 4.dp,
-                ),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.smarthome.hume.core.ui.components.PageTitleOptions(
-                        target = com.smarthome.hume.core.ui.components
-                            .PageEditTarget.brief,
-                    ) { pageTitle ->
-                    Text(
-                        pageTitle,
-                        // Chuan hoa 18/11: title trang -> PageTitle 20/24,4
-                        // (24 -> 20sp).
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = M3ETokens.Text.PageTitle.fontSize,
-                            lineHeight = M3ETokens.Text.PageTitle.lineHeight,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                    )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    AiPill()
-                    // Spinner khi dang refresh (iOS header ProgressView small).
-                    if (refreshing) {
-                        Spacer(Modifier.weight(1f))
-                        CircularProgressIndicator(
-                            color = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-                Text(
-                    when (tab) {
-                        0 -> daily?.let { "${it.weekdayVi} · ${it.dateLabel}" } ?: "Chưa có dữ liệu"
-                        else -> monthly?.let { "Tháng ${it.monthLabel}" }
-                            ?: monthlyLive?.let { "Tháng ${it.monthLabel}" }
-                            ?: "Chưa có dữ liệu"
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                )
-            }
-        }
-        // ---- tabs + content ----
-        // Box chung: tab co dinh ve SAU (tren) lop fade — fade chui xuong
-        // duoi tab, khong che tab; noi dung scroll mo dan khi chui xuong
-        // duoi. Giong scrim vung header trang Nha.
-        val density = LocalDensity.current
-        // Uoc luong chieu cao tab (64dp = segment 48 + padding doc 8x2) de frame dau khong nhay hinh;
-        // onSizeChanged se hieu chinh ve gia tri thuc.
-        var tabBarH by remember { mutableStateOf(64.dp) }
-        // Fade cao hon tab 14dp = dung khoang cach chuan giua cac the:
-        // the dau cach tab 14dp, nam ngay mep trong suot cua fade.
-        // Gradient 1 lop DUY NHAT theo duong cong cosine muot.
-        val fadeH = tabBarH + 14.dp
-        val pageBg = LocalHumeExtraColors.current.pageBackground
-        val fadeStops = remember(pageBg) {
-            List(10) { i ->
-                val t = i / 9f
-                t to pageBg.copy(alpha = cos(t * PI / 2).toFloat())
-            }
-        }
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            if (refreshing && daily == null) {
-                Box(Modifier.fillMaxSize().padding(top = tabBarH), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = cs.primary)
-                }
-            } else {
-                // Chuyen tab: fade + truot ngang nhe theo chieu tab (M3E emphasized).
-                AnimatedContent(
-                    targetState = tab,
-                    transitionSpec = {
-                        val dir = if (targetState > initialState) 1 else -1
-                        (fadeIn(tween(300, easing = M3EMotion.emphasized)) +
-                            slideInHorizontally(tween(300, easing = M3EMotion.emphasized)) { dir * it / 6 }) togetherWith
-                            (fadeOut(tween(220, easing = M3EMotion.emphasizedAcc)) +
-                                slideOutHorizontally(tween(220, easing = M3EMotion.emphasizedAcc)) { -dir * it / 6 })
-                    },
-                    label = "briefTabContent",
-                ) { t ->
-                    // topPad = chieu cao tab + 14dp = khoang cach chuan giua
-                    // cac the: tab -> the dau bang the -> the.
-                    val topPad = tabBarH + 14.dp
-                    if (t == 0) {
-                        if (daily == null) BriefEmpty({ onRefresh(false) }, refreshing, Modifier.padding(top = tabBarH))
-                        else DailyContent(daily, onRequestLocation, refreshing, tabKey = "day", topPad = topPad)
-                    } else {
-                        if (monthly == null && monthlyLive == null) BriefEmpty({ onRefresh(true) }, refreshing, Modifier.padding(top = tabBarH))
-                        else MonthlyTab(monthly, monthlyLive, tabKey = "month", onCreateLive = { onRefresh(true) }, refreshing = refreshing, topPad = topPad)
-                    }
-                }
-            }
-            // Lop fade: 1 lop gradient duy nhat theo duong cong cosine —
-            // dinh dac nam SAU tab (bi tab che), mo dan xuong duoi.
-            // Tu trong suot -> mo o top lien mach nhu 1 lop.
-            // Khong chan touch (khong clickable).
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(fadeH)
-                    .background(Brush.verticalGradient(*fadeStops.toTypedArray())),
-            )
-            // Tab segment ve SAU lop fade: fade nam duoi tab, khong che
-            // tab. Segment duy nhat EsubGroup (iOS M3EBriefView dung
-            // EsubGroup native 48pt, padding ngang 16 / doc 8) — bo
-            // BriefTab tu dung rieng.
-            EsubGroup(
-                items = listOf(
-                    "Hôm qua",
-                    "Tháng ${monthly?.monthLabel?.substringBefore('/') ?: ""}".trim(),
-                ),
-                selectedIndex = tab,
-                onSelect = { tab = it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { tabBarH = with(density) { it.height.toDp() } }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-    }
     // Snackbar loi: noi o day, cach day 28 + ngang 24 (iOS
     // HomeSnackbar padding), tu an sau 2s o LaunchedEffect tren.
     AnimatedVisibility(
@@ -266,9 +437,7 @@ fun BriefScreen(
         enter = fadeIn(tween(300, easing = M3EMotion.emphasized)) +
             slideInVertically(tween(300, easing = M3EMotion.emphasized)) { it / 2 },
         exit = fadeOut(tween(250, easing = M3EMotion.emphasizedAcc)),
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+        modifier = modifier,
     ) {
         Box(
             Modifier
@@ -285,7 +454,6 @@ fun BriefScreen(
                 color = cs.onSurface,
             )
         }
-    }
     }
 }
 
@@ -306,8 +474,10 @@ private fun AiPill() {
 }
 
 @Composable
-private fun BriefEmpty(onRefresh: () -> Unit, refreshing: Boolean, modifier: Modifier = Modifier) {
+private fun BriefEmpty(onRefresh: () -> Unit, refreshingFlow: StateFlow<Boolean>, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    // Collect o la: nut Tao ngay la cho duy nhat can refreshing o trang trong.
+    val refreshing by refreshingFlow.collectAsStateWithLifecycle()
     Column(
         modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -343,7 +513,7 @@ private fun BriefEmpty(onRefresh: () -> Unit, refreshing: Boolean, modifier: Mod
 // ---------------- daily ----------------
 
 @Composable
-private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshing: Boolean, tabKey: Any, topPad: Dp) {
+private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshingFlow: StateFlow<Boolean>, tabKey: Any, topPad: Dp) {
     val cs = MaterialTheme.colorScheme
     Column(
         Modifier
@@ -355,16 +525,16 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
     ) {
         // v111 iOS brief.yesterday: the keo sap xep doc, khoa 1/dong.
         com.smarthome.hume.core.ui.components.DragCardGrid(
-            items = listOf("insight", "weather", "energy", "topDevices"),
+            items = briefDailyCards,
             surfaceKey = "brief_yesterday",
-            keyOf = { it },
+            keyOf = briefKeyOf,
             defaultColumns = 1,
             maxDensityCap = 1,
             spacing = 0.dp,
             // The Brief mau vo section (iOS v121) + menu an giu yen
             // 2s DU 5 muc qua customizeInfo (truoc day khong menu).
-            templateKindOf = { "section" },
-            customizeInfo = { card -> briefDailyCustomizeInfo(card) },
+            templateKindOf = briefSectionKind,
+            customizeInfo = ::briefDailyCustomizeInfo,
         ) { card ->
             when (card) {
                 "insight" -> {
@@ -380,6 +550,9 @@ private fun DailyContent(d: BriefDaily, onRequestLocation: () -> Unit, refreshin
             }
                 }
                 "weather" -> {
+            // refreshing chi dung cho nut xin vi tri trong the nay: collect
+            // tai day de lat refreshing khong recompose 3 the con lai.
+            val refreshing by refreshingFlow.collectAsStateWithLifecycle()
             // Thoi tiet
             StaggerCard(1, tabKey) {
                 BriefCard {
@@ -557,10 +730,9 @@ private fun MonthlyTab(
     monthlyLive: BriefMonthly?,
     tabKey: Any,
     onCreateLive: () -> Unit,
-    refreshing: Boolean,
+    refreshingFlow: StateFlow<Boolean>,
     topPad: Dp,
 ) {
-    val cs = MaterialTheme.colorScheme
     Column(
         Modifier
             .fillMaxSize()
@@ -579,22 +751,40 @@ private fun MonthlyTab(
         }
         // Nut tao/cap nhat: cach khoi the 14dp chuan.
         Spacer(Modifier.height(14.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
-                .background(cs.primaryContainer)
-                .clickable(onClick = onCreateLive)
-                .padding(vertical = 12.dp),
-        ) {
-            if (refreshing) CircularProgressIndicator(color = cs.onPrimaryContainer, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text(
-                if (monthlyLive == null) "Tạo tổng hợp kỳ đang chạy" else "Cập nhật kỳ đang chạy",
-                style = MaterialTheme.typography.titleSmall, color = cs.onPrimaryContainer,
-            )
-        }
+        MonthlyRefreshButton(
+            hasLive = monthlyLive != null,
+            refreshingFlow = refreshingFlow,
+            onCreateLive = onCreateLive,
+        )
+    }
+}
+
+/** Nut tao/cap nhat ky dang chay: collect refreshing o la de lat
+ * refreshing khong recompose MonthlyContent (tham so List trong
+ * BriefMonthly khong skip duoc). */
+@Composable
+private fun MonthlyRefreshButton(
+    hasLive: Boolean,
+    refreshingFlow: StateFlow<Boolean>,
+    onCreateLive: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val refreshing by refreshingFlow.collectAsStateWithLifecycle()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(M3ETokens.Corner.Pill))
+            .background(cs.primaryContainer)
+            .clickable(onClick = onCreateLive)
+            .padding(vertical = 12.dp),
+    ) {
+        if (refreshing) CircularProgressIndicator(color = cs.onPrimaryContainer, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        else Text(
+            if (!hasLive) "Tạo tổng hợp kỳ đang chạy" else "Cập nhật kỳ đang chạy",
+            style = MaterialTheme.typography.titleSmall, color = cs.onPrimaryContainer,
+        )
     }
 }
 
@@ -631,14 +821,14 @@ private fun MonthlyContent(m: BriefMonthly, tabKey: Any, surfaceKey: String) {
     ) {
         // v111 iOS brief.month.*: the keo sap xep doc, khoa 1/dong.
         com.smarthome.hume.core.ui.components.DragCardGrid(
-            items = listOf("summary", "overview", "floors", "topDevices"),
+            items = briefMonthlyCards,
             surfaceKey = surfaceKey,
-            keyOf = { it },
+            keyOf = briefKeyOf,
             defaultColumns = 1,
             maxDensityCap = 1,
             spacing = 0.dp,
-            templateKindOf = { "section" },
-            customizeInfo = { card -> briefMonthlyCustomizeInfo(card) },
+            templateKindOf = briefSectionKind,
+            customizeInfo = ::briefMonthlyCustomizeInfo,
         ) { card ->
             when (card) {
                 "summary" -> {

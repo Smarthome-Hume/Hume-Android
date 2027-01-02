@@ -1,6 +1,9 @@
 package com.smarthome.hume.core.model
 
+import androidx.compose.runtime.Immutable
+
 /** Camera Frigate co dinh (port tu SecurityView.swift). */
+@Immutable
 data class SecurityCamera(
     val key: String,
     val name: String,
@@ -9,6 +12,7 @@ data class SecurityCamera(
 enum class SensorKind { Door, Motion, Smoke, Leak }
 
 /** Mot cam bien trong grid An ninh (demo v4: .scard). */
+@Immutable
 data class SensorUi(
     val entityId: String,
     val name: String,
@@ -22,6 +26,7 @@ data class SensorUi(
 )
 
 /** Mot clip ghi hinh Frigate (demo v4: .rec). */
+@Immutable
 data class RecordingUi(
     val id: String,
     val timeLabel: String,
@@ -32,6 +37,7 @@ data class RecordingUi(
     val thumbPath: String? = null,
 )
 
+@Immutable
 data class SecurityUiState(
     val cameras: List<SecurityCamera> = emptyList(),
     val doorSensors: List<SensorUi> = emptyList(),

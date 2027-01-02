@@ -49,26 +49,32 @@ class AppSecurityRepository(
         ha.endpoint.currentMode == HaEndpointMode.REMOTE &&
             frigate.remoteConfig.remoteUrl.isNotBlank()
 
+    // Dung state ngoai UI thread, tuan tu 1 luong cho moi ghi _state
+    // (rebuild cam bien + copy recordings/downloading) — xem
+    // AppHomeRepository.buildDispatcher.
+    private val buildDispatcher =
+        kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+
     init {
-        scope.launch {
+        scope.launch(buildDispatcher) {
             ha.entities.collect { entities -> rebuild(entities) }
         }
-        scope.launch {
+        scope.launch(buildDispatcher) {
             frigate.downloading.collect { downloading ->
                 _state.value = _state.value.copy(downloadingCams = downloading)
             }
         }
-        scope.launch {
+        scope.launch(buildDispatcher) {
             frigate.downloadingClips.collect { downloadingClips ->
                 _state.value = _state.value.copy(downloadingClips = downloadingClips)
             }
         }
-        scope.launch {
+        scope.launch(buildDispatcher) {
             frigate.lastError.collect { lastError ->
                 _state.value = _state.value.copy(recordingErrors = lastError)
             }
         }
-        scope.launch {
+        scope.launch(buildDispatcher) {
             frigate.byCamera.collect { byCamera ->
                 val recs = byCamera.mapValues { (_, list) ->
                     list.take(10).map { r ->

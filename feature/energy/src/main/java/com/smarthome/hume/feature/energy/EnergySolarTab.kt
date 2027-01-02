@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smarthome.hume.core.model.BatteryControl
 import com.smarthome.hume.core.model.BatteryControlKind
-import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.ui.components.HorizontalBatteryIcon
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.M3EIcons
@@ -64,8 +64,6 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EnergySolarTab(
-    state: EnergyUiState,
-    ui: EnergyScreenUi,
     vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
@@ -77,83 +75,30 @@ fun EnergySolarTab(
     // v111 iOS energy.solar: the keo sap xep doc, khoa 1/dong.
     // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
     // (truoc day ca 4 the khong co menu).
+    // Khong collect state o tab: moi the tu collect slice cua minh
+    // o la (BatteryControlsCard/FlowCardLeaf/SunsynkCard).
     @Composable
     fun solarCard(card: String) {
         when (card) {
-            "charge" -> {
-            Expander(
-                icon = {
-                    HorizontalBatteryIcon(
-                        soc = state.battery.soc.roundToInt(),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
-                        // (ti le theo box icon 44->40dp).
-                        modifier = Modifier.size(width = 26.dp, height = 15.dp),
-                    )
-                },
-                title = "Sạc pin",
-                controlCount = state.chargeControls.size,
-                open = ui.chargeOpen,
-                onToggle = vm::toggleCharge,
-                riseKey = "sol-chg",
-                riseDelay = 460,
-                risePlayed = risePlayed,
-            ) {
-                state.chargeControls.forEach { c ->
-                    HorizontalDivider(
-                        thickness = M3ETokens.Divider.Thickness,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    )
-                    ControlRow(c, vm)
-                }
-            }
-            }
-            "discharge" -> {
-            Expander(
-                icon = {
-                    HorizontalBatteryIcon(
-                        soc = state.battery.soc.roundToInt(),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
-                        // (ti le theo box icon 44->40dp).
-                        modifier = Modifier.size(width = 26.dp, height = 15.dp),
-                    )
-                },
-                title = "Xả pin",
-                controlCount = state.dischargeControls.size,
-                open = ui.dischargeOpen,
-                onToggle = vm::toggleDischarge,
-                riseKey = "sol-dis",
-                riseDelay = 480,
-                risePlayed = risePlayed,
-            ) {
-                state.dischargeControls.forEach { c ->
-                    HorizontalDivider(
-                        thickness = M3ETokens.Divider.Thickness,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    )
-                    ControlRow(c, vm)
-                }
-            }
-            }
-            "flow" -> {
-            // The nang luong (so do dong dien toan he thong): dich deep-link "Xem pin".
-            EnergyFlowCard(
-                flow = state.flow, risePlayed = risePlayed,
-                onBatteryClick = onBatteryClick,
-                modifier = Modifier.then(
-                    if (energyBivr != null) Modifier.bringIntoViewRequester(energyBivr) else Modifier,
-                ),
+            "charge" -> BatteryControlsCard(
+                vm = vm, isCharge = true, risePlayed = risePlayed,
             )
-            }
+            "discharge" -> BatteryControlsCard(
+                vm = vm, isCharge = false, risePlayed = risePlayed,
+            )
+            "flow" -> FlowCardLeaf(
+                vm = vm, risePlayed = risePlayed,
+                energyBivr = energyBivr,
+                onBatteryClick = onBatteryClick,
+            )
             else -> {
             // Tai tieu thu xuong cuoi cung
-            SunsynkCard(state, risePlayed)
+            SunsynkCard(vm, risePlayed)
             }
         }
     }
     com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = listOf("charge", "discharge", "flow", "sunsynk"),
+        items = remember { listOf("charge", "discharge", "flow", "sunsynk") },
         surfaceKey = "energy_solar",
         keyOf = { it },
         modifier = modifier.fillMaxWidth(),
@@ -162,7 +107,9 @@ fun EnergySolarTab(
         spacing = M3ETokens.Spacing.CardGap,
         // Sac/Xa/Dong dien/Tai tieu thu: mau vo section (iOS v121).
         templateKindOf = { "section" },
-        customizeInfo = { card -> solarCustomizeInfo(card, state) },
+        // customizeInfo chi doc khi mo menu/form: lay gia tri hien tai
+        // tu slice (.value), khong collect o tab.
+        customizeInfo = { card -> solarCustomizeInfo(card, vm) },
         customizePreview = { card, templateId ->
             com.smarthome.hume.core.ui.components
                 .SectionTemplateShell(templateId = templateId) {
@@ -172,10 +119,74 @@ fun EnergySolarTab(
     ) { card -> solarCard(card) }
 }
 
+/**
+ * Expander Sac/Xa pin: collect dung slice cua minh o la — SOC nguyen
+ * (icon), danh sach dieu khien, trang thai mo/dong. Tick cong suat
+ * pin/luoi khong cham toi the nay.
+ */
+@Composable
+private fun BatteryControlsCard(
+    vm: EnergyViewModel,
+    isCharge: Boolean,
+    risePlayed: MutableSet<String>,
+) {
+    val soc by vm.batterySocInt.collectAsState()
+    val controls by (if (isCharge) vm.chargeControls else vm.dischargeControls)
+        .collectAsState()
+    val open by (if (isCharge) vm.chargeOpen else vm.dischargeOpen)
+        .collectAsState()
+    Expander(
+        icon = {
+            HorizontalBatteryIcon(
+                soc = soc,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                // (2026-11-18) Giam 6dp Expander: icon pin 28x16->26x15dp
+                // (ti le theo box icon 44->40dp).
+                modifier = Modifier.size(width = 26.dp, height = 15.dp),
+            )
+        },
+        title = if (isCharge) "Sạc pin" else "Xả pin",
+        controlCount = controls.size,
+        open = open,
+        onToggle = if (isCharge) vm::toggleCharge else vm::toggleDischarge,
+        riseKey = if (isCharge) "sol-chg" else "sol-dis",
+        riseDelay = if (isCharge) 460 else 480,
+        risePlayed = risePlayed,
+    ) {
+        controls.forEach { c ->
+            HorizontalDivider(
+                thickness = M3ETokens.Divider.Thickness,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+            ControlRow(c, vm)
+        }
+    }
+}
+
+/** The nang luong (so do dong dien): collect slice flow o la. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FlowCardLeaf(
+    vm: EnergyViewModel,
+    risePlayed: MutableSet<String>,
+    energyBivr: BringIntoViewRequester?,
+    onBatteryClick: () -> Unit,
+) {
+    val flow by vm.flow.collectAsState()
+    // The nang luong (so do dong dien toan he thong): dich deep-link "Xem pin".
+    EnergyFlowCard(
+        flow = flow, risePlayed = risePlayed,
+        onBatteryClick = onBatteryClick,
+        modifier = Modifier.then(
+            if (energyBivr != null) Modifier.bringIntoViewRequester(energyBivr) else Modifier,
+        ),
+    )
+}
+
 /** Thong tin sua tung the mat troi (iOS EnergySolarTab customizeInfo). */
 private fun solarCustomizeInfo(
     card: String,
-    state: EnergyUiState,
+    vm: EnergyViewModel,
 ): com.smarthome.hume.core.ui.components.CardCustomizeInfo {
     fun field(
         key: String, label: String, entityId: String,
@@ -184,10 +195,12 @@ private fun solarCustomizeInfo(
     )
     return when (card) {
         "charge", "discharge" -> {
+            // Gia tri hien tai cua slice (ham nay chi chay khi mo
+            // menu/form sua, khong phai duong tick realtime).
             val controls = if (card == "charge") {
-                state.chargeControls
+                vm.chargeControls.value
             } else {
-                state.dischargeControls
+                vm.dischargeControls.value
             }
             com.smarthome.hume.core.ui.components.CardCustomizeInfo(
                 name = if (card == "charge") "Sạc pin" else "Xả pin",
@@ -267,7 +280,10 @@ private fun solarCustomizeInfo(
 // 16->19.5, 14->17.1, 12->14.6, 11->13.4 (sp).
 
 @Composable
-private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun SunsynkCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val battery by vm.battery.collectAsState()
+    val tiers by vm.tiers.collectAsState()
+    val loadTotalKw by vm.loadTotalKw.collectAsState()
     val extra = LocalHumeExtraColors.current
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
@@ -294,7 +310,7 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             ) {
                 // Dot 2C: tong tai cuon so (iOS NumberFlow).
                 NumberFlowText(
-                    value = state.loadTotalKw,
+                    value = loadTotalKw,
                     format = { String.format("%.1f", it) },
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.SemiBold,
@@ -315,7 +331,7 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         }
         // Khe title->tiers 12->10dp = 0,60 x title 17 (Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
-        state.tiers.forEach { t ->
+        tiers.forEach { t ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -359,7 +375,7 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             }
             Spacer(Modifier.height(5.dp))
             // demo: width = v/tong (khong phai v/max)
-            val sumTier = state.tiers.sumOf { it.kw }.coerceAtLeast(0.01)
+            val sumTier = tiers.sumOf { it.kw }.coerceAtLeast(0.01)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -399,7 +415,7 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             )
             // Dot 2C: SOC cuon so (iOS NumberFlow throttle 0).
             NumberFlowText(
-                value = state.battery.soc,
+                value = battery.soc,
                 format = { "SOC ${it.roundToInt()}%" },
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontWeight = FontWeight.SemiBold,
@@ -413,7 +429,7 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         // demo .socbar2 i{transition:width .8s}
         // State (khong delegate): doc trong drawBehind cua thanh SOC.
         val socFrac = animateFloatAsState(
-            targetValue = (state.battery.soc / 100).toFloat().coerceIn(0f, 1f),
+            targetValue = (battery.soc / 100).toFloat().coerceIn(0f, 1f),
             animationSpec = tween(800),
             label = "socBar",
         )
@@ -445,9 +461,9 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                 "Công suất",
                 listOf(
                     Triple(
-                        kotlin.math.abs(state.battery.powerW),
+                        kotlin.math.abs(battery.powerW),
                         { v: Double -> v.toSmartPowerParts().first },
-                        kotlin.math.abs(state.battery.powerW).toSmartPowerParts().second,
+                        kotlin.math.abs(battery.powerW).toSmartPowerParts().second,
                     ),
                 ),
                 Modifier.weight(1f),
@@ -455,8 +471,8 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
             MiniBox(
                 "Dòng · Áp",
                 listOf(
-                    Triple(state.battery.currentA, { v: Double -> "${v.roundToInt()}" }, "A"),
-                    Triple(state.battery.voltageV, { v: Double -> "${v.roundToInt()}" }, "V"),
+                    Triple(battery.currentA, { v: Double -> "${v.roundToInt()}" }, "A"),
+                    Triple(battery.voltageV, { v: Double -> "${v.roundToInt()}" }, "V"),
                 ),
                 Modifier.weight(1f),
             )
@@ -465,12 +481,12 @@ private fun SunsynkCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.RowGap)) {
             MiniBox(
                 "Sạc giới hạn",
-                listOf(Triple(state.battery.chargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
+                listOf(Triple(battery.chargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
                 Modifier.weight(1f),
             )
             MiniBox(
                 "Xả giới hạn",
-                listOf(Triple(state.battery.dischargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
+                listOf(Triple(battery.dischargeLimitA, { v: Double -> "${v.roundToInt()}" }, "A")),
                 Modifier.weight(1f),
             )
         }

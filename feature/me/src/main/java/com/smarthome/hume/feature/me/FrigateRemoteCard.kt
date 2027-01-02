@@ -22,7 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +53,9 @@ import com.smarthome.hume.core.ui.components.rememberHaptic
  */
 @Composable
 fun FrigateRemoteCard(vm: MeViewModel) {
-    val settings by vm.frigateRemote.collectAsState()
-    val testing by vm.frigateTesting.collectAsState()
-    val testResult by vm.frigateTestResult.collectAsState()
+    val settings by vm.frigateRemote.collectAsStateWithLifecycle()
+    val testing by vm.frigateTesting.collectAsStateWithLifecycle()
+    val testResult by vm.frigateTestResult.collectAsStateWithLifecycle()
     val haptic = rememberHaptic()
     val cs = MaterialTheme.colorScheme
 

@@ -1,6 +1,9 @@
 package com.smarthome.hume.core.model
 
+import androidx.compose.runtime.Immutable
+
 /** Mot cot trong bieu do tuan (demo v4: wcard). */
+@Immutable
 data class EnergyWeekPoint(
     val label: String,
     val kwh: Double,
@@ -8,6 +11,7 @@ data class EnergyWeekPoint(
 )
 
 /** The chi phi dien (demo v4: cost card). */
+@Immutable
 data class EnergyCost(
     val gridVnd: Long = 0,
     val homeVnd: Long = 0,
@@ -20,12 +24,14 @@ data class EnergyCost(
 enum class EnergyPowerKind { Battery, Solar, Grid, Home }
 
 /** Mot hang trong the "Cong suat hoat dong" (chuan hoa theo 7000 W). */
+@Immutable
 data class EnergyPowerRow(
     val kind: EnergyPowerKind,
     val watts: Double,
 )
 
 /** Du lieu cho flow card nang luong (demo v4: secEnergy). */
+@Immutable
 data class EnergyFlowState(
     val prodKw: Double = 0.0,
     val pv1Kw: Double = 0.0,
@@ -58,6 +64,7 @@ data class EnergyFlowState(
 )
 
 /** Mot dong trong the "Thiet bi tieu thu". */
+@Immutable
 data class EnergyDevice(
     val id: String,
     val name: String,
@@ -68,22 +75,26 @@ data class EnergyDevice(
 )
 
 /** Mot lat cat trong donut "Co cau tieu thu". */
+@Immutable
 data class EnergyDonutSlice(
     val name: String,
     val kwh: Double,
     val fraction: Double,
 )
 
+@Immutable
 data class LowBatteryDevice(
     val name: String,
     val pct: Double,
 )
 
+@Immutable
 data class EnergyTier(
     val name: String,
     val kw: Double,
 )
 
+@Immutable
 data class BatteryInfo(
     val soc: Double = 0.0,
     val powerW: Double = 0.0,
@@ -96,6 +107,7 @@ data class BatteryInfo(
 enum class BatteryControlKind { Switch, Number, Time }
 
 /** Mot hang dieu khien pin trong expander Sac/Xa pin. */
+@Immutable
 data class BatteryControl(
     val entityId: String,
     val name: String,
@@ -116,6 +128,7 @@ data class BatteryControl(
  *   nuoc cap -> binary_sensor.r_ro_m_01_2, dang dung -> binary_sensor.r_ro_m_01_3.
  * Loi 4-5 KHONG co du lieu (may khong bao) nen khong hien, giong iOS.
  */
+@Immutable
 data class WaterUiState(
     val tempC: Double = 0.0,
     val todayLiters: Double = 0.0,
@@ -133,6 +146,7 @@ data class WaterUiState(
 )
 
 /** Trang thai rut gon 1 entity dieu khien duoc (phuc vu Energy Insights + Insight popup). */
+@Immutable
 data class EntityToggleState(
     val entityId: String,
     val label: String,
@@ -141,6 +155,7 @@ data class EntityToggleState(
     val onMinutes: Int? = null,
 )
 
+@Immutable
 data class EnergyUiState(
     val week: List<EnergyWeekPoint> = emptyList(),
     val todayKwh: Double = 0.0,

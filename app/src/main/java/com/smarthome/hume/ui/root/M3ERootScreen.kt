@@ -85,8 +85,6 @@ import com.smarthome.hume.core.ha.HistoryFetcher
 import com.smarthome.hume.core.ha.HomeAssistantRepository
 import com.smarthome.hume.core.model.HumeConfig
 import com.smarthome.hume.core.model.HumeTab
-import com.smarthome.hume.core.storage.HumeSettings
-import com.smarthome.hume.core.storage.SettingsStore
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.components.rememberHaptic
 import com.smarthome.hume.core.ui.components.rememberNeighborPress
@@ -107,6 +105,7 @@ import com.smarthome.hume.feature.energy.EnergyScreen as M3EEnergyScreen
 import com.smarthome.hume.feature.energy.powerwall.PowerwallScreen
 import com.smarthome.hume.feature.me.MeScreen
 import com.smarthome.hume.feature.security.SecurityScreen as M3ESecurityScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.contentOrNull
@@ -128,9 +127,7 @@ private val navItems = listOf(
  */
 @Composable
 fun M3ERootScreen(
-    settingsStore: SettingsStore,
     ha: HomeAssistantRepository,
-    settings: HumeSettings,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -143,7 +140,14 @@ fun M3ERootScreen(
     }
     // (GAP-37) Vuot mep trai mo Brief nam o Box content ben duoi
     // (briefEdgeSwipe), khong phai o day.
-    // Entities cho EntityPicker (port iOS SensorPickerView)
+    // Entities cho EntityPicker (port iOS SensorPickerView).
+    // WhileSubscribed thay Eagerly: truoc day moi tick entities cua HA
+    // (rat thuong) map lai toan bo PickerEntity ke ca khi Quan ly phong
+    // dong, khong ai collect. Gio chi map khi picker dang mo;
+    // distinctUntilChanged chan phat lai khi chi state entity doi ma
+    // id/friendly_name giu nguyen. Frame dau khi mo picker co the trong
+    // roi day ngay (entities la StateFlow, map tu gia tri hien tai) —
+    // luc khoi dong app ban Eagerly cung bat dau tu emptyMap nhu vay.
     val pickerEntities = remember(ha) {
         ha.entities.map { map ->
             map.mapValues { (id, e) ->
@@ -152,13 +156,20 @@ fun M3ERootScreen(
                     ?: id
                 com.smarthome.hume.feature.home.PickerEntity(id, friendly)
             }
-        }.stateIn(
+        }.distinctUntilChanged().stateIn(
             coroutineScope,
-            kotlinx.coroutines.flow.SharingStarted.Eagerly,
+            kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000),
             emptyMap(),
         )
     }
-    val themeSettings by HumeGraph.get().themeStore.settings.collectAsState(
+    // Theme ap cho ca cay nen collect ca ThemeSettings o root la dung cho;
+    // distinctUntilChanged + remember flow de ghi DataStore khac (cung file
+    // hume_settings) khong phat lai theme bang nhau, va khong tao flow moi
+    // moi recompose lam restart subscription.
+    val themeFlow = remember {
+        HumeGraph.get().themeStore.settings.distinctUntilChanged()
+    }
+    val themeSettings by themeFlow.collectAsState(
         initial = com.smarthome.hume.core.datastore.ThemeSettings(),
     )
     val seed = runCatching { M3ESeed.valueOf(themeSettings.seedName) }.getOrDefault(M3ESeed.Cam)
@@ -236,6 +247,115 @@ fun M3ERootScreen(
         } catch (_: Exception) {
             null
         }
+        // Callback xuong tab/navbar/Brief/Powerwall: remember de identity
+        // on dinh. Truoc day lambda moi moi lan root recompose (doi tab, mo
+        // Brief, mo overlay, doi theme) -> tham so HomeScreen/EnergyScreen/
+        // SecurityScreen/MeScreen khong bao gio bang nhau -> ca tab dang
+        // keep-alive recompose theo du du lieu cua no khong doi. Cac lambda
+        // nay chi ghi vao MutableState holder (delegate remember) / ref on
+        // dinh nen giu ban dau tien van dung; captureSnapshot phu thuoc
+        // rootView nen key theo rootView.
+        val onOpenSecurity = remember { { selected = 2 } }
+        val onOpenEnergy = remember { { selected = 1 } }
+        val onOpenEnergyBattery = remember {
+            {
+                selected = 1
+                energyDeepLink = "battery"
+            }
+        }
+        val onOpenPowerwall = remember { { powerwallShown = true } }
+        val onClosePowerwall = remember { { powerwallShown = false } }
+        val onOpenAvatarViewer = remember(rootView) {
+            { req: AvatarViewerRequest ->
+                bgSnapshot = captureSnapshot(req.targetRect)
+                avatarViewer = req
+            }
+        }
+        val onOpenCameraPopup = remember(rootView) {
+            { req: CameraPopupRequest ->
+                // Xoa bong ma avatar header khoi nen (giong viewer)
+                // de avatar khong hien mo mo sau lop mo + blur.
+                bgSnapshot = captureSnapshot(headerAvatarRectRef.rect)
+                camPopup = req
+            }
+        }
+        val onAvatarPositioned = remember {
+            { rect: Rect -> headerAvatarRectRef.rect = rect }
+        }
+        val loadChartHistory: suspend (
+            ChartHistorySeries, Long, Long,
+        ) -> List<Pair<Long, Double>> = remember {
+            { series, startMs, endMs ->
+                val entityId = when (series) {
+                    ChartHistorySeries.BatterySoc -> HumeConfig.BATTERY_SOC
+                    ChartHistorySeries.BatteryPower -> HumeConfig.BATTERY_POWER
+                    ChartHistorySeries.SolarPower -> HumeConfig.PV_POWER
+                }
+                HistoryFetcher.fetchRange(entityId, startMs, endMs)
+                    .map { it.timeMs to it.value }
+            }
+        }
+        val onEnergyDeepLinkConsumed = remember { { energyDeepLink = null } }
+        val onSelectTab = remember { { tab: Int -> selected = tab } }
+        val onOpenBrief = remember { { briefOpen = true } }
+        val onBriefOpenChange = remember { { open: Boolean -> briefOpen = open } }
+        val onDownloadClip = remember(context, coroutineScope) {
+            { clip: com.smarthome.hume.core.model.RecordingUi ->
+                val path = clip.clipPath
+                if (path == null) {
+                    android.widget.Toast.makeText(
+                        context, "Clip chưa sẵn sàng",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    val file = java.io.File(path)
+                    if (!file.exists()) {
+                        android.widget.Toast.makeText(
+                            context, "Không tìm thấy file clip",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        android.widget.Toast.makeText(
+                            context, "Đang lưu...",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        coroutineScope.launch {
+                            // Ten file an toan: dateLabel "dd/MM" va timeLabel
+                            // "HH:mm" chua / va : lam hong MediaStore.
+                            val safeName =
+                                "Hume_${clip.dateLabel}_${clip.timeLabel}.mp4"
+                                    .replace("/", "-")
+                                    .replace(":", "-")
+                                    .replace(" ", "_")
+                            val uri = com.smarthome.hume.core.frigate.saveVideoToGallery(
+                                context,
+                                file,
+                                safeName,
+                            )
+                            android.widget.Toast.makeText(
+                                context,
+                                if (uri != null) "Đã lưu vào Thư viện" else "Lưu thất bại",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            }
+        }
+        val onShareClip = remember(context) {
+            { clip: com.smarthome.hume.core.model.RecordingUi ->
+                val path = clip.clipPath
+                val file = path?.let { java.io.File(it) }?.takeIf { it.exists() }
+                if (file == null) {
+                    android.widget.Toast.makeText(
+                        context, "Không tìm thấy file clip",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    com.smarthome.hume.core.frigate.shareVideo(context, file)
+                }
+            }
+        }
         // Navbar NOI tren be mat trang: dung Box overlay thay vi Scaffold bottomBar
         // (Scaffold bottomBar van giu cho layout). Content full-bleed, navbar noi phia tren.
         Box(
@@ -261,7 +381,7 @@ fun M3ERootScreen(
                     // (M3ENavBar onSwipeOpenBrief).
                     .briefEdgeSwipe(
                         enabled = !powerwallShown,
-                        onOpenBrief = { briefOpen = true },
+                        onOpenBrief = onOpenBrief,
                     ),
             ) {
                 // Tab keep-alive nhu TabView iOS: ban cu when(selected) huy
@@ -297,96 +417,26 @@ fun M3ERootScreen(
                     ) {
                 when (navItem.tab) {
                     HumeTab.Home -> HomeScreen(
-                        onOpenSecurity = { selected = 2 },
-                        onOpenEnergy = { selected = 1 },
-                        onOpenEnergyBattery = {
-                            selected = 1
-                            energyDeepLink = "battery"
-                        },
+                        onOpenSecurity = onOpenSecurity,
+                        onOpenEnergy = onOpenEnergy,
+                        onOpenEnergyBattery = onOpenEnergyBattery,
                         // (N-05) An the pin -> mo trang Powerwall (iOS M3EHomeView.swift:62).
-                        onOpenPowerwall = { powerwallShown = true },
-                        onOpenAvatarViewer = { req ->
-                            bgSnapshot = captureSnapshot(req.targetRect)
-                            avatarViewer = req
-                        },
-                        onOpenCameraPopup = { req ->
-                            // Xoa bong ma avatar header khoi nen (giong viewer)
-                            // de avatar khong hien mo mo sau lop mo + blur.
-                            bgSnapshot = captureSnapshot(headerAvatarRectRef.rect)
-                            camPopup = req
-                        },
-                        onAvatarPositioned = { headerAvatarRectRef.rect = it },
-                        loadChartHistory = { series, startMs, endMs ->
-                            val entityId = when (series) {
-                                ChartHistorySeries.BatterySoc -> HumeConfig.BATTERY_SOC
-                                ChartHistorySeries.BatteryPower -> HumeConfig.BATTERY_POWER
-                                ChartHistorySeries.SolarPower -> HumeConfig.PV_POWER
-                            }
-                            HistoryFetcher.fetchRange(entityId, startMs, endMs)
-                                .map { it.timeMs to it.value }
-                        },
+                        onOpenPowerwall = onOpenPowerwall,
+                        onOpenAvatarViewer = onOpenAvatarViewer,
+                        onOpenCameraPopup = onOpenCameraPopup,
+                        onAvatarPositioned = onAvatarPositioned,
+                        loadChartHistory = loadChartHistory,
                     )
                     HumeTab.Energy -> M3EEnergyScreen(
                         deepLink = energyDeepLink,
-                        onDeepLinkConsumed = { energyDeepLink = null },
+                        onDeepLinkConsumed = onEnergyDeepLinkConsumed,
                         // (N-05) An node Pin tren flow card -> mo trang Powerwall
                         // (iOS M3EEnergyView.swift:172).
-                        onOpenPowerwall = { powerwallShown = true },
+                        onOpenPowerwall = onOpenPowerwall,
                     )
                     HumeTab.Security -> M3ESecurityScreen(
-                        onDownloadClip = { clip ->
-                            val path = clip.clipPath
-                            if (path == null) {
-                                android.widget.Toast.makeText(
-                                    context, "Clip chưa sẵn sàng",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            } else {
-                                val file = java.io.File(path)
-                                if (!file.exists()) {
-                                    android.widget.Toast.makeText(
-                                        context, "Không tìm thấy file clip",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                } else {
-                                    android.widget.Toast.makeText(
-                                        context, "Đang lưu...",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                    coroutineScope.launch {
-                                        // Ten file an toan: dateLabel "dd/MM" va timeLabel
-                                        // "HH:mm" chua / va : lam hong MediaStore.
-                                        val safeName =
-                                            "Hume_${clip.dateLabel}_${clip.timeLabel}.mp4"
-                                                .replace("/", "-")
-                                                .replace(":", "-")
-                                                .replace(" ", "_")
-                                        val uri = com.smarthome.hume.core.frigate.saveVideoToGallery(
-                                            context,
-                                            file,
-                                            safeName,
-                                        )
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            if (uri != null) "Đã lưu vào Thư viện" else "Lưu thất bại",
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                }
-                            }
-                        },
-                        onShareClip = { clip ->
-                            val path = clip.clipPath
-                            val file = path?.let { java.io.File(it) }?.takeIf { it.exists() }
-                            if (file == null) {
-                                android.widget.Toast.makeText(
-                                    context, "Không tìm thấy file clip",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            } else {
-                                com.smarthome.hume.core.frigate.shareVideo(context, file)
-                            }
-                        },
+                        onDownloadClip = onDownloadClip,
+                        onShareClip = onShareClip,
                     )
                     HumeTab.Profile -> MeScreen(
                         roomStore = roomStoreAdapter,
@@ -443,8 +493,8 @@ fun M3ERootScreen(
             if (!powerwallShown) {
                 M3ENavBar(
                     selected = selected,
-                    onSelect = { selected = it },
-                    onSwipeOpenBrief = { briefOpen = true },
+                    onSelect = onSelectTab,
+                    onSwipeOpenBrief = onOpenBrief,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -492,7 +542,7 @@ fun M3ERootScreen(
             // phu ca navbar khi mo.
             BriefEdgeHost(
                 open = briefOpen,
-                onOpenChange = { briefOpen = it },
+                onOpenChange = onBriefOpenChange,
             )
             // (N-05) Trang Powerwall 3D — mo bang co powerwallShown (tuong duong
             // iOS .navigationDestination(isPresented: showPowerwall)); lop tren
@@ -501,7 +551,7 @@ fun M3ERootScreen(
             // back cua NavHost, vi root khong co NavHost).
             BackHandler(enabled = powerwallShown) { powerwallShown = false }
             if (powerwallShown) {
-                PowerwallScreen(onBack = { powerwallShown = false })
+                PowerwallScreen(onBack = onClosePowerwall)
             }
         }
     }

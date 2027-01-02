@@ -175,7 +175,11 @@ private fun FabFunctionConfigRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val config by store.configFlow(func).collectAsState(initial = FabActionConfig())
+    // configFlow tao Flow moi moi lan goi: remember de khong huy/tao lai
+    // subscription DataStore moi recompose (collectAsState restart theo
+    // identity cua flow).
+    val configFlow = remember(store, func) { store.configFlow(func) }
+    val config by configFlow.collectAsState(initial = FabActionConfig())
     var entityId by remember(config) { mutableStateOf(config.entityId) }
     var targetState by remember(config) { mutableStateOf(config.targetState) }
     var dirty by remember { mutableStateOf(false) }

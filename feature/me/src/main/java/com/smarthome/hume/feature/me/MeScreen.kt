@@ -58,7 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,10 +106,25 @@ import com.smarthome.hume.core.ui.theme.M3ESeed
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.ui.theme.colorSchemeFor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+// List/lambda co dinh cho DragCardGrid + segment: tao moi moi recompose
+// lam tham so khong bao gio bang nhau -> luoi/segment khong skip duoc.
+private val meKeyOf: (String) -> String = { it }
+private val meSectionKind: (String) -> String? = { "section" }
+private val meThemeModeLabels = listOf("Hệ thống", "Sáng", "Tối")
+private val meThemeModeOptions = listOf(null, false, true)
+private val meWallpaperModeLabels = listOf("Sáng", "Tối", "Chung")
+private val meWallpaperModes = listOf(
+    com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT,
+    com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK,
+    com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON,
+)
 
 /**
  * Tab Toi — port truc tiep demo v4 rev12 (#page-me):
@@ -141,15 +156,17 @@ fun MeScreen(
     roomStore: com.smarthome.hume.feature.home.RoomStore? = null,
     pickerEntities: kotlinx.coroutines.flow.StateFlow<Map<String, com.smarthome.hume.feature.home.PickerEntity>>? = null,
 ) {
-    val seed by vm.seed.collectAsState()
-    // Mau custom dang kich hoat -> khong tick seed nao (xem MeViewModel.hasCustomColor).
-    val hasCustomColor by vm.hasCustomColor.collectAsState()
-    val darkMode by vm.darkMode.collectAsState()
+    // KHONG collect seed/darkMode/userKey/avatarMap o dinh man hinh: truoc
+    // day moi lan doi theme/avatar/user la ca MeScreen (ke ca DragCardGrid
+    // + 9 section) recompose. Tung section tu collect slice cua minh o la
+    // (MeAvatarSection/ThemeModeSection/SeedSection/FontCard/WallpaperCard);
+    // callback o day doc vm.userKey.value (StateFlow) thay vi collect.
     val haptic = rememberHaptic()
 
     // Avatar: dung chung key voi header trang Nha (AppHomeRepository publish vao HumeGraph).
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val avatarStore = remember { AvatarStore(context) }
     // (GAP-31) Ver build — port iOS M3EMeView.swift:239, BuildInfo.displayString
     // "v<version> (<build>)". Lay tu PackageManager: BuildConfig cua module
     // library khong mang versionName/versionCode cua app (chi app module co,
@@ -169,20 +186,27 @@ fun MeScreen(
             "v${pi.versionName} (${pi.longVersionCode})"
         }.getOrElse { "v0.1.0 (1)" }
     }
-    val userKey by vm.userKey.collectAsState()
-    val avatarStore = remember { AvatarStore(context) }
-    val avatarMap by avatarStore.avatars.collectAsState()
-    val userAvatar = avatarMap[userKey]
-    LaunchedEffect(userKey) {
-        if (userKey.isNotBlank()) avatarStore.load(userKey)
+    // Nap avatar khi userKey doi: collect trong effect (khong phai
+    // composition) nen doi user khong recompose ca man hinh, chi section
+    // avatar (collect slice cua minh) ve lai.
+    LaunchedEffect(vm, avatarStore) {
+        vm.userKey.collect { key ->
+            if (key.isNotBlank()) avatarStore.load(key)
+        }
     }
     var showChooser by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showRoomManagement by remember { mutableStateOf(false) }
+    // Callback mo dialog/sheet: remember de section la skip duoc khi
+    // MeScreen recompose vi dialog doi (lambda chi ghi MutableState).
+    val onChangeAvatar = remember { { showChooser = true } }
+    val onLogout = remember { { showLogoutConfirm = true } }
+    val onOpenFontSheet = remember { { showFontSheet = true } }
+    val onOpenRoomManagement = remember { { showRoomManagement = true } }
 
     fun onPicked(uri: Uri, isVideo: Boolean) {
-        val key = userKey
+        val key = vm.userKey.value
         if (key.isBlank()) return
         scope.launch {
             val res = avatarStore.saveAvatar(key, uri, isVideo)
@@ -246,6 +270,14 @@ fun MeScreen(
     // de scroll lien mach (nhu tab Nha).
     val statusBarTop =
         WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val hasRooms = roomStore != null
+    val meSections = remember(hasRooms) {
+        listOfNotNull(
+            "avatar", "ai", "camera",
+            if (hasRooms) "rooms" else null,
+            "theme", "seed", "custom", "wallpaper", "font",
+        )
+    }
     // (N-06) Box chua noi dung cuon + fade + pill title co dinh (port
     // iOS M3EMeView.swift:252 + header co dinh).
     Box(Modifier.fillMaxSize()) {
@@ -268,13 +300,9 @@ fun MeScreen(
         // may da luu thu tu cu chua co wallpaper thi DragCardGrid tu
         // xep section moi xuong cuoi, user keo lai duoc.
         com.smarthome.hume.core.ui.components.DragCardGrid(
-            items = listOfNotNull(
-                "avatar", "ai", "camera",
-                if (roomStore != null) "rooms" else null,
-                "theme", "seed", "custom", "wallpaper", "font",
-            ),
+            items = meSections,
             surfaceKey = "me_sections",
-            keyOf = { it },
+            keyOf = meKeyOf,
             // Cong voi gap 8dp cua Spacer header = 16dp duoi pill title.
             modifier = Modifier.padding(top = M3ETokens.Spacing.Sm),
             defaultColumns = 1,
@@ -288,24 +316,17 @@ fun MeScreen(
             // Menu an giu yen 2s DU 5 muc o dai tieu de tren cung
             // (handleHeight) cho MOI the muc + mau vo section
             // (truoc day Ho so khong co menu nao).
-            templateKindOf = { "section" },
-            customizeInfo = { section -> meCustomizeInfo(section) },
+            templateKindOf = meSectionKind,
+            customizeInfo = ::meCustomizeInfo,
         ) { section ->
             when (section) {
                 "avatar" -> {
-            Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
-
-            Box(Modifier.riseEntrance(420)) {
-                MeAvatarCard(
-                    userKey = userKey,
-                    avatar = userAvatar,
-                    onChange = { showChooser = true },
-                    onRemove = if (userAvatar != null && userKey.isNotBlank()) {
-                        { scope.launch { avatarStore.clearAvatar(userKey) } }
-                    } else null,
-                    onLogout = { showLogoutConfirm = true },
-                )
-            }
+            MeAvatarSection(
+                vm = vm,
+                avatarStore = avatarStore,
+                onChange = onChangeAvatar,
+                onLogout = onLogout,
+            )
                 }
                 "ai" -> {
             Box(Modifier.riseEntrance(620)) { M3ESectionTitle("Trí tuệ nhân tạo", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
@@ -323,7 +344,7 @@ fun MeScreen(
             if (roomStore != null) {
                 Box(Modifier.riseEntrance(700)) { M3ESectionTitle("Phòng & thiết bị", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
                 Box(Modifier.riseEntrance(710)) {
-                    RoomManagementCard(onOpen = { showRoomManagement = true })
+                    RoomManagementCard(onOpen = onOpenRoomManagement)
                 }
             }
 
@@ -332,30 +353,10 @@ fun MeScreen(
             // (Title "Giao dien" da xoa theo yeu cau 2026-09-30)
                 }
                 "theme" -> {
-            ThemeModeCard(
-                mode = darkMode,
-                onSelect = { vm.setDarkMode(it) },
-            )
+            ThemeModeSection(vm = vm)
                 }
                 "seed" -> {
-            // Card 1: mau chu dao (10 seed) co background rieng
-            val cs = MaterialTheme.colorScheme
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surfaceContainerHighest)
-                    .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
-            ) {
-                Text(
-                    "MÀU CHỦ ĐẠO",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    letterSpacing = 0.4.sp,
-                )
-                SeedRow(selected = if (hasCustomColor) null else seed, dark = darkMode ?: isSystemInDarkTheme(), onSelect = { haptic(); vm.setSeed(it) })
-            }
+            SeedSection(vm = vm, haptic = haptic)
                 }
                 "custom" -> {
             val cs = MaterialTheme.colorScheme
@@ -409,8 +410,8 @@ fun MeScreen(
             // Card 3: font chu (Google Fonts) — chon de tai ve va ap dung (2026-09-30)
             Box(Modifier.riseEntrance(0)) {
                 FontCard(
-                    current = vm.fontFamily.collectAsState().value,
-                    onOpen = { showFontSheet = true },
+                    vm = vm,
+                    onOpen = onOpenFontSheet,
                 )
             }
                 }
@@ -520,7 +521,7 @@ fun MeScreen(
                         }
                     }
                     fun useJolly(@androidx.annotation.RawRes resId: Int) {
-                        val key = userKey
+                        val key = vm.userKey.value
                         if (key.isBlank()) return
                         scope.launch {
                             val res = avatarStore.saveRawVideo(key, resId)
@@ -577,6 +578,81 @@ fun MeScreen(
     }
 }
 
+// ---------- section la (collect slice tai cho) ----------
+
+/**
+ * Section avatar: collect userKey + CHI avatar cua user hien tai
+ * (map + distinctUntilChanged tren avatarStore.avatars) tai la nay.
+ * Truoc day MeScreen collect ca avatarMap o dinh: avatar cua bat ky user
+ * nao doi (load/save/clear) cung recompose ca trang Ho so.
+ */
+@Composable
+private fun MeAvatarSection(
+    vm: MeViewModel,
+    avatarStore: AvatarStore,
+    onChange: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val userKey by vm.userKey.collectAsStateWithLifecycle()
+    val userAvatar by remember(avatarStore, userKey) {
+        avatarStore.avatars.map { it[userKey] }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = avatarStore.avatarFor(userKey))
+    val scope = rememberCoroutineScope()
+    Box(Modifier.riseEntrance(400)) { M3ESectionTitle("Ảnh đại diện", modifier = Modifier.padding(bottom = M3ETokens.Spacing.Md)) }
+    Box(Modifier.riseEntrance(420)) {
+        MeAvatarCard(
+            userKey = userKey,
+            avatar = userAvatar,
+            onChange = onChange,
+            onRemove = if (userAvatar != null && userKey.isNotBlank()) {
+                { scope.launch { avatarStore.clearAvatar(userKey) } }
+            } else null,
+            onLogout = onLogout,
+        )
+    }
+}
+
+/** Section che do hien thi: chi collect darkMode tai la. */
+@Composable
+private fun ThemeModeSection(vm: MeViewModel) {
+    val darkMode by vm.darkMode.collectAsStateWithLifecycle()
+    ThemeModeCard(
+        mode = darkMode,
+        onSelect = { vm.setDarkMode(it) },
+    )
+}
+
+/**
+ * Section mau chu dao: collect seed/hasCustomColor/darkMode tai la.
+ * Mau custom dang kich hoat -> khong tick seed nao (xem
+ * MeViewModel.hasCustomColor). Ba flow deu la StateFlow da slice san o
+ * ViewModel (stateIn) nen gia tri bang nhau khong phat lai.
+ */
+@Composable
+private fun SeedSection(vm: MeViewModel, haptic: () -> Unit) {
+    val seed by vm.seed.collectAsStateWithLifecycle()
+    val hasCustomColor by vm.hasCustomColor.collectAsStateWithLifecycle()
+    val darkMode by vm.darkMode.collectAsStateWithLifecycle()
+    // Card 1: mau chu dao (10 seed) co background rieng
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(cs.surfaceContainerHighest)
+            .padding(horizontal = M3ETokens.Spacing.Lg, vertical = M3ETokens.Spacing.Md),
+    ) {
+        Text(
+            "MÀU CHỦ ĐẠO",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurfaceVariant,
+            letterSpacing = 0.4.sp,
+        )
+        SeedRow(selected = if (hasCustomColor) null else seed, dark = darkMode ?: isSystemInDarkTheme(), onSelect = { haptic(); vm.setSeed(it) })
+    }
+}
+
 // ---------- hinh nen ----------
 
 /**
@@ -597,13 +673,18 @@ private fun WallpaperCard(onPick: () -> Unit) {
     LaunchedEffect(Unit) {
         com.smarthome.hume.core.ui.wallpaper.WallpaperStore.reload(context)
     }
-    val wallpaper by com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state.collectAsState()
-    val modes = listOf(
-        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT,
-        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK,
-        com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON,
+    // Chi can mode + da co anh cho mode do chua: slice (mode, hasForMode)
+    // de doi anh/palette/version cua mode khac khong recompose the nay.
+    val wallpaperSlice by remember {
+        com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state
+            .map { it.mode to it.hasForMode(it.mode) }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = com.smarthome.hume.core.ui.wallpaper.WallpaperStore.state.value
+            .let { it.mode to it.hasForMode(it.mode) },
     )
-    val modeTitle = when (wallpaper.mode) {
+    val (wallpaperMode, hasWallpaperForMode) = wallpaperSlice
+    val modeTitle = when (wallpaperMode) {
         com.smarthome.hume.core.ui.wallpaper.WallpaperMode.LIGHT -> "sáng"
         com.smarthome.hume.core.ui.wallpaper.WallpaperMode.DARK -> "tối"
         com.smarthome.hume.core.ui.wallpaper.WallpaperMode.COMMON ->
@@ -634,7 +715,7 @@ private fun WallpaperCard(onPick: () -> Unit) {
                 color = cs.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (wallpaper.hasForMode(wallpaper.mode)) {
+            if (hasWallpaperForMode) {
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
@@ -644,7 +725,7 @@ private fun WallpaperCard(onPick: () -> Unit) {
                             scope.launch {
                                 com.smarthome.hume.core.ui.wallpaper
                                     .WallpaperStore
-                                    .reset(context, wallpaper.mode)
+                                    .reset(context, wallpaperMode)
                             }
                         }
                         .padding(horizontal = 8.dp),
@@ -677,16 +758,16 @@ private fun WallpaperCard(onPick: () -> Unit) {
             }
         }
         EsubGroup(
-            items = listOf("Sáng", "Tối", "Chung"),
-            selectedIndex = modes.indexOf(wallpaper.mode),
+            items = meWallpaperModeLabels,
+            selectedIndex = meWallpaperModes.indexOf(wallpaperMode),
             onSelect = { index ->
                 com.smarthome.hume.core.ui.wallpaper.WallpaperStore
-                    .setMode(context, modes[index])
+                    .setMode(context, meWallpaperModes[index])
             },
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            if (wallpaper.hasForMode(wallpaper.mode)) {
+            if (hasWallpaperForMode) {
                 "Đã đặt cho $modeTitle"
             } else {
                 "Chưa đặt cho $modeTitle"
@@ -699,10 +780,13 @@ private fun WallpaperCard(onPick: () -> Unit) {
 
 // ---------- font chu (Google Fonts) ----------
 
-/** The font chu: hien font hien tai, bam mo sheet chon font de tai ve. */
+/** The font chu: hien font hien tai, bam mo sheet chon font de tai ve.
+ * Collect fontFamily tai la (truoc day collect inline trong lambda cua
+ * DragCardGrid o MeScreen). */
 @Composable
-private fun FontCard(current: String, onOpen: () -> Unit) {
+private fun FontCard(vm: MeViewModel, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val current by vm.fontFamily.collectAsStateWithLifecycle()
     Row(
         Modifier
             .fillMaxWidth()
@@ -761,9 +845,9 @@ private fun FontPickerSheet(
     vm: MeViewModel,
     onDismiss: () -> Unit,
 ) {
-    val fonts by vm.fonts.collectAsState()
-    val loading by vm.fontsLoading.collectAsState()
-    val current by vm.fontFamily.collectAsState()
+    val fonts by vm.fonts.collectAsStateWithLifecycle()
+    val loading by vm.fontsLoading.collectAsStateWithLifecycle()
+    val current by vm.fontFamily.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
 
@@ -998,7 +1082,6 @@ private fun MeAvatarCard(
 @Composable
 private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val options = listOf(null, false, true)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1008,9 +1091,9 @@ private fun ThemeModeCard(mode: Boolean?, onSelect: (Boolean?) -> Unit) {
     ) {
         Text("Chế độ hiển thị", style = MaterialTheme.typography.titleSmall)
         EsubGroup(
-            items = listOf("Hệ thống", "Sáng", "Tối"),
-            selectedIndex = options.indexOf(mode),
-            onSelect = { onSelect(options[it]) },
+            items = meThemeModeLabels,
+            selectedIndex = meThemeModeOptions.indexOf(mode),
+            onSelect = { onSelect(meThemeModeOptions[it]) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),

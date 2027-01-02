@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -121,7 +122,8 @@ fun greeting(): String = when (LocalTime.now().hour) {
  */
 @Composable
 fun HomeHeader(
-    state: HomeUiState,
+    userName: String,
+    connectionState: com.smarthome.hume.core.model.ConnectionState,
     avatarUrl: String? = null,
     avatarToken: String? = null,
     userAvatar: UserAvatar? = null,
@@ -161,7 +163,7 @@ fun HomeHeader(
                 when {
                     userAvatar != null && !userAvatar.isVideo -> AsyncImage(
                         model = userAvatar.file,
-                        contentDescription = state.userName,
+                        contentDescription = userName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape),
                     )
@@ -192,7 +194,7 @@ fun HomeHeader(
                                 }
                             }
                             .build(),
-                        contentDescription = state.userName,
+                        contentDescription = userName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape),
                         loading = {
@@ -215,7 +217,7 @@ fun HomeHeader(
             } // Box avatar
             // Den neon nhap nhay theo trang thai ket noi HA:
             // xanh la = da ket noi (nhap nhay nhe), do = mat ket noi, da cam = dang ket noi
-            val (neonColor, blinkMs) = when (state.connectionState) {
+            val (neonColor, blinkMs) = when (connectionState) {
                 ConnectionState.Connected -> M3ETokens.StatusColors.Connection.Connected to 1600
                 ConnectionState.Connecting -> M3ETokens.StatusColors.Connection.Connecting to 800
                 ConnectionState.Disconnected -> M3ETokens.StatusColors.Connection.Disconnected to 0
@@ -254,7 +256,7 @@ fun HomeHeader(
             modifier = Modifier.weight(1f),
         ) {
         Column {
-            val name = state.userName.ifBlank { "Gia đình" }
+            val name = userName.ifBlank { "Gia đình" }
             Text(
                 text = "Hi, $name",
                 // Chuan hoa 18/11: title trang 22 -> PageTitle 20/24,4
@@ -302,6 +304,7 @@ fun HomeHeader(
  *  - key khac: onTipAction(key)
  * Trang thai .done: opacity .6, text theo tip.doneLabel (mac dinh "Đã bật", theo HTML that).
  */
+@Immutable
 internal data class SuggestTip(
     val key: String,
     val title: String,
@@ -431,7 +434,8 @@ internal fun buildSuggestTips(state: HomeUiState): List<SuggestTip> {
 
 @Composable
 fun SuggestCard(
-    state: HomeUiState,
+    ruleTips: List<SuggestTip>,
+    batterySoc: Int,
     /** Goi y tu AI (LLM, phan tich dinh ky); hien sau cac goi y phan ung truc tiep. */
     aiTips: List<AiTip> = emptyList(),
     /** Danh sach camera tu tab An ninh (de map phong -> camera khi bam "Xem camera"). */
@@ -447,7 +451,6 @@ fun SuggestCard(
 ) {
     // Goi y phan ung truc tiep theo state (chuyen dong -> camera, cua mo, pin yeu)
     // + goi y AI phan tich sau.
-    val ruleTips = buildSuggestTips(state).toMutableList()
     // Chong trung: neu rule da co goi y pin, bo goi y AI ve pin (user bao bi double).
     val hasBatteryTip = ruleTips.any { it.key == "battery" }
     val aiFiltered = aiTips.filterNot { tip ->
@@ -611,7 +614,7 @@ fun SuggestCard(
                 SuggestTipRow(
                     tip = tip,
                     done = doneMap[tip.key] == true,
-                    batterySoc = state.battery.soc,
+                    batterySoc = batterySoc,
                     onAction = { rect ->
                         haptic()
                         when {
@@ -1021,7 +1024,8 @@ private fun SuggestTipRow(
  */
 @Composable
 fun SolarWeekCard(
-    state: HomeUiState,
+    week: List<SolarDay>,
+    todayKwh: Double?,
     modifier: Modifier = Modifier,
     /**
      * Mau bieu do tuan chart.* (9 mau v121, TemplateChartView).
@@ -1032,11 +1036,10 @@ fun SolarWeekCard(
     templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val week: List<SolarDay> = state.solarWeek
 
     val vals = week.map { it.kwh }
     // Gia tri hom nay that tu HA (khong mo phong tang dan)
-    val todayShown = state.solarTodayKwh?.toFloat() ?: vals.lastOrNull() ?: 0f
+    val todayShown = todayKwh?.toFloat() ?: vals.lastOrNull() ?: 0f
 
     M3ECard(
         modifier = modifier.fillMaxWidth(),

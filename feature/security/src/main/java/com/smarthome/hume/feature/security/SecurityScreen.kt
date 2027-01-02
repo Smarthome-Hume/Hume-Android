@@ -72,10 +72,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
-import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.RecordingUi
-import com.smarthome.hume.core.model.SecurityUiState
 import com.smarthome.hume.core.model.SensorKind
 import com.smarthome.hume.core.model.SensorUi
 import com.smarthome.hume.core.ui.components.AddCardTile
@@ -125,6 +123,9 @@ import com.smarthome.hume.core.ui.components.MsIcon
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import java.io.File
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Tab An ninh — port 1:1 demo v4 rev12 (#page-security):
@@ -138,20 +139,12 @@ fun SecurityScreen(
     onDownloadClip: ((RecordingUi) -> Unit)? = null,
     onShareClip: ((RecordingUi) -> Unit)? = null,
 ) {
-    val state by vm.state.collectAsState()
-    val selectedCam by vm.selectedCam.collectAsState()
-    val clip by vm.clip.collectAsState()
-    val livePlayer by vm.livePlayer.collectAsState()
+    // Khong collect state o dinh: moi muc tu collect slice cua minh
+    // o la (camera/recordings/tung luoi cam bien/overlay). Truoc day
+    // collect ca SecurityUiState + ca map entityStates toan nha o
+    // day nen entity nao tick cung recompose ca man hinh.
     val haptic = rememberHaptic()
     val cs = MaterialTheme.colorScheme
-
-    // Sensor hien data that tu HA (repo). Da xoa "live flicker" demo
-    // (random toggle + "Vua xong" moi 22s) ngay 2026-09-30.
-    val motionSensors = state.motionSensors
-    // Dot 3: trang thai tho HA de ap rebind cam bien + the them.
-    val entityStates by remember {
-        HumeGraph.get().homeRepository.entityStates
-    }.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
         // Full-bleed tran duoi status bar trong suot (2026-09-30): khong
@@ -171,93 +164,29 @@ fun SecurityScreen(
             // + gap 8); pill that nam o lop co dinh ben duoi.
             Spacer(Modifier.height(statusBarTop + 66.dp))
 
-            // Camera picker (demo .esub: margin-bottom 14px; rise .42s)
-            // Hien icon thay chu vi khong du chieu dai
-            if (state.cameras.isNotEmpty()) {
-                EsubGroup(
-                    items = state.cameras.map { it.name },
-                    icons = state.cameras.map { cam ->
-                        M3EIcons.room(when (cam.key) {
-                            "living" -> "sofa"
-                            "kitchen" -> "kitchen"
-                            "outdoor" -> "home"
-                            "server" -> "sparkles"
-                            "bedroom" -> "bed"
-                            "spareroom" -> "archive"
-                            else -> "home"
-                        })
-                    },
-                    selectedIndex = selectedCam,
-                    // Rung tick khi doi camera do EsubGroup tu lam.
-                    onSelect = { vm.selectCamera(it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .riseIn(420),
-                )
-                Spacer(Modifier.height(14.dp))
-                val cam = state.cameras[selectedCam]
-                CameraCard(vm = vm, camKey = cam.key, camName = cam.name)
-                Spacer(Modifier.height(8.dp))
+            SecurityCameraSection(
+                vm = vm,
+                haptic = haptic,
+                onDownloadClip = onDownloadClip,
+                onShareClip = onShareClip,
+            )
 
-                // Recent recordings (rise .46s / .48s)
-                M3ESectionHeader(
-                    title = "Video",
-                    action = "Tải video",
-                    delayMs = 460,
-                    onAction = {
-                        haptic()
-                        vm.refreshRecordings()
-                    },
-                    actionLoading = state.downloadingCams.contains(cam.key),
-                )
-                // Loi tai recordings (port iOS lastError, #17)
-                val recErr = state.recordingErrors[cam.key]
-                if (recErr != null && recs(state, selectedCam).isEmpty()) {
-                    Text(
-                        recErr,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = M3ETokens.Spacing.Xs, vertical = M3ETokens.Spacing.Xs),
-                    )
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    // demo .reclist: padding 2px 2px 6px
-                    contentPadding = PaddingValues(start = M3ETokens.Spacing.Xxs, end = M3ETokens.Spacing.Xxs, top = M3ETokens.Spacing.Xxs, bottom = 6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .riseIn(480),
-                ) {
-                    items(recs(state, selectedCam), key = { it.id }) { rec ->
-                        RecCard(
-                            rec = rec,
-                            // #15: co file → phat ngay; chua co → tai roi tu phat
-                            onClick = { vm.onRecCardClick(rec); haptic() },
-                            downloading = state.downloadingClips.contains(rec.id),
-                            onDownload = onDownloadClip?.let { { it(rec) } },
-                            // #16: nut share tren thumbnail (port iOS)
-                            onShare = onShareClip?.let { { it(rec) } },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            // Sensor grids
+            // Sensor grids: moi luoi collect slice cam bien cua minh
+            // + slice entity (rebind/the them) ben trong SensorGrid.
             SensorGrid(
+                vm = vm,
                 title = "Cửa", delayMs = 500,
-                sensors = state.doorSensors, surfaceKey = "security_door",
-                entityStates = entityStates,
+                sensorsFlow = vm.doorSensors, surfaceKey = "security_door",
             )
             SensorGrid(
+                vm = vm,
                 title = "Chuyển động", delayMs = 520,
-                sensors = motionSensors, surfaceKey = "security_motion",
-                entityStates = entityStates,
+                sensorsFlow = vm.motionSensors, surfaceKey = "security_motion",
             )
             SensorGrid(
+                vm = vm,
                 title = "Môi trường", delayMs = 540,
-                sensors = state.envSensors, surfaceKey = "security_env",
-                entityStates = entityStates,
+                sensorsFlow = vm.envSensors, surfaceKey = "security_env",
             )
         }
 
@@ -301,31 +230,179 @@ fun SecurityScreen(
             }
         }
 
-        // Clip viewer — Dialog full-screen: phu ca navbar (demo .clipov position:fixed z-index:200)
-        clip?.let { c ->
-            ClipOverlay(
-                clip = c,
-                onClose = vm::closeClip,
-                onDownload = onDownloadClip?.let { { it(c) } },
-                onShare = onShareClip?.let { { it(c) } },
-            )
-        }
+        // Clip viewer + live player: host la tu collect, chi
+        // recompose khi mo/dong overlay.
+        ClipOverlayHost(
+            vm = vm,
+            onDownloadClip = onDownloadClip,
+            onShareClip = onShareClip,
+        )
+        LivePlayerHost(vm = vm)
+    }
+}
 
-        // Fullscreen HLS live player — port iOS LiveNativePlayer (#13).
-        livePlayer?.let { (camKey, camName) ->
-            vm.hlsUrl(camKey)?.let { hls ->
-                LivePlayerOverlay(
-                    hlsUrl = hls,
-                    camName = camName,
-                    onClose = vm::closeLivePlayer,
-                )
+/**
+ * Muc camera: collect cameras + selectedCam o la. Danh sach camera
+ * gan nhu tinh (distinct trong ViewModel) nen tick cam bien/entity
+ * khong recompose picker + the camera; recordings tach rieng o
+ * [RecordingsSection] de tick tai clip khong keo picker/camera.
+ */
+@Composable
+private fun SecurityCameraSection(
+    vm: SecurityViewModel,
+    haptic: () -> Unit,
+    onDownloadClip: ((RecordingUi) -> Unit)?,
+    onShareClip: ((RecordingUi) -> Unit)?,
+) {
+    val cameras by vm.cameras.collectAsState()
+    val selectedCam by vm.selectedCam.collectAsState()
+    if (cameras.isEmpty()) return
+    // Camera picker (demo .esub: margin-bottom 14px; rise .42s)
+    // Hien icon thay chu vi khong du chieu dai
+    // remember theo cameras: map moi lan recompose tao List moi
+    // (unstable) lam EsubGroup khong skip duoc.
+    val pickerItems = remember(cameras) { cameras.map { it.name } }
+    val pickerIcons = remember(cameras) {
+        cameras.map { cam ->
+            M3EIcons.room(when (cam.key) {
+                "living" -> "sofa"
+                "kitchen" -> "kitchen"
+                "outdoor" -> "home"
+                "server" -> "sparkles"
+                "bedroom" -> "bed"
+                "spareroom" -> "archive"
+                else -> "home"
+            })
+        }
+    }
+    EsubGroup(
+        items = pickerItems,
+        icons = pickerIcons,
+        selectedIndex = selectedCam,
+        // Rung tick khi doi camera do EsubGroup tu lam.
+        onSelect = { vm.selectCamera(it) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .riseIn(420),
+    )
+    Spacer(Modifier.height(14.dp))
+    val cam = cameras.getOrNull(selectedCam) ?: return
+    CameraCard(vm = vm, camKey = cam.key, camName = cam.name)
+    Spacer(Modifier.height(8.dp))
+    RecordingsSection(
+        vm = vm,
+        haptic = haptic,
+        onDownloadClip = onDownloadClip,
+        onShareClip = onShareClip,
+    )
+    Spacer(Modifier.height(4.dp))
+}
+
+/**
+ * Muc Video: collect slice recordings cua camera dang chon o la
+ * (danh sach clip, dang tai, loi, clip dang tai don le).
+ */
+@Composable
+private fun RecordingsSection(
+    vm: SecurityViewModel,
+    haptic: () -> Unit,
+    onDownloadClip: ((RecordingUi) -> Unit)?,
+    onShareClip: ((RecordingUi) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val recordings by vm.selectedRecordings.collectAsState()
+    val downloading by vm.selectedCamDownloading.collectAsState()
+    val recErr by vm.selectedRecordingError.collectAsState()
+    val downloadingClips by vm.downloadingClips.collectAsState()
+    // Recent recordings (rise .46s / .48s)
+    M3ESectionHeader(
+        title = "Video",
+        action = "Tải video",
+        delayMs = 460,
+        onAction = {
+            haptic()
+            vm.refreshRecordings()
+        },
+        actionLoading = downloading,
+    )
+    // Loi tai recordings (port iOS lastError, #17)
+    if (recErr != null && recordings.isEmpty()) {
+        Text(
+            recErr,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = M3ETokens.Spacing.Xs, vertical = M3ETokens.Spacing.Xs),
+        )
+    }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // demo .reclist: padding 2px 2px 6px
+        contentPadding = PaddingValues(start = M3ETokens.Spacing.Xxs, end = M3ETokens.Spacing.Xxs, top = M3ETokens.Spacing.Xxs, bottom = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .riseIn(480),
+    ) {
+        items(recordings, key = { it.id }) { rec ->
+            // remember theo rec: lambda moi lan recompose lam moi
+            // RecCard khong skip duoc khi 1 clip doi trang thai tai.
+            // Khoa theo ca rec (clipPath doi sau khi tai xong phai
+            // dung ban moi, khong bam nham ban cu chua co file).
+            val onClick = remember(rec) {
+                { vm.onRecCardClick(rec); haptic() }
             }
+            val onDownload = remember(rec, onDownloadClip) {
+                onDownloadClip?.let { cb -> { cb(rec) } }
+            }
+            val onShare = remember(rec, onShareClip) {
+                onShareClip?.let { cb -> { cb(rec) } }
+            }
+            RecCard(
+                rec = rec,
+                // #15: co file → phat ngay; chua co → tai roi tu phat
+                onClick = onClick,
+                downloading = downloadingClips.contains(rec.id),
+                onDownload = onDownload,
+                // #16: nut share tren thumbnail (port iOS)
+                onShare = onShare,
+            )
         }
     }
 }
 
-private fun recs(state: SecurityUiState, selectedCam: Int): List<RecordingUi> =
-    state.cameras.getOrNull(selectedCam)?.let { state.recordings[it.key] }.orEmpty()
+/** Host clip viewer: collect clip o la. */
+@Composable
+private fun ClipOverlayHost(
+    vm: SecurityViewModel,
+    onDownloadClip: ((RecordingUi) -> Unit)?,
+    onShareClip: ((RecordingUi) -> Unit)?,
+) {
+    val clip by vm.clip.collectAsState()
+    // Clip viewer — Dialog full-screen: phu ca navbar (demo .clipov position:fixed z-index:200)
+    clip?.let { c ->
+        ClipOverlay(
+            clip = c,
+            onClose = vm::closeClip,
+            onDownload = onDownloadClip?.let { { it(c) } },
+            onShare = onShareClip?.let { { it(c) } },
+        )
+    }
+}
+
+/** Host live player: collect livePlayer o la. */
+@Composable
+private fun LivePlayerHost(vm: SecurityViewModel) {
+    val livePlayer by vm.livePlayer.collectAsState()
+    // Fullscreen HLS live player — port iOS LiveNativePlayer (#13).
+    livePlayer?.let { (camKey, camName) ->
+        vm.hlsUrl(camKey)?.let { hls ->
+            LivePlayerOverlay(
+                hlsUrl = hls,
+                camName = camName,
+                onClose = vm::closeLivePlayer,
+            )
+        }
+    }
+}
 
 // ---------- camera ----------
 
@@ -614,6 +691,34 @@ private fun RecCard(
 
 // ---------- sensors ----------
 
+/**
+ * Phan entity tho ma luoi cam bien that su hien: trang thai on/off,
+ * state tho, gia tri so, phut tu luc doi. Chieu (project) truoc
+ * distinct de tick attributes/lastUpdated khong keo recompose.
+ * minutesAgo tinh lai trong map moi emission nen dong "X phut
+ * truoc" van cap nhat khi qua moc phut nhu truoc.
+ */
+private data class EntitySlice(
+    val isOn: Boolean,
+    val state: String,
+    val numericState: Double?,
+    val minutesAgo: Int?,
+)
+
+private fun sliceEntities(
+    states: Map<String, HomeEntity>,
+    ids: Set<String>,
+): Map<String, EntitySlice> = ids.mapNotNull { id ->
+    states[id]?.let { e ->
+        id to EntitySlice(
+            isOn = e.isOn,
+            state = e.state,
+            numericState = e.numericState,
+            minutesAgo = e.minutesAgo(),
+        )
+    }
+}.toMap()
+
 /** Item luoi cam bien: the that hoac the nguoi dung them. */
 private data class SensorGridItem(
     val key: String,
@@ -623,12 +728,15 @@ private data class SensorGridItem(
 
 @Composable
 private fun SensorGrid(
+    vm: SecurityViewModel,
     title: String,
     delayMs: Int,
-    sensors: List<SensorUi>,
+    sensorsFlow: StateFlow<List<SensorUi>>,
     surfaceKey: String,
-    entityStates: Map<String, HomeEntity> = emptyMap(),
 ) {
+    // Collect slice cam bien cua rieng luoi nay o la: tick cua luoi
+    // khac / camera / entity la khong recompose luoi nay.
+    val sensors by sensorsFlow.collectAsState()
     // v111: keo-tha + mat do 2/3/4 nhu the phong. Persist RIENG tung
     // luoi (iOS security.door/motion/env): truoc day 3 luoi chung
     // "security_sensors" ghi de thu tu/mat do cua nhau.
@@ -661,6 +769,32 @@ private fun SensorGrid(
         v, surfaceKey, PageEditState.addedVersion,
     ) { addedCardsOf(context, surfaceKey) }
 
+    // Slice entity tho: luoi chi can entity bi rebind (override) va
+    // entity cua the them. Map ca nha tick lien tuc nhung slice chi
+    // emit khi dung cac entity nay doi (isOn/state/so/phut truoc);
+    // danh sach entityId cho form sua collect rieng khi form mo.
+    val neededIds = remember(overrides, added) {
+        buildSet {
+            overrides.values.forEach { o ->
+                o?.entityBindings?.get("main")
+                    ?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+            added.forEach { card ->
+                card.entityIdOrEmpty.takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+    }
+    val entitySliceFlow = remember(vm.rawEntityStates, neededIds) {
+        vm.rawEntityStates
+            .map { sliceEntities(it, neededIds) }
+            .distinctUntilChanged()
+    }
+    val entityStates by entitySliceFlow.collectAsState(
+        initial = remember(neededIds) {
+            sliceEntities(vm.rawEntityStates.value, neededIds)
+        },
+    )
+
     fun effective(s: SensorUi): SensorUi {
         val o = overrides[s.entityId] ?: return s
         val boundId = o.entityBindings["main"]?.takeIf { it.isNotBlank() }
@@ -671,7 +805,7 @@ private fun SensorGrid(
             // Rebind: trang thai theo entity moi (on/off); thoi gian
             // doi gan nhat lay tu entity moi neu tinh duoc.
             isOn = bound?.isOn ?: s.isOn,
-            lastChange = bound?.minutesAgo()?.let { mins ->
+            lastChange = bound?.minutesAgo?.let { mins ->
                 when {
                     mins < 1 -> "Vừa xong"
                     mins < 60 -> "$mins phút trước"
@@ -705,11 +839,15 @@ private fun SensorGrid(
         delayMs = delayMs,
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val items = buildList {
-            sensors
-                .filter { overrides[it.entityId]?.hidden != true }
-                .forEach { add(SensorGridItem(it.entityId, it, null)) }
-            added.forEach { add(SensorGridItem("added:${it.id}", null, it)) }
+        // remember: buildList moi lan recompose tao List moi
+        // (unstable) lam DragCardGrid khong skip duoc.
+        val items = remember(sensors, overrides, added) {
+            buildList {
+                sensors
+                    .filter { overrides[it.entityId]?.hidden != true }
+                    .forEach { add(SensorGridItem(it.entityId, it, null)) }
+                added.forEach { add(SensorGridItem("added:${it.id}", null, it)) }
+            }
         }
         com.smarthome.hume.core.ui.components.DragCardGrid(
             items = items,
@@ -802,6 +940,15 @@ private fun SensorGrid(
     }
     // Form sua cam bien / the them.
     editKey?.let { key ->
+        // Danh sach entityId cho picker: chi collect khi form mo,
+        // distinct theo tap khoa (tick gia tri khong emit lai).
+        val knownIds by remember(vm.rawEntityStates) {
+            vm.rawEntityStates
+                .map { it.keys.toList() }
+                .distinctUntilChanged()
+        }.collectAsState(
+            initial = remember { vm.rawEntityStates.value.keys.toList() },
+        )
         val sensor = sensors.firstOrNull { it.entityId == key }
         val addedCard = added.firstOrNull { "added:${it.id}" == key }
         when {
@@ -835,7 +982,7 @@ private fun SensorGrid(
                                 }
                             },
                             knownEntities = knownEntityIdsForKind(
-                                entityStates.keys, "sensor",
+                                knownIds, "sensor",
                                 o?.entityBindings?.get("main")
                                     ?: sensor.entityId,
                             ),
@@ -881,7 +1028,7 @@ private fun SensorGrid(
                             valueText = entityStates[addedCard.entityIdOrEmpty]
                                 ?.state ?: "—",
                             knownEntities = knownEntityIdsForKind(
-                                entityStates.keys, "sensor",
+                                knownIds, "sensor",
                                 addedCard.entityIdOrEmpty,
                             ),
                         ),

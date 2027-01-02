@@ -98,7 +98,7 @@ fun LightsSheet(
     var deleteKey by remember { mutableStateOf<String?>(null) }
     val customV = customVersion
     val distinctLights = lights.distinctBy { it.entityId }
-    val overrides = remember(customV, distinctLights) {
+    val overrides = remember(customV, distinctLights.map { it.entityId }) {
         distinctLights.associate {
             it.entityId to cardOverrideOf(context, surface, it.entityId)
         }

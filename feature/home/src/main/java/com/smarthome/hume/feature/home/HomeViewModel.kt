@@ -9,13 +9,24 @@ import com.smarthome.hume.core.data.AiRepository
 import com.smarthome.hume.core.data.AiTip
 import com.smarthome.hume.core.data.HomeRepository
 import com.smarthome.hume.core.data.HumeGraph
+import androidx.compose.runtime.Immutable
+import com.smarthome.hume.core.model.AlarmUi
+import com.smarthome.hume.core.model.BatteryUi
+import com.smarthome.hume.core.model.ConnectionState
+import com.smarthome.hume.core.model.DeviceUi
+import com.smarthome.hume.core.model.HomeNotification
 import com.smarthome.hume.core.model.HomeUiState
 import com.smarthome.hume.core.model.RoomUi
+import com.smarthome.hume.core.model.SolarDay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -43,11 +54,59 @@ data class HomeScreenUi(
     val isRefreshing: Boolean = false,
 )
 
+/** Lat cat header trang Nha: chi doi khi ten/avatar/ket noi doi. */
+@Immutable
+data class HomeHeaderUi(
+    val userName: String = "",
+    val avatarUrl: String? = null,
+    val userKey: String = "",
+    val connectionState: ConnectionState = ConnectionState.Disconnected,
+)
+
+/** Lat cat the dien mat troi tuan. */
+@Immutable
+data class HomeSolarUi(
+    val week: List<SolarDay> = emptyList(),
+    val todayKwh: Double? = null,
+)
+
 class HomeViewModel(
     private val repo: HomeRepository,
 ) : ViewModel() {
 
     val state: StateFlow<HomeUiState> = repo.homeState
+
+    // ---- Lat cat state theo muc/the (2027-01-02, dao lop state) ----
+    // Truoc day HomeScreen collect toan bo HomeUiState + entityStates o
+    // dinh: moi tick entity (pin realtime 0,5s, cam bien...) recompose
+    // ca trang, the con nhan List/Map unstable nen khong skip duoc.
+    // Nay moi muc collect lat cat rieng qua map + distinctUntilChanged:
+    // tick chi cham muc nao gia tri that su doi (equals), cac muc con
+    // lai khong recompose ke ca khi dang animation.
+    private fun <T> slice(transform: (HomeUiState) -> T): StateFlow<T> =
+        state.map(transform).distinctUntilChanged().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            transform(state.value),
+        )
+
+    val header: StateFlow<HomeHeaderUi> = slice {
+        HomeHeaderUi(it.userName, it.avatarUrl, it.userKey, it.connectionState)
+    }
+    val alarm: StateFlow<AlarmUi?> = slice { it.alarm }
+    val lightsOnCount: StateFlow<Int> = slice { it.lightsOn.size }
+    val lightsOn: StateFlow<List<DeviceUi>> = slice { it.lightsOn }
+    val solar: StateFlow<HomeSolarUi> = slice {
+        HomeSolarUi(it.solarWeek, it.solarTodayKwh)
+    }
+    val battery: StateFlow<BatteryUi> = slice { it.battery }
+    val rooms: StateFlow<List<RoomUi>> = slice { it.rooms }
+    val notifications: StateFlow<List<HomeNotification>> =
+        slice { it.notifications }
+
+    /** Goi y rule-based tinh san ngoai composition, chi phat khi doi. */
+    val suggestTips: StateFlow<List<SuggestTip>> = slice { buildSuggestTips(it) }
+    val batterySoc: StateFlow<Int> = slice { it.battery.soc }
 
     /** (Batch D, GAP-07) Trang thai tho HA cho the mo rong trong phong. */
     val entityStates: StateFlow<Map<String, com.smarthome.hume.core.model.HomeEntity>> =

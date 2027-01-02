@@ -31,7 +31,7 @@ import com.smarthome.hume.core.ui.theme.M3ETokens
 import com.smarthome.hume.core.ui.components.M3ETextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,9 +61,9 @@ import com.smarthome.hume.core.ui.components.rememberHaptic
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiSettingsCard(vm: MeViewModel) {
-    val settings by vm.aiSettings.collectAsState()
-    val testing by vm.aiTesting.collectAsState()
-    val testResult by vm.aiTestResult.collectAsState()
+    val settings by vm.aiSettings.collectAsStateWithLifecycle()
+    val testing by vm.aiTesting.collectAsStateWithLifecycle()
+    val testResult by vm.aiTestResult.collectAsStateWithLifecycle()
     val haptic = rememberHaptic()
     val cs = MaterialTheme.colorScheme
 

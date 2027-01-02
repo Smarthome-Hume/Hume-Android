@@ -1,6 +1,9 @@
 package com.smarthome.hume.core.model
 
+import androidx.compose.runtime.Immutable
+
 /** Phien dang nhap Home Assistant: 2 duong song song local + remote. */
+@Immutable
 data class AuthSession(
     val localUrl: String = "",
     val remoteUrl: String = "",
@@ -34,6 +37,7 @@ sealed interface AuthResult {
  * - cfClientId / cfClientSecret: Cloudflare Access Service Token de app
  *   vuot qua man hinh Access (Frigate goc khong co auth).
  */
+@Immutable
 data class FrigateRemoteConfig(
     val remoteUrl: String = "",
     val cfClientId: String = "",

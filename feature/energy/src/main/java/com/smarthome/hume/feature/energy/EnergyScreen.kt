@@ -94,8 +94,12 @@ fun EnergyScreen(
     /** (N-05) An node Pin tren flow card -> mo trang Powerwall (port iOS M3EEnergyView.swift:172,227). */
     onOpenPowerwall: () -> Unit = {},
 ) {
-    val state by vm.state.collectAsState()
-    val ui by vm.ui.collectAsState()
+    // Chi collect slice o dinh: tab + 2 tin hieu banner. Du lieu tung
+    // the do chinh the collect slice cua minh (EnergyViewModel), nen
+    // entity tick realtime khong recompose ca man hinh nua.
+    val tab by vm.tab.collectAsState()
+    val gridAlertInput by vm.gridAlertInput.collectAsState()
+    val pumpOn by vm.pumpOn.collectAsState()
     val haptic = rememberHaptic()
     val scope = rememberCoroutineScope()
     var paneVisible by remember { mutableStateOf(true) }
@@ -107,9 +111,9 @@ fun EnergyScreen(
     // (A6, port iOS v93/v106) Pill truot NGAY khi bam (state optimistic
     // rieng), pane nang doi sau 180ms — truoc day pill cho theo delay
     // 180ms + rebuild pane cung luc nen tre va giat.
-    var pillTab by remember { mutableStateOf(ui.tab) }
+    var pillTab by remember { mutableStateOf(tab) }
     var selectJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    LaunchedEffect(ui.tab) { pillTab = ui.tab }
+    LaunchedEffect(tab) { pillTab = tab }
 
     // Doi subtab: fade/slide 180ms + vibrate 6ms (demo .etab/.pre)
     fun selectTab(i: Int) {
@@ -134,23 +138,23 @@ fun EnergyScreen(
     // Banner canh bao (port iOS M3EEnergyView.swift:72-176 +
     // GridAlertMonitor/PumpAlertMonitor): chi bao khi CHUYEN trang thai
     // trong luc man hinh dang mo, mau dau tien chi dong bo im lang.
-    // Du lieu Android da co san: state.flow.gridOn tu
+    // Du lieu Android da co san: flow.gridOn tu
     // sensor.solis_s6_eh1p_status_string_3 (AppEnergyRepository,
     // watched o EnergyWatchedIds/HomeBatteryWatchedIds) va
-    // state.water.pumpOn tu binary_sensor.r_ro_m_01 (watched o
-    // WaterWatchedIds) — khong entity nao chua watch.
+    // water.pumpOn tu binary_sensor.r_ro_m_01 (watched o
+    // WaterWatchedIds) — khong entity nao chua watch. O day chi
+    // collect 2 slice vm.gridAlertInput / vm.pumpOn.
     // Luu y: iOS monitor chay cap app (HumeApp) + gui notification he
     // thong; ban port nay chi banner + rung trong man hinh Nang luong
     // (ngoai pham vi file duoc sua de lam monitor cap app/notification).
     var gridAlert by remember { mutableStateOf<Boolean?>(null) }
     var lastGridOn by remember { mutableStateOf<Boolean?>(null) }
-    val gridRawValid = state.flow.inverterStatus.trim().lowercase()
-        .let { it.isNotEmpty() && it != "unavailable" && it != "unknown" && it != "none" }
-    LaunchedEffect(state.flow.gridOn, gridRawValid) {
+    LaunchedEffect(gridAlertInput) {
         // State khong hop le bo qua, khong tinh chuyen doi (iOS
         // GridAlertMonitor.isValidState) — tranh bao gia luc khoi tao.
-        if (!gridRawValid) return@LaunchedEffect
-        val on = state.flow.gridOn
+        // (valid tinh trong slice vm.gridAlertInput.)
+        if (!gridAlertInput.valid) return@LaunchedEffect
+        val on = gridAlertInput.gridOn
         val last = lastGridOn
         lastGridOn = on
         if (last == null || last == on) return@LaunchedEffect
@@ -165,8 +169,8 @@ fun EnergyScreen(
     }
     var pumpAlert by remember { mutableStateOf(false) }
     var pumpAlertedRun by remember { mutableStateOf(false) }
-    LaunchedEffect(state.water.pumpOn) {
-        if (state.water.pumpOn) {
+    LaunchedEffect(pumpOn) {
+        if (pumpOn) {
             // Bom chay lien tuc 7 phut -> bao 1 lan cho lan chay nay
             // (iOS PumpAlertMonitor.alertAfterSeconds = 7*60); bam
             // "Da biet" chi an banner, khong bao lai toi khi bom tat.
@@ -187,7 +191,7 @@ fun EnergyScreen(
     // Deep-link "Xem pin": chuyen sang sub-tab Dien mat troi roi cuon toi the nang luong.
     LaunchedEffect(deepLink) {
         if (deepLink != "battery") return@LaunchedEffect
-        if (ui.tab != EnergySubTab.Solar) {
+        if (tab != EnergySubTab.Solar) {
             paneVisible = false
             delay(180)
             vm.setTab(EnergySubTab.Solar)
@@ -235,7 +239,9 @@ fun EnergyScreen(
         item {
             EsubGroup(
                 // Thu tu + ten theo iOS (solar -> electric -> water, batch C them "Nước RO").
-                items = listOf("Điện mặt trời", "Điện lưới", "Nước RO"),
+                // remember: listOf moi lan recompose la List unstable,
+                // EsubGroup khong skip duoc du noi dung khong doi.
+                items = remember { listOf("Điện mặt trời", "Điện lưới", "Nước RO") },
                 selectedIndex = pillTab.ordinal,
                 // A6: chu segment 15sp nhu iOS v106/v108.
                 // User 15:21: chu segment be lai (iOS 15pt -> 14sp tren Android).
@@ -284,17 +290,17 @@ fun EnergyScreen(
         }
         item {
             Box(Modifier.paneFade(paneVisible)) {
-                when (ui.tab) {
+                when (tab) {
                     EnergySubTab.Electric -> EnergyConsTab(
-                        state = state, ui = ui, vm = vm, risePlayed = risePlayed,
+                        vm = vm, risePlayed = risePlayed,
                     )
                     EnergySubTab.Solar -> EnergySolarTab(
-                        state = state, ui = ui, vm = vm, risePlayed = risePlayed,
+                        vm = vm, risePlayed = risePlayed,
                         energyBivr = energyBivr,
                         onBatteryClick = onOpenPowerwall,
                     )
                     EnergySubTab.Water -> EnergyWaterTab(
-                        state = state, risePlayed = risePlayed,
+                        vm = vm, risePlayed = risePlayed,
                     )
                 }
             }
@@ -340,15 +346,19 @@ fun EnergyScreen(
             }
             }
         }
-        // Popup tai cho (muc 14): phu len noi dung tab, khong dieu huong
-        InsightPopupOverlay(
-            popup = insightPopup,
-            battery = state.battery,
-            toggleStates = state.toggleStates,
-            onToggle = vm::toggle,
-            onDismiss = { insightPopup = null },
-            cost = state.cost,
-        )
+        // Popup tai cho (muc 14): phu len noi dung tab, khong dieu huong.
+        // Host la: chi khi popup mo moi collect battery/toggleStates/
+        // cost — dong thi khong subscribe, tick khong cham toi day.
+        // (Exit animation chay xong trong overlay roi moi goi
+        // onDismiss -> insightPopup = null, nen gate nay khong cat
+        // animation dong.)
+        insightPopup?.let { popup ->
+            InsightPopupHost(
+                vm = vm,
+                popup = popup,
+                onDismiss = { insightPopup = null },
+            )
+        }
     }
 }
 
@@ -424,4 +434,24 @@ private fun EnergyAlertBanner(
             )
         }
     }
+}
+
+/** Host popup goi y: collect slice o la, chi khi popup dang mo. */
+@Composable
+private fun InsightPopupHost(
+    vm: EnergyViewModel,
+    popup: InsightPopup,
+    onDismiss: () -> Unit,
+) {
+    val battery by vm.battery.collectAsState()
+    val toggleStates by vm.toggleStates.collectAsState()
+    val cost by vm.cost.collectAsState()
+    InsightPopupOverlay(
+        popup = popup,
+        battery = battery,
+        toggleStates = toggleStates,
+        onToggle = vm::toggle,
+        onDismiss = onDismiss,
+        cost = cost,
+    )
 }

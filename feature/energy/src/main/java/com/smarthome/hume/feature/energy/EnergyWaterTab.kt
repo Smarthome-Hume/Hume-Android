@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.smarthome.hume.core.model.EnergyUiState
-import com.smarthome.hume.core.model.WaterUiState
 import com.smarthome.hume.core.ui.components.M3ECard
 import com.smarthome.hume.core.ui.components.MarqueeText
 import com.smarthome.hume.core.ui.components.NumberFlowText
@@ -47,7 +46,7 @@ import java.util.Locale
 /**
  * Sub-tab Nuoc RO (Batch C, GAP-01 — port iOS EnergyWaterTab.swift).
  * Ba nhom the, dung thu tu iOS: Su dung -> Do sach -> luoi sensor cards.
- * Du lieu lay tu state.water / state.waterWeek (AppEnergyRepository build
+ * Du lieu lay tu slice vm.waterHeadline/waterTds/waterSensors/waterWeek (AppEnergyRepository build
  * tu entity HA .22, xem comment o WaterUiState) — tab nay khong tu goi HA.
  * Khong copy uiThrottle 2s cua iOS; khong hien loi 4-5.
  *
@@ -75,16 +74,18 @@ private fun waterAgo(minutes: Int?): String {
 
 @Composable
 fun EnergyWaterTab(
-    state: EnergyUiState,
+    vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
+    // Khong collect state o tab: moi the tu collect slice nuoc
+    // cua minh o la, tick dien/pin khong recompose tab nuoc.
     val context = LocalContext.current
     // v111 iOS energy.water: the keo sap xep doc, khoa 1/dong.
     // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
     // (truoc day chi bieu do tuan co menu, TDS/cam bien khong).
     com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = listOf("week", "tds", "sensors"),
+        items = remember { listOf("week", "tds", "sensors") },
         surfaceKey = "energy_water",
         keyOf = { it },
         modifier = modifier.fillMaxWidth(),
@@ -96,13 +97,13 @@ fun EnergyWaterTab(
         customizeInfo = { card -> waterCustomizeInfo(card) },
         customizePreview = { card, templateId ->
             when (card) {
-                "week" -> WaterWeekCard(state, risePlayed, templateId)
+                "week" -> WaterWeekCard(vm, risePlayed, templateId)
                 else -> com.smarthome.hume.core.ui.components
                     .SectionTemplateShell(templateId = templateId) {
                         if (card == "tds") {
-                            WaterTdsCard(state.water, risePlayed)
+                            WaterTdsCard(vm, risePlayed)
                         } else {
-                            WaterSensorsGrid(state.water, risePlayed)
+                            WaterSensorsGrid(vm, risePlayed)
                         }
                     }
             }
@@ -110,12 +111,12 @@ fun EnergyWaterTab(
     ) { card ->
         when (card) {
             "week" -> WaterWeekCard(
-                state, risePlayed,
+                vm, risePlayed,
                 cardOverrideOf(context, "energy_water", "week")
                     ?.templateId,
             )
-            "tds" -> WaterTdsCard(state.water, risePlayed)
-            else -> WaterSensorsGrid(state.water, risePlayed)
+            "tds" -> WaterTdsCard(vm, risePlayed)
+            else -> WaterSensorsGrid(vm, risePlayed)
         }
     }
 }
@@ -163,12 +164,13 @@ private fun waterCustomizeInfo(
 
 @Composable
 private fun WaterWeekCard(
-    state: EnergyUiState,
+    vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val w = state.water
+    val w by vm.waterHeadline.collectAsState()
+    val waterWeek by vm.waterWeek.collectAsState()
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
         contentPadding = M3ETokens.Spacing.Xl,
@@ -260,8 +262,8 @@ private fun WaterWeekCard(
         }
         // Khe title->chart 14->10dp = 0,60 x title 17 (Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
-        val vals = state.waterWeek.map { it.kwh.toFloat() }
-        val labels = state.waterWeek.map { it.label }
+        val vals = remember(waterWeek) { waterWeek.map { it.kwh.toFloat() } }
+        val labels = remember(waterWeek) { waterWeek.map { it.label } }
         if (vals.isNotEmpty()) {
             TemplateChartView(
                 templateId = templateId, values = vals,
@@ -282,10 +284,11 @@ private fun WaterWeekCard(
 // ---------- 2. Do sach nuoc (TDS + badge + thang 5 muc) ----------
 
 @Composable
-private fun WaterTdsCard(w: WaterUiState, risePlayed: MutableSet<String>) {
+private fun WaterTdsCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val tdsValue by vm.waterTds.collectAsState()
     val cs = MaterialTheme.colorScheme
     val extra = LocalHumeExtraColors.current
-    val tds = w.tds
+    val tds = tdsValue
     // Badge theo thang ngu nghia iOS: <50 rat sach (success), <100 sach
     // (primary), <200 trung binh (tertiary), con lai kem (error).
     val (badge, badgeBg, badgeFg) = when {
@@ -422,7 +425,8 @@ private fun WaterTdsCard(w: WaterUiState, risePlayed: MutableSet<String>) {
 // ---------- 3. Luoi sensor cards (mau M3ESensorCard cua iOS) ----------
 
 @Composable
-private fun WaterSensorsGrid(w: WaterUiState, risePlayed: MutableSet<String>) {
+private fun WaterSensorsGrid(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val w by vm.waterSensors.collectAsState()
     val filterActive = w.filterPct > 0
     Column(
         verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap), // cắt dưới iOS theo lệnh user 22:03 (14→10dp)

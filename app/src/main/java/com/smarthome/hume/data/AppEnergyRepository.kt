@@ -62,8 +62,13 @@ class AppEnergyRepository(
     private var lastDonutTotalKwh: Double = 0.0
     private var lastDonutRebuildMs: Long = 0L
 
+    // Dung state ngoai UI thread, tuan tu 1 luong (cache donut dung
+    // chung field) — xem AppHomeRepository.buildDispatcher.
+    private val buildDispatcher =
+        kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+
     init {
-        scope.launch {
+        scope.launch(buildDispatcher) {
             combine(ha.entities, ha.registry, ha.labels, ha.deviceLabels) { e, r, l, dl ->
                 buildState(e, r, l, dl)
             }.collect { _state.value = it }
@@ -100,9 +105,13 @@ class AppEnergyRepository(
 
     /** Rebuild state tu entities hien tai de bat thiet bi moi (port iOS 15s rediscovery). */
     override fun refreshDevices() {
-        _state.value = buildState(
-            ha.entities.value, ha.registry.value, ha.labels.value, ha.deviceLabels.value,
-        )
+        // Cung luong dung state voi collect o init, tranh dua field cache.
+        scope.launch(buildDispatcher) {
+            _state.value = buildState(
+                ha.entities.value, ha.registry.value,
+                ha.labels.value, ha.deviceLabels.value,
+            )
+        }
     }
 
     override fun refreshHistory() {

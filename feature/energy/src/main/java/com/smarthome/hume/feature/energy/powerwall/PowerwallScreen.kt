@@ -99,8 +99,9 @@ fun PowerwallScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = com.smarthome.hume.core.ui.theme.LocalHumeExtraColors.current
-    val payload by vm.payload.collectAsState()
-    val payloadJson by vm.payloadJson.collectAsState()
+    // Khong collect payload/payloadJson o dinh: payloadJson collect
+    // trong PowerwallWebView (la), payload chi collect khi sheet mo
+    // (host ben duoi). Tick BMS khong recompose title/fade nua.
 
     // Theme vars nhu iOS themeVars(colors:isDark:). Day lai moi khi doi seed /
     // sang-toi (body observe truc tiep — iOS: tinh themeVars NGOAI
@@ -151,102 +152,15 @@ fun PowerwallScreen(
             .fillMaxSize()
             .background(LocalHumeExtraColors.current.pageBackground),
     ) {
-        // Webview full man ben duoi.
-        AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    // Bundle la file don trong assets: can file access
-                    // de load file:///android_asset/... (mac dinh bat).
-                    settings.allowFileAccess = true
-                    settings.setSupportZoom(false)
-                    // Nen webview theo theme (tranh flash trang luc load).
-                    // Chi doi nen native — mau HTML ben trong van la mac
-                    // dinh cua bundle cho toi khi theme JS chay xong, nen
-                    // WebView van giu alpha 0 toi luc do (xem pageReady).
-                    setBackgroundColor(extra.pageBackground.toArgb())
-                    addJavascriptInterface(bridge, "HumeAndroid")
-                    // (a) Chan doan vung 3D trong tren may that: truoc day
-                    // khong co WebChromeClient nen console JS + loi load
-                    // hoan toan vo hinh (ca vong render cua bundle cung
-                    // nuot loi theo tung frame). Chuyen tat ca ve Logcat
-                    // tag PowerwallWebView de lan test sau doc duoc loi
-                    // that (WebGL/context/shader) thay vi doan.
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                            Log.d(
-                                TAG,
-                                "[${message.messageLevel()}] ${message.message()} " +
-                                    "(${message.sourceId()}:${message.lineNumber()})",
-                            )
-                            return true
-                        }
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            error: WebResourceError,
-                        ) {
-                            if (request.isForMainFrame) {
-                                Log.e(
-                                    TAG,
-                                    "load error ${error.errorCode}: ${error.description} " +
-                                        "url=${request.url}",
-                                )
-                            }
-                        }
-
-                        override fun onReceivedHttpError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            errorResponse: WebResourceResponse,
-                        ) {
-                            if (request.isForMainFrame) {
-                                Log.e(
-                                    TAG,
-                                    "HTTP ${errorResponse.statusCode} url=${request.url}",
-                                )
-                            }
-                        }
-
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            bridge.markReady(view)
-                            // Day noi dung xuong duoi title o trang thai
-                            // cao nhat (iOS v61: contentInset 130).
-                            view.evaluateJavascript(
-                                "document.querySelector('.wrap').style.paddingTop='${CONTENT_TOP_INSET_PX}px';",
-                                null,
-                            )
-                            // Theme + data day qua bridge; callback chi
-                            // chay khi evaluateJavascript da thuc thi xong
-                            // trong trang — pageReady (fade in) doi ca hai
-                            // de khong lo lan ve sai mau / the "-" luc moi vao.
-                            bridge.pushTheme(themeJson) { themeApplied = true }
-                            bridge.pushData(payloadJson) { dataApplied = true }
-                        }
-                    }
-                    loadUrl("file:///android_asset/$POWERWALL_ASSET_PATH")
-                }
-            },
-            update = { webView ->
-                // Theme day ngay (hiem); data chi day khi payload doi that
-                // (ViewModel da sample 2s + distinct — nhu iOS updateUIView;
-                // payloadJson da duoc seed tu cache luc mo trang nen thuong
-                // co ngay truoc khi WebView load xong).
-                webView.setBackgroundColor(extra.pageBackground.toArgb())
-                bridge.pushTheme(themeJson)
-                bridge.pushData(payloadJson)
-            },
-            onRelease = { webView ->
-                webView.stopLoading()
-                webView.destroy()
-            },
-            // Alpha 0 trong luc chua san sang (khong dung GONE — xem
-            // comment o dau file). Title + fade native nam tren van hien
-            // binh thuong trong luc doi.
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = webViewAlpha.value },
+        // Webview full man ben duoi (la rieng collect payloadJson).
+        PowerwallWebView(
+            vm = vm,
+            bridge = bridge,
+            themeJson = themeJson,
+            pageBackground = extra.pageBackground,
+            webViewAlpha = webViewAlpha,
+            onThemeApplied = { themeApplied = true },
+            onDataApplied = { dataApplied = true },
         )
         // v63/v74: lop fade gradient kieu Zalo — lop RIENG giua webview va
         // title: dac 0.95 o tren, gradient 72dp mo dan xuong trong suot;
@@ -298,6 +212,8 @@ fun PowerwallScreen(
     // PowerwallPackSheet.kt). Dat o day (ngoai WebView) de sheet khong bi
     // render lai theo tung lan payload doi; sheet tu doc live data ben trong.
     packSheetKey?.let { key ->
+        // Host la: chi khi sheet mo moi collect payload.
+        val payload by vm.payload.collectAsState()
         PowerwallPackSheet(
             packKey = key,
             payload = payload,
@@ -307,11 +223,131 @@ fun PowerwallScreen(
     // v65/v73: sheet setting native — detent theo chieu cao noi dung do that
     // (xem PowerwallSettingsSheet), bo 60, nen surfaceContainer.
     if (settingsOpen) {
+        val payload by vm.payload.collectAsState()
         PowerwallSettingsSheet(
             payload = payload,
             onDismiss = { settingsOpen = false },
         )
     }
+}
+
+
+/**
+ * WebView Powerwall (la): collect payloadJson tai day de tick BMS
+ * chi recompose wrapper nay (AndroidView.update day data moi vao
+ * trang nhu cu), khong keo title/fade/sheet o PowerwallScreen.
+ * Factory van thay payloadJson/themeJson cua lan compose dau tien
+ * nhu truoc; ban moi nhat di qua update + bridge dedup.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun PowerwallWebView(
+    vm: PowerwallViewModel,
+    bridge: PowerwallBridge,
+    themeJson: String,
+    pageBackground: androidx.compose.ui.graphics.Color,
+    webViewAlpha: androidx.compose.runtime.State<Float>,
+    onThemeApplied: () -> Unit,
+    onDataApplied: () -> Unit,
+) {
+    val payloadJson by vm.payloadJson.collectAsState()
+    // Webview full man ben duoi.
+    AndroidView(
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                // Bundle la file don trong assets: can file access
+                // de load file:///android_asset/... (mac dinh bat).
+                settings.allowFileAccess = true
+                settings.setSupportZoom(false)
+                // Nen webview theo theme (tranh flash trang luc load).
+                // Chi doi nen native — mau HTML ben trong van la mac
+                // dinh cua bundle cho toi khi theme JS chay xong, nen
+                // WebView van giu alpha 0 toi luc do (xem pageReady).
+                setBackgroundColor(pageBackground.toArgb())
+                addJavascriptInterface(bridge, "HumeAndroid")
+                // (a) Chan doan vung 3D trong tren may that: truoc day
+                // khong co WebChromeClient nen console JS + loi load
+                // hoan toan vo hinh (ca vong render cua bundle cung
+                // nuot loi theo tung frame). Chuyen tat ca ve Logcat
+                // tag PowerwallWebView de lan test sau doc duoc loi
+                // that (WebGL/context/shader) thay vi doan.
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        Log.d(
+                            TAG,
+                            "[${message.messageLevel()}] ${message.message()} " +
+                                "(${message.sourceId()}:${message.lineNumber()})",
+                        )
+                        return true
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        error: WebResourceError,
+                    ) {
+                        if (request.isForMainFrame) {
+                            Log.e(
+                                TAG,
+                                "load error ${error.errorCode}: ${error.description} " +
+                                    "url=${request.url}",
+                            )
+                        }
+                    }
+
+                    override fun onReceivedHttpError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        errorResponse: WebResourceResponse,
+                    ) {
+                        if (request.isForMainFrame) {
+                            Log.e(
+                                TAG,
+                                "HTTP ${errorResponse.statusCode} url=${request.url}",
+                            )
+                        }
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        bridge.markReady(view)
+                        // Day noi dung xuong duoi title o trang thai
+                        // cao nhat (iOS v61: contentInset 130).
+                        view.evaluateJavascript(
+                            "document.querySelector('.wrap').style.paddingTop='${CONTENT_TOP_INSET_PX}px';",
+                            null,
+                        )
+                        // Theme + data day qua bridge; callback chi
+                        // chay khi evaluateJavascript da thuc thi xong
+                        // trong trang — pageReady (fade in) doi ca hai
+                        // de khong lo lan ve sai mau / the "-" luc moi vao.
+                        bridge.pushTheme(themeJson) { onThemeApplied() }
+                        bridge.pushData(payloadJson) { onDataApplied() }
+                    }
+                }
+                loadUrl("file:///android_asset/$POWERWALL_ASSET_PATH")
+            }
+        },
+        update = { webView ->
+            // Theme day ngay (hiem); data chi day khi payload doi that
+            // (ViewModel da sample 2s + distinct — nhu iOS updateUIView;
+            // payloadJson da duoc seed tu cache luc mo trang nen thuong
+            // co ngay truoc khi WebView load xong).
+            webView.setBackgroundColor(pageBackground.toArgb())
+            bridge.pushTheme(themeJson)
+            bridge.pushData(payloadJson)
+        },
+        onRelease = { webView ->
+            webView.stopLoading()
+            webView.destroy()
+        },
+        // Alpha 0 trong luc chua san sang (khong dung GONE — xem
+        // comment o dau file). Title + fade native nam tren van hien
+        // binh thuong trong luc doi.
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = webViewAlpha.value },
+    )
 }
 
 /** Duong dan bundle trong assets (module :feature:energy, merge vao APK). */

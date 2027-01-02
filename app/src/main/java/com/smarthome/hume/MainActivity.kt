@@ -33,9 +33,7 @@ import com.smarthome.hume.core.ha.TempAlertWatcher
 import com.smarthome.hume.core.ha.ZoneArrivalManager
 import com.smarthome.hume.core.datastore.ThemeSettings
 import com.smarthome.hume.core.ha.HistoryFetcher
-import com.smarthome.hume.core.model.AuthSession
 import com.smarthome.hume.core.model.isLocalHaUrl
-import com.smarthome.hume.core.storage.HumeSettings
 import com.smarthome.hume.core.ui.theme.HumeM3ETheme
 import com.smarthome.hume.core.ui.theme.M3ESeed
 import com.smarthome.hume.feature.auth.LOCAL_NETWORK_PERMISSION
@@ -43,6 +41,9 @@ import com.smarthome.hume.feature.auth.LocalNetworkPermissionPromptState
 import com.smarthome.hume.feature.auth.LoginScreen
 import com.smarthome.hume.feature.auth.hasLocalNetworkPermission
 import com.smarthome.hume.ui.root.M3ERootScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,10 +122,18 @@ class MainActivity : ComponentActivity() {
             // ca 2 nhanh (M3ERootScreen da login + LoginScreen chua login);
             // chi doi co appearance (mau icon), nen bar van TRANSPARENT nhu
             // enableEdgeToEdge o tren, khong doi theme.
-            val themeSettings by graph.themeStore.settings.collectAsState(
-                initial = ThemeSettings(),
-            )
-            val appDarkTheme = themeSettings.darkMode ?: isSystemInDarkTheme()
+            // Chi slice darkMode o root (cho mau icon status bar): truoc day
+            // collect ca ThemeSettings o day + M3ERootScreen collect lai ca
+            // bo, doi seed/font/mau custom recompose ca setContent du root
+            // chi can biet sang/toi. Phan theme con lai do M3ERootScreen
+            // (da login) / LoginRoot (chua login) tu collect o la cua minh.
+            // remember flow slice: map/distinct tao Flow moi neu de inline
+            // -> collectAsState restart subscription moi recompose.
+            val darkModeFlow = remember(graph) {
+                graph.themeStore.settings.map { it.darkMode }.distinctUntilChanged()
+            }
+            val darkMode by darkModeFlow.collectAsState(initial = null)
+            val appDarkTheme = darkMode ?: isSystemInDarkTheme()
             val rootView = LocalView.current
             SideEffect {
                 WindowInsetsControllerCompat(window, rootView).apply {
@@ -134,8 +143,15 @@ class MainActivity : ComponentActivity() {
             }
             // Nguon su that cho gate dang nhap: AuthRepository cua kien truc moi.
             // (Doc chung file "hume_settings"/"hume_secrets" voi SettingsStore cu.)
-            val session by graph.authRepository.session.collectAsState(initial = AuthSession())
-            val settings by app.settingsStore.settings.collectAsState(initial = HumeSettings())
+            // Chi slice isLoggedIn o root: session doi token/URL/avatar ma
+            // van dang nhap thi khong recompose ca cay; chi tiet session doc
+            // mot lan trong LaunchedEffect ben duoi khi gate lat.
+            // (Bo collect settingsStore.settings: gia tri chi truyen vao
+            // M3ERootScreen nhung ben do khong dung — collect thua o root.)
+            val isLoggedInFlow = remember(graph) {
+                graph.authRepository.session.map { it.isLoggedIn }.distinctUntilChanged()
+            }
+            val isLoggedIn by isLoggedInFlow.collectAsState(initial = false)
             var connectAfterLocalNetworkPermission by remember { mutableStateOf(false) }
             val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission(),
@@ -156,8 +172,14 @@ class MainActivity : ComponentActivity() {
                     app.haRepository.connect()
                 }
             }
-            LaunchedEffect(session.isLoggedIn) {
-                if (session.isLoggedIn) {
+            LaunchedEffect(isLoggedIn) {
+                if (isLoggedIn) {
+                    // Doc session day du tai thoi diem gate lat sang dang
+                    // nhap (tuong duong gia tri composition cu tai lan lat
+                    // do). Token/URL doi ma gate khong lat thi khong
+                    // reconfigure — giu nguyen hanh vi cu (key effect cu
+                    // cung chi la isLoggedIn).
+                    val session = graph.authRepository.session.first { it.isLoggedIn }
                     // Dong bo lai SettingsStore cu (tokenFlow cua no khong tu refresh).
                     app.settingsStore.refresh()
                     app.haRepository.configure(session.localUrl, session.remoteUrl, session.token)
@@ -184,30 +206,39 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // Chua dang nhap -> man hinh login M3E moi (feature/auth).
-            if (session.isLoggedIn) {
-                M3ERootScreen(
-                    settingsStore = app.settingsStore,
-                    ha = app.haRepository,
-                    settings = settings,
-                )
+            if (isLoggedIn) {
+                M3ERootScreen(ha = app.haRepository)
             } else {
-                // Theme mot lan o root (thay cho wrapper long trong LoginScreen).
-                // themeSettings + appDarkTheme da collect o root setContent
-                // (dung chung cho SideEffect mau icon status bar o tren).
-                val seed = runCatching { M3ESeed.valueOf(themeSettings.seedName) }
-                    .getOrDefault(M3ESeed.Cam)
-                // Mau tuy chinh: tach ARGB qua ham chung (audit C-02).
-                val customColor = themeSettings.customColor?.let(::colorFromArgb)
-                HumeM3ETheme(
-                    seed = seed,
-                    darkTheme = appDarkTheme,
-                    customSeedColor = customColor,
-                    fontFamily = themeSettings.fontFamily,
-                ) {
-                    LoginScreen()
-                }
+                LoginRoot(graph = graph)
             }
             } // CompositionLocalProvider(LocalDensity fontScale=1f)
         }
+    }
+}
+
+/**
+ * Nhanh chua dang nhap: collect ca ThemeSettings tai la nay (chi compose
+ * khi chua login) thay vi o root setContent — da login thi doi seed/font
+ * khong con di qua MainActivity nua, M3ERootScreen tu ap theme.
+ */
+@androidx.compose.runtime.Composable
+private fun LoginRoot(graph: HumeGraph) {
+    // Theme mot lan o root login (thay cho wrapper long trong LoginScreen).
+    val themeFlow = remember(graph) {
+        graph.themeStore.settings.distinctUntilChanged()
+    }
+    val themeSettings by themeFlow.collectAsState(initial = ThemeSettings())
+    val appDarkTheme = themeSettings.darkMode ?: isSystemInDarkTheme()
+    val seed = runCatching { M3ESeed.valueOf(themeSettings.seedName) }
+        .getOrDefault(M3ESeed.Cam)
+    // Mau tuy chinh: tach ARGB qua ham chung (audit C-02).
+    val customColor = themeSettings.customColor?.let(::colorFromArgb)
+    HumeM3ETheme(
+        seed = seed,
+        darkTheme = appDarkTheme,
+        customSeedColor = customColor,
+        fontFamily = themeSettings.fontFamily,
+    ) {
+        LoginScreen()
     }
 }

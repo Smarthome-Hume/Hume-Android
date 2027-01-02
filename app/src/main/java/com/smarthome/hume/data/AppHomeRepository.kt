@@ -155,8 +155,16 @@ class AppHomeRepository(
     private var battDirCandidateSinceMs: Long = 0L
     private var battDirInitialized: Boolean = false
 
+    // Dung state ngoai UI thread (2027-01-02, dao lop state): appScope
+    // la Main.immediate nen truoc day moi tick entity buildState +
+    // enrich + updateWatched chay tren UI thread, tranh frame voi
+    // animation. limitedParallelism(1) giu thu tu tuan tu cho cac
+    // field dung chung (EMA/debounce pin, lastWatched, activeTab...)
+    // nhu khi chay Main, chi doi thread.
+    private val buildDispatcher = Dispatchers.Default.limitedParallelism(1)
+
     init {
-        scope.launch {
+        scope.launch(buildDispatcher) {
             combine(ha.entities, ha.connected, _roomConfigs) { e, c, _ -> e to c }
                 .collect { (entities, connected) ->
                     val connState = when {
@@ -176,7 +184,7 @@ class AppHomeRepository(
         // watched set tu state hien tai (khong doi entities). Combine nay
         // chay doc lap voi combine entities o tren: tab doi khi khong co
         // event HA nao ve van phai cat watched ngay.
-        scope.launch {
+        scope.launch(buildDispatcher) {
             combine(ha.activeTab, ha.powerwallOpen, ha.backgrounded) { tab, pw, bg ->
                 Triple(tab, pw, bg)
             }.collect { (tab, pw, bg) ->

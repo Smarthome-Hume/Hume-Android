@@ -271,17 +271,34 @@ fun knownEntityIdsForKind(
 // sectionTitle/setSectionTitle) nen luu rieng SharedPreferences o
 // day; co API that thi chuyen 2 ham nay sang store.
 
-fun sectionTitleOf(context: Context, surface: String, default: String): String =
-    context.getSharedPreferences("hume_cardcustom_titles", 0)
-        .getString("$surface|$default", null) ?: default
+// Cache title muc: sectionTitleOf goi trong composition moi tick,
+// doc SharedPreferences lap lai la viec thua tren duong animation.
+private val sectionTitleCache = HashMap<String, String>()
+
+fun sectionTitleOf(context: Context, surface: String, default: String): String {
+    val key = "$surface|$default"
+    synchronized(sectionTitleCache) {
+        sectionTitleCache[key]?.let { return it }
+    }
+    val value = context.getSharedPreferences("hume_cardcustom_titles", 0)
+        .getString(key, null) ?: default
+    synchronized(sectionTitleCache) { sectionTitleCache[key] = value }
+    return value
+}
 
 fun saveSectionTitle(context: Context, surface: String, default: String, newTitle: String) {
     val prefs = context.getSharedPreferences("hume_cardcustom_titles", 0)
     val trimmed = newTitle.trim()
     if (trimmed.isEmpty() || trimmed == default) {
         prefs.edit().remove("$surface|$default").apply()
+        synchronized(sectionTitleCache) {
+            sectionTitleCache["$surface|$default"] = default
+        }
     } else {
         prefs.edit().putString("$surface|$default", trimmed).apply()
+        synchronized(sectionTitleCache) {
+            sectionTitleCache["$surface|$default"] = trimmed
+        }
     }
 }
 

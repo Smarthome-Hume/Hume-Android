@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -59,7 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.smarthome.hume.core.model.EnergyDevice
 import com.smarthome.hume.core.model.EnergyPowerKind
-import com.smarthome.hume.core.model.EnergyUiState
 import com.smarthome.hume.core.model.EnergyWeekPoint
 import com.smarthome.hume.core.ui.components.EsubGroup
 import com.smarthome.hume.core.ui.components.M3ECard
@@ -99,19 +99,20 @@ private fun kwh1(v: Double): String = String.format(Locale.US, "%.1f", v)
 
 @Composable
 fun EnergyConsTab(
-    state: EnergyUiState,
-    ui: EnergyScreenUi,
     vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
+    // Khong collect state o tab: moi the tu collect slice cua minh
+    // (vm.week/cost/powerRows/...) nen tick chi recompose the bi anh
+    // huong, khong keo ca luoi the.
     val context = LocalContext.current
     // v111 iOS energy.electric: the keo sap xep doc, khoa 1/dong.
     // Menu an giu yen 2s DU 5 muc cho MOI the qua customizeInfo
     // (truoc day chi the bieu do tuan co menu Doi mau/Sua trang,
     // 5 the con lai khong ra menu).
     com.smarthome.hume.core.ui.components.DragCardGrid(
-        items = listOf("week", "cost", "power", "donut", "devices", "lowBattery"),
+        items = remember { listOf("week", "cost", "power", "donut", "devices", "lowBattery") },
         surfaceKey = "energy_electric",
         keyOf = { it },
         modifier = modifier.fillMaxWidth(),
@@ -122,18 +123,18 @@ fun EnergyConsTab(
         customizeInfo = { card -> consCustomizeInfo(card) },
         customizePreview = { card, templateId ->
             when (card) {
-                "week" -> WeekCard(state, risePlayed, templateId)
+                "week" -> WeekCard(vm, risePlayed, templateId)
                 else -> com.smarthome.hume.core.ui.components
                     .SectionTemplateShell(templateId = templateId) {
                         when (card) {
-                            "cost" -> CostCard(state, risePlayed)
-                            "power" -> PowerCard(state, risePlayed)
-                            "donut" -> DonutCard(state, risePlayed)
+                            "cost" -> CostCard(vm, risePlayed)
+                            "power" -> PowerCard(vm, risePlayed)
+                            "donut" -> DonutCard(vm, risePlayed)
                             "devices" -> DevicesCard(
-                                state = state, ui = ui, vm = vm,
+                                vm = vm,
                                 risePlayed = risePlayed,
                             )
-                            else -> LowBatteryCard(state, risePlayed)
+                            else -> LowBatteryCard(vm, risePlayed)
                         }
                     }
             }
@@ -141,15 +142,15 @@ fun EnergyConsTab(
     ) { card ->
         when (card) {
             "week" -> WeekCard(
-                state, risePlayed,
+                vm, risePlayed,
                 cardOverrideOf(context, "energy_electric", "week")
                     ?.templateId,
             )
-            "cost" -> CostCard(state, risePlayed)
-            "power" -> PowerCard(state, risePlayed)
-            "donut" -> DonutCard(state, risePlayed)
-            "devices" -> DevicesCard(state = state, ui = ui, vm = vm, risePlayed = risePlayed)
-            else -> LowBatteryCard(state, risePlayed)
+            "cost" -> CostCard(vm, risePlayed)
+            "power" -> PowerCard(vm, risePlayed)
+            "donut" -> DonutCard(vm, risePlayed)
+            "devices" -> DevicesCard(vm = vm, risePlayed = risePlayed)
+            else -> LowBatteryCard(vm, risePlayed)
         }
     }
 }
@@ -235,15 +236,16 @@ private fun consCustomizeInfo(
 
 @Composable
 private fun WeekCard(
-    state: EnergyUiState,
+    vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     templateId: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val week by vm.week.collectAsState()
     // Headline + cot cuoi lay LIVE tu sensor.energy_home_daily (port iOS
-    // EnergyConsumeTab.swift:84-86), khong lay tu state.week (fetch 5 phut)
-    // hay state.todayKwh (da switch theo trang thai luoi).
-    val todayVal = state.homeDailyLiveKwh
+    // EnergyConsumeTab.swift:84-86), khong lay tu week (fetch 5 phut)
+    // hay todayKwh (da switch theo trang thai luoi).
+    val todayVal by vm.homeDailyLiveKwh.collectAsState()
 
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
@@ -295,8 +297,12 @@ private fun WeekCard(
         }
         // Khe title->chart 14->10dp = 0,60 x title 17 (Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
-        val vals = state.week.map { if (it.isToday) todayVal.toFloat() else it.kwh.toFloat() }
-        val labels = state.week.map { it.label }
+        // remember theo slice: map moi lan recompose tao List moi
+        // (unstable) lam TemplateChartView khong skip duoc.
+        val vals = remember(week, todayVal) {
+            week.map { if (it.isToday) todayVal.toFloat() else it.kwh.toFloat() }
+        }
+        val labels = remember(week) { week.map { it.label } }
         if (vals.isNotEmpty()) {
             TemplateChartView(
                 templateId = templateId, values = vals, labels = labels,
@@ -317,7 +323,8 @@ private fun WeekCard(
 // ---------- 2. Chi phi dien ----------
 
 @Composable
-private fun CostCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun CostCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val cost by vm.cost.collectAsState()
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.CostCard.CardCorner),
         // (2026-11-18) Token hoa phan B: contentPadding 10->17dp
@@ -340,21 +347,21 @@ private fun CostCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.CostCard.RowGap)) {
             Stat2(
                 label = "Điện lưới",
-                vnd = state.cost.gridVnd,
+                vnd = cost.gridVnd,
                 modifier = Modifier.weight(1f),
             )
             Stat2(
                 label = "Điện tiêu thụ",
-                vnd = state.cost.homeVnd,
+                vnd = cost.homeVnd,
                 modifier = Modifier.weight(1f),
             )
         }
         // Khe Stat2->PBox 6->8dp = 0,70 x PBox value 12 (Ratio.SectionGap).
         Spacer(Modifier.height(M3ETokens.CostCard.SectionGap))
         Row(horizontalArrangement = Arrangement.spacedBy(M3ETokens.CostCard.RowGap)) {
-            PBox("Giá mua", (state.cost.buyPrice).toVnd(), Modifier.weight(1f))
-            PBox("Giá EVN", (state.cost.evnPrice).toVnd(), Modifier.weight(1f))
-            PBox("Tiết kiệm", state.cost.savedVnd.toVnd(), Modifier.weight(1f))
+            PBox("Giá mua", (cost.buyPrice).toVnd(), Modifier.weight(1f))
+            PBox("Giá EVN", (cost.evnPrice).toVnd(), Modifier.weight(1f))
+            PBox("Tiết kiệm", cost.savedVnd.toVnd(), Modifier.weight(1f))
         }
     }
 }
@@ -453,7 +460,8 @@ private fun PBox(label: String, value: String, modifier: Modifier = Modifier) {
 // ---------- 3. Cong suat hoat dong ----------
 
 @Composable
-private fun PowerCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun PowerCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val powerRows by vm.powerRows.collectAsState()
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
         contentPadding = M3ETokens.Spacing.Xl,
@@ -470,7 +478,7 @@ private fun PowerCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         // Khe title->noi dung 12->10dp = 0,60 x title 17 (Ratio.TitleToContent).
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
         Column(verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.Md)) {
-            state.powerRows.forEachIndexed { i, row ->
+            powerRows.forEachIndexed { i, row ->
                 PowerRow(row = row, index = i)
             }
         }
@@ -588,7 +596,9 @@ private fun FlatPowerBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun DonutCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val donut by vm.donut.collectAsState()
+    val donutTotalKwh by vm.donutTotalKwh.collectAsState()
     // 4 mau slice RIENG BIET: primary (theme) + 3 mau co dinh (xanh duong, ho phach, tim)
     // de tranh trung nhau nhu vu primary==tertiary o theme xanh la
     val sliceColors = M3ETokens.ChartColors.Palette
@@ -602,15 +612,15 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
     // dong bo theo legend/title (va nguoc lai bam cung chua sang
     // legend) — can them selected/onSelectedChange o EnergyDonut.
     var selectedSlice by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(state.donut.size) {
-        if ((selectedSlice ?: -1) >= state.donut.size) selectedSlice = null
+    LaunchedEffect(donut.size) {
+        if ((selectedSlice ?: -1) >= donut.size) selectedSlice = null
     }
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.Donut),
         contentPadding = M3ETokens.Spacing.Xl,
         modifier = Modifier.riseOnce("cons-donut", 480, risePlayed),
     ) {
-        if (state.donut.isEmpty()) {
+        if (donut.isEmpty()) {
             // Chua co du lieu: hien placeholder thay vi an han the
             // (port iOS EnergyConsumeTab+Cards.swift:190-196).
             Text(
@@ -660,7 +670,7 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                 Row {
                     // Tong donut: overshoot khi data ve (port iOS 84dfe2c, donut-total)
                     OvershootNumber(
-                        value = state.donutTotalKwh,
+                        value = donutTotalKwh,
                         format = { kwh1(it) },
                         durationMs = 1200,
                         chaosId = "donut-total",
@@ -698,8 +708,8 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
         Spacer(Modifier.height(M3ETokens.Spacing.CardGap))
         Row(verticalAlignment = Alignment.CenterVertically) {
             EnergyDonut(
-                total = state.donutTotalKwh,
-                slices = state.donut,
+                total = donutTotalKwh,
+                slices = donut,
                 sliceColors = sliceColors,
                 selectedSlice = selectedSlice,
                 onSelectedChange = { selectedSlice = it },
@@ -711,7 +721,7 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(M3ETokens.Spacing.CardGap),
             ) {
-                state.donut.forEachIndexed { i, s ->
+                donut.forEachIndexed { i, s ->
                     // Dong duoc chon dam + cham to 14, dong con lai mo
                     // 0,45 (iOS :316-339); bam dong chon, bam lai bo
                     // chon (iOS :342-347).
@@ -811,12 +821,14 @@ private fun DonutCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
 
 @Composable
 private fun DevicesCard(
-    state: EnergyUiState,
-    ui: EnergyScreenUi,
     vm: EnergyViewModel,
     risePlayed: MutableSet<String>,
     modifier: Modifier = Modifier,
 ) {
+    // Slice gom che do + dung danh sach cua che do do: doi che do
+    // hoac danh sach doi moi recompose the nay.
+    val deviceSlice by vm.devices.collectAsState()
+    val deviceMode = deviceSlice.mode
     // Tu quet lai thiet bi moi 15s khi card active (port iOS DevicesCard.task).
     LaunchedEffect(Unit) {
         while (true) {
@@ -827,7 +839,7 @@ private fun DevicesCard(
     // Doi che do: rows fade/slide ra (180ms) roi vao lai voi stagger 45ms
     var rowsVisible by remember { mutableStateOf(true) }
     var firstMode by remember { mutableStateOf(true) }
-    LaunchedEffect(ui.deviceMode) {
+    LaunchedEffect(deviceMode) {
         if (firstMode) {
             firstMode = false
             return@LaunchedEffect
@@ -837,9 +849,8 @@ private fun DevicesCard(
         rowsVisible = true
     }
     // Top 5 theo che do: gia tri that tu HA (bo jitter demo).
-    val devs = remember(ui.deviceMode, state.powerDevices, state.energyDevices) {
-        val base = if (ui.deviceMode == DeviceMode.Power) state.powerDevices else state.energyDevices
-        base.sortedByDescending { it.value }.take(5)
+    val devs = remember(deviceSlice) {
+        deviceSlice.devices.sortedByDescending { it.value }.take(5)
     }
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
@@ -869,8 +880,8 @@ private fun DevicesCard(
                 // Picker segmented native controlSize .large, frame 224)
                 // — bo Row pill tu dung rieng, cao ve chuan 48dp.
                 EsubGroup(
-                    items = listOf("Công suất", "Năng lượng"),
-                    selectedIndex = ui.deviceMode.ordinal,
+                    items = remember { listOf("Công suất", "Năng lượng") },
+                    selectedIndex = deviceMode.ordinal,
                     onSelect = { vm.setDeviceMode(DeviceMode.entries[it]) },
                     fontSize = M3ETokens.Text.StatLabel.fontSize,
                     modifier = Modifier.width(224.dp),
@@ -890,7 +901,7 @@ private fun DevicesCard(
                 )
             }
             devs.forEachIndexed { i, d ->
-                DeviceRow(d = d, mode = ui.deviceMode,
+                DeviceRow(d = d, mode = deviceMode,
                     visible = rowsVisible, index = i)
             }
         }
@@ -1005,7 +1016,8 @@ private fun DeviceRow(
 // ---------- 6. Pin thiet bi yeu ----------
 
 @Composable
-private fun LowBatteryCard(state: EnergyUiState, risePlayed: MutableSet<String>) {
+private fun LowBatteryCard(vm: EnergyViewModel, risePlayed: MutableSet<String>) {
+    val lowBatteries by vm.lowBatteries.collectAsState()
     M3ECard(
         shape = RoundedCornerShape(M3ETokens.Corner.CardLarge),
         contentPadding = 0.dp,
@@ -1029,7 +1041,7 @@ private fun LowBatteryCard(state: EnergyUiState, risePlayed: MutableSet<String>)
                     bottom = M3ETokens.Spacing.Xs,
                 ),
             )
-            if (state.lowBatteries.isEmpty()) {
+            if (lowBatteries.isEmpty()) {
                 Text(
                     "Tất cả thiết bị đều đủ pin",
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -1038,7 +1050,7 @@ private fun LowBatteryCard(state: EnergyUiState, risePlayed: MutableSet<String>)
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            state.lowBatteries.forEachIndexed { i, b ->
+            lowBatteries.forEachIndexed { i, b ->
                 if (i > 0) {
                     HorizontalDivider(
                         thickness = M3ETokens.Divider.Thickness,

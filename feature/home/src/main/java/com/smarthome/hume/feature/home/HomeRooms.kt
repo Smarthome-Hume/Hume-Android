@@ -256,7 +256,7 @@ fun RoomGrid(
     }
     // Doc version de recompose sau moi lan luu/xoa/khoi phuc.
     val v = version
-    val overrides = remember(v, rooms) {
+    val overrides = remember(v, rooms.map { it.key }) {
         rooms.associate { it.key to cardOverrideOf(context, HOME_ROOMS_SURFACE, it.key) }
     }
     val added = remember(
@@ -1505,7 +1505,7 @@ fun RoomSheet(
             room.climate
         }
     }
-    val deviceOverrides = remember(customV, room.devices) {
+    val deviceOverrides = remember(customV, room.devices.map { it.entityId }) {
         room.devices.associate {
             it.entityId to cardOverrideOf(context, deviceSurface, it.entityId)
         }

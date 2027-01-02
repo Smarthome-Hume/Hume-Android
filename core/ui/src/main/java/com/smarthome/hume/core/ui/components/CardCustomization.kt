@@ -35,6 +35,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import org.json.JSONObject
 // =====================================================================
 
 /** Ghi đè hiển thị của một thẻ có sẵn trên một bề mặt. */
+@Immutable
 data class CardOverride(
     val name: String? = null,
     val iconKey: String? = null,
@@ -83,6 +85,7 @@ data class CardOverride(
 )
 
 /** Thẻ người dùng tự thêm vào một bề mặt. */
+@Immutable
 data class AddedCard(
     val id: String,
     val templateId: String,
@@ -105,6 +108,14 @@ object CardCustomStore {
     private const val PREFS_NAME = "hume_cardcustom_v1"
     private val lock = Any()
 
+    // Cache bo nho: override()/addedCards() duoc goi trong composition
+    // (DragCardGrid loc the an, moi be mat doc override tung the) —
+    // khong cache thi moi tick entity la doc SharedPreferences + parse
+    // JSON lai cho tung the, ngay tren duong animation. Moi ghi qua
+    // store nay deu cap nhat/xoa cache tuong ung; prefs chi ghi o day.
+    private val overrideCache = HashMap<String, CardOverride?>()
+    private val addedCache = HashMap<String, List<AddedCard>>()
+
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -118,8 +129,16 @@ object CardCustomStore {
         "added|${surface.length}|$surface"
 
     fun override(context: Context, surface: String, key: String): CardOverride? {
-        val raw = prefs(context).getString(overrideKey(surface, key), null) ?: return null
-        return runCatching { overrideFromJson(JSONObject(raw)) }.getOrNull()
+        val cacheKey = overrideKey(surface, key)
+        synchronized(lock) {
+            if (overrideCache.containsKey(cacheKey)) return overrideCache[cacheKey]
+        }
+        val raw = prefs(context).getString(cacheKey, null)
+        val parsed = raw?.let {
+            runCatching { overrideFromJson(JSONObject(it)) }.getOrNull()
+        }
+        synchronized(lock) { overrideCache[cacheKey] = parsed }
+        return parsed
     }
 
     fun saveOverride(context: Context, surface: String, key: String, override: CardOverride) {
@@ -127,21 +146,30 @@ object CardCustomStore {
             prefs(context).edit()
                 .putString(overrideKey(surface, key), overrideToJson(override).toString())
                 .apply()
+            overrideCache[overrideKey(surface, key)] = override
         }
     }
 
     fun clearOverride(context: Context, surface: String, key: String) {
         synchronized(lock) {
             prefs(context).edit().remove(overrideKey(surface, key)).apply()
+            overrideCache[overrideKey(surface, key)] = null
         }
     }
 
     fun addedCards(context: Context, surface: String): List<AddedCard> {
-        val raw = prefs(context).getString(addedKey(surface), null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            List(array.length()) { i -> addedFromJson(array.getJSONObject(i)) }
-        }.getOrDefault(emptyList())
+        synchronized(lock) { addedCache[surface]?.let { return it } }
+        val raw = prefs(context).getString(addedKey(surface), null)
+        val parsed = if (raw == null) {
+            emptyList()
+        } else {
+            runCatching {
+                val array = JSONArray(raw)
+                List(array.length()) { i -> addedFromJson(array.getJSONObject(i)) }
+            }.getOrDefault(emptyList())
+        }
+        synchronized(lock) { addedCache[surface] = parsed }
+        return parsed
     }
 
     /** Thêm thẻ; trùng id thì thay thế thẻ cũ cùng id (không nhân đôi). */
@@ -170,6 +198,9 @@ object CardCustomStore {
             prefs.all.keys.filter { it.startsWith(prefix) }.forEach { editor.remove(it) }
             editor.remove(addedKey(surface))
             editor.apply()
+            overrideCache.keys.filter { it.startsWith(prefix) }
+                .forEach { overrideCache[it] = null }
+            addedCache[surface] = emptyList()
         }
     }
 
@@ -177,6 +208,7 @@ object CardCustomStore {
         val array = JSONArray()
         cards.forEach { array.put(addedToJson(it)) }
         prefs(context).edit().putString(addedKey(surface), array.toString()).apply()
+        synchronized(lock) { addedCache[surface] = cards }
     }
 
     // ---- JSON (org.json) ----
@@ -233,6 +265,7 @@ object CardCustomStore {
 // trả cùng danh sách để hai phía gọi kiểu nào cũng khớp.
 // =====================================================================
 
+@Immutable
 data class CardTemplate(
     val id: String,
     val kind: String,

@@ -236,7 +236,8 @@ fun DeviceEditScreen(
     var type by remember(initial) { mutableStateOf(initial?.type ?: "toggle") }
     var powerEntity by remember(initial) { mutableStateOf(initial?.powerEntity ?: "") }
     var pickerFor by remember { mutableStateOf<String?>(null) } // null | "device" | "power"
-    val entityMap by entities.collectAsState()
+    // Khong collect ca map entity o form: chi tra friendlyName luc chon
+    // trong callback, doc thang entities.value (tick khong recompose form).
 
     val canSave = entityId.isNotBlank() && name.isNotBlank()
 
@@ -378,7 +379,7 @@ fun DeviceEditScreen(
                         type = detectDeviceType(id)
                         // Tự điền tên hiển thị nếu đang trống.
                         if (name.isBlank()) {
-                            name = entityMap[id]?.friendlyName ?: id
+                            name = entities.value[id]?.friendlyName ?: id
                         }
                     }
                     pickerFor = null

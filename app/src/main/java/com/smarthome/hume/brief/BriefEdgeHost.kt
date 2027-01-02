@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smarthome.hume.core.ui.components.M3EMotion
 import com.smarthome.hume.core.ui.theme.M3ETokens
@@ -61,9 +60,12 @@ fun BriefEdgeHost(
     val vm: BriefViewModel = rememberBriefViewModel()
     val density = LocalDensity.current
 
-    val cache by vm.cache.collectAsStateWithLifecycle()
-    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-
+    // KHONG collect cache/refreshing o host: host nam o root ca khi trang
+    // dong, collect o day lam moi lan refresh/cache doi recompose host +
+    // toan bo BriefScreen. Truyen thang StateFlow xuong, BriefScreen slice
+    // theo muc (header/tab ngay/tab thang/snackbar) va collect o la; trang
+    // dong thi AnimatedVisibility khong compose noi dung nen khong co
+    // subscription nao song.
     // Back (nut + gesture) khi trang mo -> dong trang.
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     DisposableEffect(open, dispatcher) {
@@ -157,8 +159,8 @@ fun BriefEdgeHost(
                     },
             ) {
                 BriefScreen(
-                    cache = cache,
-                    refreshing = refreshing,
+                    cacheFlow = vm.cache,
+                    refreshingFlow = vm.refreshing,
                     onRequestLocation = requestLocation,
                     onRefresh = { forceMonthly -> vm.refresh(forceMonthly) },
                 )

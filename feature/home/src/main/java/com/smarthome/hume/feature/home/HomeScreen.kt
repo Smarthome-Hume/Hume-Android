@@ -94,6 +94,8 @@ import com.smarthome.hume.core.ui.components.sectionTitleOf
 import com.smarthome.hume.core.ui.components.longPress2s
 import com.smarthome.hume.core.ui.theme.M3ETokens
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -128,13 +130,14 @@ fun HomeScreen(
      */
     onAvatarPositioned: (Rect) -> Unit = {},
 ) {
-    val state by viewModel.state.collectAsState()
+    // (2027-01-02, dao lop state) Dinh trang chi collect ui (tuong tac):
+    // du lieu HA collect theo lat cat trong tung muc host ben duoi
+    // (HomeSuggestSection/HomeHeaderHost/HomePillsHost/the mat troi/
+    // pin/luoi phong/sheet). Truoc day collect toan bo state +
+    // entityStates + aiState + avatarMap + secState o day nen moi tick
+    // entity recompose ca trang ke ca luc dang keo/animation.
     val ui by viewModel.ui.collectAsState()
-    // (Batch D, GAP-07) Trang thai tho HA cho the mo rong trong phong.
-    val entityStates by viewModel.entityStates.collectAsState()
-    val cs = MaterialTheme.colorScheme
     val snack = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     var chartDetail by remember { mutableStateOf<ChartDetailType?>(null) }
     // Dot 3 che do sua trang (iOS v117, don gian hoa M3E): an giu
     // title muc "Phong" -> badge tru tren the + nut them/khoi phuc/
@@ -148,23 +151,11 @@ fun HomeScreen(
     var restoreRoomsRequest by remember { mutableIntStateOf(0) }
     var renameRoomsOpen by remember { mutableStateOf(false) }
     var roomsTitleVersion by remember { mutableIntStateOf(0) }
-    val tips = buildSuggestTips(state)
-    val aiState by viewModel.aiState.collectAsState()
-    val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
-
-    // Avatar user upload + viewer phong to kieu kinh lup (giong trang Thong tin)
     val context = LocalContext.current
-    val avatarStore = remember { AvatarStore(context) }
-    val avatarMap by avatarStore.avatars.collectAsState()
-    val userAvatar = avatarMap[state.userKey]
-    LaunchedEffect(state.userKey) {
-        if (state.userKey.isNotBlank()) avatarStore.load(state.userKey)
-    }
     // (2026-09-30) Ref thuong thay vi state: onGloballyPositioned chay moi
     // frame khi scroll; set state o day recompose ca HomeScreen moi frame.
     // Rect chi can luc tap avatar de mo viewer.
     val avatarRectRef = remember { object { var rect: Rect? = null } }
-    val secState by remember { HumeGraph.get().securityRepository.securityState }.collectAsState()
 
     ui.snackbar?.let { s ->
         LaunchedEffect(s) {
@@ -269,37 +260,14 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize(),
                 ) {
-                    if (tips.isNotEmpty() || aiTips.isNotEmpty()) {
-                        item {
-                            Column(Modifier.padding(bottom = M3ETokens.Spacing.Md)) {
-                                M3ESectionTitle("Gợi ý cho bạn")
-                            }
-                        }
-                        item {
-                            Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
-                                SuggestCard(
-                                    state,
-                                    aiTips = aiTips,
-                                    onTipAction = { key ->
-                                        when {
-                                            key == "ac" -> viewModel.ac26()
-                                            key.startsWith("toggle_ac:") ->
-                                                viewModel.toggleClimate(key.removePrefix("toggle_ac:"))
-                                            key == "lights_day" -> viewModel.turnOffAllLights()
-                                        }
-                                    },
-                                    onBatteryDetail = {
-                                        // "Xem pin" o the goi y -> link sang the pin
-                                        // o trang Nang luong (user 2026-10-01).
-                                        onOpenEnergyBattery()
-                                    },
-                                    onOpenSecurity = onOpenSecurity,
-                                    onOpenEnergy = onOpenEnergy,
-                                    cameras = secState.cameras,
-                                    onOpenCamera = { key, name, rect -> onOpenCameraPopup(CameraPopupRequest(key, name, rect)) },
-                                )
-                            }
-                        }
+                    item {
+                        HomeSuggestSection(
+                            viewModel = viewModel,
+                            onOpenEnergyBattery = onOpenEnergyBattery,
+                            onOpenSecurity = onOpenSecurity,
+                            onOpenEnergy = onOpenEnergy,
+                            onOpenCameraPopup = onOpenCameraPopup,
+                        )
                     }
                     // v111 iOS home.sections: section mat troi/pin/phong
                     // keo sap xep doc, khoa 1/dong; the goi y nam NGOAI
@@ -323,12 +291,11 @@ fun HomeScreen(
                             },
                             customizePreview = { section, templateId ->
                                 when (section) {
-                                    "solar" -> SolarWeekCard(
-                                        state, templateId = templateId,
+                                    "solar" -> HomeSolarCardHost(
+                                        viewModel, templateId,
                                     )
-                                    "battery" -> BatteryCard(
-                                        state.battery,
-                                        templateId = templateId,
+                                    "battery" -> HomeBatteryCardHost(
+                                        viewModel, templateId = templateId,
                                     )
                                     else -> com.smarthome.hume.core.ui
                                         .components.SectionTemplateShell(
@@ -368,15 +335,14 @@ fun HomeScreen(
                             when (section) {
                                 "solar", "battery" -> Box {
                                     if (section == "solar") {
-                                        SolarWeekCard(
-                                            state,
-                                            templateId = sectionTemplate,
+                                        HomeSolarCardHost(
+                                            viewModel, sectionTemplate,
                                         )
                                     } else {
-                                        BatteryCard(
-                                            state.battery,
-                                            onClick = onOpenPowerwall,
+                                        HomeBatteryCardHost(
+                                            viewModel,
                                             templateId = sectionTemplate,
+                                            onClick = onOpenPowerwall,
                                         )
                                     }
                                 }
@@ -435,7 +401,8 @@ fun HomeScreen(
                                                         unhideAllCards(
                                                             context,
                                                             HOME_ROOMS_SURFACE,
-                                                            state.rooms
+                                                            viewModel.state
+                                                                .value.rooms
                                                                 .map { it.key },
                                                         )
                                                         unhideAllCards(
@@ -455,13 +422,8 @@ fun HomeScreen(
                                                 )
                                         }
                                     }
-                                    RoomGrid(
-                                        rooms = state.rooms,
-                                        notifications = state.notifications,
-                                        onRoom = { viewModel.selectRoom(it) },
-                                        onToggleLight = { viewModel.toggle(it) },
-                                        onToggleLights = { viewModel.toggleRoomLights(it) },
-                                        entityStates = entityStates,
+                                    HomeRoomGridHost(
+                                        viewModel = viewModel,
                                         editMode = roomsEditMode,
                                         addRequest = addRoomRequest,
                                         restoreRequest = restoreRoomsRequest,
@@ -504,17 +466,15 @@ fun HomeScreen(
                         .padding(top = statusBarTop + M3ETokens.Spacing.Sm),
                 ) {
                     Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
-                        HomeHeader(
-                            state = state,
-                            avatarUrl = state.avatarUrl,
-                            userAvatar = userAvatar,
-                            onAvatarTap = {
+                        HomeHeaderHost(
+                            viewModel = viewModel,
+                            onOpenAvatarViewer = { name, avatar, haUrl ->
                                 // Mo viewer o tang root: mo + blur phu ca navbar
                                 onOpenAvatarViewer(
                                     AvatarViewerRequest(
-                                        name = state.userName.ifBlank { "Gia đình" },
-                                        avatar = userAvatar,
-                                        haAvatarUrl = state.avatarUrl,
+                                        name = name,
+                                        avatar = avatar,
+                                        haAvatarUrl = haUrl,
                                         targetRect = avatarRectRef.rect,
                                     ),
                                 )
@@ -526,15 +486,9 @@ fun HomeScreen(
                         )
                     }
                     Column(Modifier.padding(bottom = M3ETokens.Spacing.Xl)) {
-                        PillsRow(
-                            alarm = state.alarm,
-                            lightsOnCount = state.lightsOn.size,
+                        HomePillsHost(
+                            viewModel = viewModel,
                             securityExpanded = ui.securityExpanded,
-                            onToggleSecurity = { viewModel.toggleSecurity() },
-                            onAutoCollapse = { viewModel.collapseSecurity() },
-                            onArm = { mode, label -> viewModel.armAlarm(mode, label) },
-                            onDisarm = { viewModel.disarmAlarm() },
-                            onLights = { viewModel.openLights(true) },
                         )
                     }
                 }
@@ -544,37 +498,7 @@ fun HomeScreen(
                 // Sheet phong (ModalBottomSheet cua M3: giu day du chuc nang
                 // keo dong, scrim, predictive back...)
                 ui.selectedRoom?.let { room ->
-                    val live = state.rooms.firstOrNull { it.key == room.key } ?: room
-                    RoomSheet(
-                        room = live,
-                        notifications = state.notifications,
-                        onDismiss = { viewModel.selectRoom(null) },
-                        onToggle = { viewModel.toggle(it) },
-                        onClimateTemp = { id, t -> viewModel.setClimateTemp(id, t) },
-                        onHvacMode = { id, m -> viewModel.setHvacMode(id, m) },
-                        onToggleClimate = { viewModel.toggleClimate(it) },
-                        // (Batch D, GAP-07) Trang thai tho HA cho the mo rong.
-                        entityStates = entityStates,
-                        // (Batch D, GAP-08/09) Hanh dong the mo rong:
-                        // rua bat (toggle/number/localtuya) + den
-                        // (brightness/rgb/effect).
-                        expandedActions = ExpandedActions(
-                            onToggle = { viewModel.toggle(it) },
-                            onSetNumber = { id, v -> viewModel.setNumber(id, v) },
-                            onSetLocalTuyaDp = { id, dp, v ->
-                                viewModel.setLocalTuyaDp(id, dp, v)
-                            },
-                            onSetBrightness = { id, pct ->
-                                viewModel.setBrightness(id, pct)
-                            },
-                            onSetLightRgb = { id, r, g, b ->
-                                viewModel.setLightRgb(id, r, g, b)
-                            },
-                            onSetLightEffect = { id, eff ->
-                                viewModel.setLightEffect(id, eff)
-                            },
-                        ),
-                    )
+                    HomeRoomSheetHost(viewModel = viewModel, room = room)
                 }
                 // Sheet bieu do chi tiet (cham the Pin / Dien mat troi)
                 chartDetail?.let { type ->
@@ -585,13 +509,7 @@ fun HomeScreen(
                     )
                 }
                 if (ui.lightsOpen) {
-                    LightsSheet(
-                        lights = state.lightsOn,
-                        rooms = state.rooms,
-                        onDismiss = { viewModel.openLights(false) },
-                        onToggle = { viewModel.toggle(it) },
-                        entityStates = entityStates,
-                    )
+                    HomeLightsSheetHost(viewModel = viewModel)
                 }
                 // Dot 3: doi ten title muc "Phong" (persist).
                 if (renameRoomsOpen) {
@@ -921,4 +839,221 @@ private fun homeSectionCustomizeInfo(
             name = "Phòng", iconKey = "home", kind = "section",
         )
     }
+}
+
+// =====================================================================
+// Host tung muc trang Nha (2027-01-02, dao lop state): moi host
+// collect lat cat rieng cua muc do, tick entity chi recompose muc
+// nao gia tri doi. HomeScreen khong collect du lieu HA o dinh nua.
+// =====================================================================
+
+@Composable
+private fun HomeSuggestSection(
+    viewModel: HomeViewModel,
+    onOpenEnergyBattery: () -> Unit,
+    onOpenSecurity: () -> Unit,
+    onOpenEnergy: () -> Unit,
+    onOpenCameraPopup: (CameraPopupRequest) -> Unit,
+) {
+    val tips by viewModel.suggestTips.collectAsState()
+    val batterySoc by viewModel.batterySoc.collectAsState()
+    val aiState by viewModel.aiState.collectAsState()
+    val aiTips = (aiState as? AiUiState.Loaded)?.tips.orEmpty()
+    if (tips.isEmpty() && aiTips.isEmpty()) return
+    // Chi lat cameras cua An ninh, khong collect toan bo securityState.
+    val cameras by remember {
+        HumeGraph.get().securityRepository.securityState
+            .map { it.cameras }
+            .distinctUntilChanged()
+    }.collectAsState(initial = emptyList())
+    Column {
+        Column(Modifier.padding(bottom = M3ETokens.Spacing.Md)) {
+            M3ESectionTitle("Gợi ý cho bạn")
+        }
+        Column(Modifier.padding(bottom = M3ETokens.Spacing.CardGap)) {
+            SuggestCard(
+                ruleTips = tips,
+                batterySoc = batterySoc,
+                aiTips = aiTips,
+                onTipAction = { key ->
+                    when {
+                        key == "ac" -> viewModel.ac26()
+                        key.startsWith("toggle_ac:") ->
+                            viewModel.toggleClimate(key.removePrefix("toggle_ac:"))
+                        key == "lights_day" -> viewModel.turnOffAllLights()
+                    }
+                },
+                onBatteryDetail = onOpenEnergyBattery,
+                onOpenSecurity = onOpenSecurity,
+                onOpenEnergy = onOpenEnergy,
+                cameras = cameras,
+                onOpenCamera = { key, name, rect ->
+                    onOpenCameraPopup(CameraPopupRequest(key, name, rect))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeSolarCardHost(
+    viewModel: HomeViewModel,
+    templateId: String?,
+) {
+    val solar by viewModel.solar.collectAsState()
+    SolarWeekCard(
+        week = solar.week,
+        todayKwh = solar.todayKwh,
+        templateId = templateId,
+    )
+}
+
+@Composable
+private fun HomeBatteryCardHost(
+    viewModel: HomeViewModel,
+    templateId: String?,
+    onClick: () -> Unit = {},
+) {
+    val battery by viewModel.battery.collectAsState()
+    BatteryCard(
+        battery,
+        onClick = onClick,
+        templateId = templateId,
+    )
+}
+
+@Composable
+private fun HomeRoomGridHost(
+    viewModel: HomeViewModel,
+    editMode: Boolean,
+    addRequest: Int,
+    restoreRequest: Int,
+) {
+    val rooms by viewModel.rooms.collectAsState()
+    val notifications by viewModel.notifications.collectAsState()
+    // entityStates collect o day (khong o dinh trang): tick chi
+    // recompose than luoi, tung RoomCard skip khi phong bang nhau
+    // (@Immutable + equals), the them skip khi entity bang nhau.
+    val entityStates by viewModel.entityStates.collectAsState()
+    RoomGrid(
+        rooms = rooms,
+        notifications = notifications,
+        onRoom = { viewModel.selectRoom(it) },
+        onToggleLight = { viewModel.toggle(it) },
+        onToggleLights = { viewModel.toggleRoomLights(it) },
+        entityStates = entityStates,
+        editMode = editMode,
+        addRequest = addRequest,
+        restoreRequest = restoreRequest,
+    )
+}
+
+@Composable
+private fun HomeHeaderHost(
+    viewModel: HomeViewModel,
+    onOpenAvatarViewer: (
+        name: String,
+        avatar: com.smarthome.hume.core.ui.avatar.UserAvatar?,
+        haAvatarUrl: String?,
+    ) -> Unit,
+    onAvatarPositioned: (Rect) -> Unit,
+) {
+    val header by viewModel.header.collectAsState()
+    val context = LocalContext.current
+    val avatarStore = remember { AvatarStore(context) }
+    // Chi avatar cua user hien tai, khong collect ca map avatar.
+    val userAvatar by remember(header.userKey) {
+        avatarStore.avatars
+            .map { it[header.userKey] }
+            .distinctUntilChanged()
+    }.collectAsState(initial = null)
+    LaunchedEffect(header.userKey) {
+        if (header.userKey.isNotBlank()) avatarStore.load(header.userKey)
+    }
+    HomeHeader(
+        userName = header.userName,
+        connectionState = header.connectionState,
+        avatarUrl = header.avatarUrl,
+        userAvatar = userAvatar,
+        onAvatarTap = {
+            onOpenAvatarViewer(
+                header.userName.ifBlank { "Gia đình" },
+                userAvatar,
+                header.avatarUrl,
+            )
+        },
+        onAvatarPositioned = onAvatarPositioned,
+    )
+}
+
+@Composable
+private fun HomePillsHost(
+    viewModel: HomeViewModel,
+    securityExpanded: Boolean,
+) {
+    val alarm by viewModel.alarm.collectAsState()
+    val lightsOnCount by viewModel.lightsOnCount.collectAsState()
+    PillsRow(
+        alarm = alarm,
+        lightsOnCount = lightsOnCount,
+        securityExpanded = securityExpanded,
+        onToggleSecurity = { viewModel.toggleSecurity() },
+        onAutoCollapse = { viewModel.collapseSecurity() },
+        onArm = { mode, label -> viewModel.armAlarm(mode, label) },
+        onDisarm = { viewModel.disarmAlarm() },
+        onLights = { viewModel.openLights(true) },
+    )
+}
+
+@Composable
+private fun HomeRoomSheetHost(
+    viewModel: HomeViewModel,
+    room: com.smarthome.hume.core.model.RoomUi,
+) {
+    // Phong live theo key + thong bao + entity tho collect trong sheet
+    // host: tick khong recompose trang Nha phia sau sheet.
+    val rooms by viewModel.rooms.collectAsState()
+    val notifications by viewModel.notifications.collectAsState()
+    val entityStates by viewModel.entityStates.collectAsState()
+    val live = rooms.firstOrNull { it.key == room.key } ?: room
+    RoomSheet(
+        room = live,
+        notifications = notifications,
+        onDismiss = { viewModel.selectRoom(null) },
+        onToggle = { viewModel.toggle(it) },
+        onClimateTemp = { id, t -> viewModel.setClimateTemp(id, t) },
+        onHvacMode = { id, m -> viewModel.setHvacMode(id, m) },
+        onToggleClimate = { viewModel.toggleClimate(it) },
+        entityStates = entityStates,
+        expandedActions = ExpandedActions(
+            onToggle = { viewModel.toggle(it) },
+            onSetNumber = { id, v -> viewModel.setNumber(id, v) },
+            onSetLocalTuyaDp = { id, dp, v ->
+                viewModel.setLocalTuyaDp(id, dp, v)
+            },
+            onSetBrightness = { id, pct ->
+                viewModel.setBrightness(id, pct)
+            },
+            onSetLightRgb = { id, r, g, b ->
+                viewModel.setLightRgb(id, r, g, b)
+            },
+            onSetLightEffect = { id, eff ->
+                viewModel.setLightEffect(id, eff)
+            },
+        ),
+    )
+}
+
+@Composable
+private fun HomeLightsSheetHost(viewModel: HomeViewModel) {
+    val lights by viewModel.lightsOn.collectAsState()
+    val rooms by viewModel.rooms.collectAsState()
+    val entityStates by viewModel.entityStates.collectAsState()
+    LightsSheet(
+        lights = lights,
+        rooms = rooms,
+        onDismiss = { viewModel.openLights(false) },
+        onToggle = { viewModel.toggle(it) },
+        entityStates = entityStates,
+    )
 }

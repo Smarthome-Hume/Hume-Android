@@ -1,12 +1,16 @@
 package com.smarthome.hume.core.model
 
+import androidx.compose.runtime.Immutable
+
 /** San luong dien mat troi 1 ngay (cho bieu do pill 7 ngay). */
+@Immutable
 data class SolarDay(
     val label: String, // "T2".."CN"
     val kwh: Float,
 )
 
 /** Trang thai pin (Solis) — cong thuc giong Hume goc (EnergyDetect): */
+@Immutable
 data class BatteryUi(
     val soc: Int = 0,
     val powerKw: Double = 0.0,
@@ -56,6 +60,7 @@ data class BatteryUi(
 }
 
 /** Trang thai bao dong. */
+@Immutable
 data class AlarmUi(
     val entityId: String,
     val state: String, // disarmed / armed_home / armed_away / armed_night / armed_custom_bypass / triggered...
@@ -64,6 +69,7 @@ data class AlarmUi(
 )
 
 /** Thong bao dieu kien (cua moi mo, cam bien moi kich hoat...). */
+@Immutable
 data class HomeNotification(
     val id: String,
     val title: String,
@@ -75,6 +81,7 @@ data class HomeNotification(
 
 enum class DeviceKind { Toggle, Climate }
 
+@Immutable
 data class DeviceUi(
     val entityId: String,
     val label: String,
@@ -88,6 +95,7 @@ data class DeviceUi(
     val powerEntityId: String? = null,
 )
 
+@Immutable
 data class ClimateUi(
     val entityId: String,
     val currentTemp: Double? = null,
@@ -99,6 +107,7 @@ data class ClimateUi(
     val powerW: Double? = null,
 )
 
+@Immutable
 data class RoomUi(
     val key: String,
     val name: String,
@@ -123,6 +132,7 @@ data class RoomUi(
 enum class ConnectionState { Connected, Connecting, Disconnected }
 
 /** Toan bo state trang Nha. */
+@Immutable
 data class HomeUiState(
     val userName: String = "",
     val avatarUrl: String? = null,

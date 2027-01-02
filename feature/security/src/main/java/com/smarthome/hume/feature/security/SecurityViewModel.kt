@@ -4,10 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smarthome.hume.core.data.HumeGraph
 import com.smarthome.hume.core.data.SecurityRepository
+import com.smarthome.hume.core.model.HomeEntity
 import com.smarthome.hume.core.model.RecordingUi
+import com.smarthome.hume.core.model.SecurityCamera
+import com.smarthome.hume.core.model.SecurityUiState
+import com.smarthome.hume.core.model.SensorUi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -16,6 +25,15 @@ class SecurityViewModel : ViewModel() {
     private val repo: SecurityRepository = HumeGraph.get().securityRepository
 
     val state = repo.securityState
+
+    /**
+     * Trang thai tho HA toan nha. KHONG collect nguyen map nay o UI:
+     * SensorGrid tu cat slice (chi entity bi rebind / the them) bang
+     * map + distinctUntilChanged trong remember, va danh sach entityId
+     * cho form sua chi collect khi form dang mo.
+     */
+    val rawEntityStates: StateFlow<Map<String, HomeEntity>> =
+        HumeGraph.get().homeRepository.entityStates
 
     private val _selectedCam = MutableStateFlow(0)
     val selectedCam: StateFlow<Int> = _selectedCam.asStateFlow()
@@ -29,6 +47,63 @@ class SecurityViewModel : ViewModel() {
     /** Fullscreen HLS live player: Pair(camKey, camName) — port iOS LiveNativePlayer (#13). */
     private val _livePlayer = MutableStateFlow<Pair<String, String>?>(null)
     val livePlayer: StateFlow<Pair<String, String>?> = _livePlayer.asStateFlow()
+
+    // ---- Slice theo muc (map + distinctUntilChanged + stateIn) ----
+    // Truoc day SecurityScreen collect ca [state] + ca map entityStates
+    // toan nha o dinh: bat ky entity nao trong nha tick cung recompose
+    // ca man hinh (picker, camera, clip, 3 luoi cam bien), param
+    // List/Map unstable nen the con khong skip duoc. Gio moi muc
+    // collect dung slice cua minh o la.
+    private fun <T> securitySlice(
+        transform: (SecurityUiState) -> T,
+    ): StateFlow<T> = state
+        .map(transform)
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            transform(state.value),
+        )
+
+    /** Slice phu thuoc camera dang chon (combine state + selectedCam). */
+    private fun <T> selectedCamSlice(
+        transform: (SecurityUiState, Int) -> T,
+    ): StateFlow<T> = combine(state, _selectedCam) { s, index ->
+        transform(s, index)
+    }.distinctUntilChanged().stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        transform(state.value, _selectedCam.value),
+    )
+
+    val cameras: StateFlow<List<SecurityCamera>> =
+        securitySlice { it.cameras }
+    val doorSensors: StateFlow<List<SensorUi>> =
+        securitySlice { it.doorSensors }
+    val motionSensors: StateFlow<List<SensorUi>> =
+        securitySlice { it.motionSensors }
+    val envSensors: StateFlow<List<SensorUi>> =
+        securitySlice { it.envSensors }
+    val downloadingClips: StateFlow<Set<String>> =
+        securitySlice { it.downloadingClips }
+
+    /** Clip cua camera dang chon. */
+    val selectedRecordings: StateFlow<List<RecordingUi>> =
+        selectedCamSlice { s, index ->
+            s.cameras.getOrNull(index)?.let { s.recordings[it.key] }
+                .orEmpty()
+        }
+    /** Dang tai clip cho camera dang chon (spinner nut 'Tai video'). */
+    val selectedCamDownloading: StateFlow<Boolean> =
+        selectedCamSlice { s, index ->
+            s.cameras.getOrNull(index)?.key
+                ?.let { it in s.downloadingCams } ?: false
+        }
+    /** Loi tai recordings cua camera dang chon. */
+    val selectedRecordingError: StateFlow<String?> =
+        selectedCamSlice { s, index ->
+            s.cameras.getOrNull(index)?.let { s.recordingErrors[it.key] }
+        }
 
     /**
      * ID clip cho tu phat khi tai xong (port iOS onChange isDownloading → onPlay, #15).
