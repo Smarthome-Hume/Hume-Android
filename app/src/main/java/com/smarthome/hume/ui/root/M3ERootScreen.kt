@@ -299,7 +299,7 @@ fun M3ERootScreen(
         val onSelectTab = remember { { tab: Int -> selected = tab } }
         val onOpenBrief = remember { { briefOpen = true } }
         val onBriefOpenChange = remember { { open: Boolean -> briefOpen = open } }
-        val onDownloadClip = remember(context, coroutineScope) {
+        val onDownloadClip: (com.smarthome.hume.core.model.RecordingUi) -> Unit = remember(context, coroutineScope) {
             { clip: com.smarthome.hume.core.model.RecordingUi ->
                 val path = clip.clipPath
                 if (path == null) {
@@ -342,7 +342,7 @@ fun M3ERootScreen(
                 }
             }
         }
-        val onShareClip = remember(context) {
+        val onShareClip: (com.smarthome.hume.core.model.RecordingUi) -> Unit = remember(context) {
             { clip: com.smarthome.hume.core.model.RecordingUi ->
                 val path = clip.clipPath
                 val file = path?.let { java.io.File(it) }?.takeIf { it.exists() }
